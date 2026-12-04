@@ -13,6 +13,7 @@
     type SavedActivity,
   } from '../lib/activities.svelte'
   import AreaSquare from '../components/AreaSquare.svelte'
+  import BarPicture from '../components/BarPicture.svelte'
   import { displayTitle, isProblem, isReady, studentLink } from '../lib/activity'
   import { ITEM_WORDS } from '../lib/items'
   import { KINDS, kind, type KindName } from '../lib/kinds'
@@ -26,13 +27,15 @@
   let choosing = $state(false)
   const create = (name: KindName) => open(createActivity(name))
 
-  /** A card's problems, written out: "1/4 of 20, 3/4 of 24" or "2/3 × 3/4, 2 1/3 × 1/2". */
+  /** A card's problems, written out: "1/4 of 20, 3/4 of 24", "2/3 × 3/4, 2 1/3 × 1/2" or "2 ÷ 3/4". */
   function written(a: SavedActivity, count?: number): string {
     const ok = (_: unknown, i: number) => isProblem(a, i)
     const rows =
-      a.kind === 'multiplying'
-        ? a.problems.filter(ok).map((p) => `${p.a.trim()} × ${p.b.trim()}`)
-        : a.problems.filter(ok).map((p) => `${p.numerator}/${p.denominator} of ${p.whole}`)
+      a.kind === 'dividing'
+        ? a.problems.filter(ok).map((p) => `${p.a.trim()} ÷ ${p.b.trim()}`)
+        : a.kind === 'multiplying'
+          ? a.problems.filter(ok).map((p) => `${p.a.trim()} × ${p.b.trim()}`)
+          : a.problems.filter(ok).map((p) => `${p.numerator}/${p.denominator} of ${p.whole}`)
     return rows.slice(0, count).join(', ')
   }
 
@@ -40,7 +43,9 @@
   function summary(a: SavedActivity): string {
     const n = a.problems.length
     const look =
-      a.kind === 'multiplying'
+      a.kind === 'dividing'
+        ? `${COLOURS[a.colour].label} bars`
+        : a.kind === 'multiplying'
         ? `${COLOURS[a.colours.card].label} and ${COLOURS[a.colours.overlay].label.toLowerCase()}`
         : a.item === 'mixed'
           ? 'Mixed foods'
@@ -127,8 +132,9 @@
     <div>
       <h1>Your activities</h1>
       <p class="lede">
-        Each activity is a set of fraction problems, worked step by step with food cut into equal groups or
-        cards and see-through overlays, and shared with students as a link. They’re saved in this browser.
+        Each activity is a set of fraction problems, worked step by step with food cut into equal groups,
+        cards and see-through overlays, or bars cut into strips, and shared with students as a link. They’re saved
+        in this browser.
       </p>
     </div>
     <div class="top-actions">
@@ -185,7 +191,9 @@
       <li class="card">
         <a class="open" href={`/edit/${encodeURIComponent(a.id)}`}>
           <span class="thumb" aria-hidden="true">
-            {#if a.kind === 'multiplying'}
+            {#if a.kind === 'dividing'}
+              <BarPicture bars={1} strips={4} shaded={3} group={3} colour={COLOURS[a.colour].hex} />
+            {:else if a.kind === 'multiplying'}
               <AreaSquare rows={3} shadedRows={[0, 1]} columns={4} shadedColumns={[0, 1, 2]} overlaid shades={shades(a.colours)} />
             {:else}
               <Donut item={a.item === 'mixed' ? 'donut' : a.item} groups={1} chopped sprinkles={sample} />
@@ -258,14 +266,14 @@
 
   h1 {
     margin: 0;
-    font: 700 clamp(30px, 6vw, 40px) / 1.1 var(--font);
+    font: 800 clamp(28px, 5vw, 34px) / 1.15 var(--font);
   }
 
   .lede {
     max-width: 44rem;
     margin: 6px 0 0;
     color: var(--ink-soft);
-    font: 400 18px/1.45 var(--font-text);
+    font: 400 16px/1.5 var(--font-text);
   }
 
   .top-actions {
@@ -281,10 +289,10 @@
   .empty {
     padding: 36px 24px;
     text-align: center;
-    border: 3px dashed #2b2b3a26;
-    border-radius: 24px;
+    border: 2px dashed #2b2b3a33;
+    border-radius: 12px;
     color: var(--ink-soft);
-    font: 400 18px/1.4 var(--font-text);
+    font: 400 17px/1.45 var(--font-text);
   }
 
   .empty p {
@@ -310,21 +318,21 @@
 
   .card {
     position: relative;
-    border-radius: 22px;
+    border: 1px solid #2b2b3a1f;
+    border-radius: 12px;
     background: #fff;
-    box-shadow: 0 6px 24px #2b2b3a14;
-    transition: box-shadow 0.15s;
+    transition: border-color 0.15s;
   }
 
   .card:hover {
-    box-shadow: 0 8px 28px #2b2b3a2a;
+    border-color: #2b2b3a4d;
   }
 
   .open {
     display: flex;
     gap: 14px;
     padding: 16px 18px;
-    border-radius: 22px;
+    border-radius: 12px;
     color: var(--ink);
     text-decoration: none;
   }
@@ -344,7 +352,7 @@
 
   .title {
     overflow: hidden;
-    font: 700 20px/1.2 var(--font);
+    font: 700 15px/1.3 var(--font);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -356,7 +364,7 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     color: var(--ink-soft);
-    font: 400 15px/1.45 var(--font-text);
+    font: 400 14.5px/1.5 var(--font-text);
     font-variant-numeric: tabular-nums;
   }
 
@@ -419,7 +427,7 @@
     border-radius: 10px;
     background: none;
     color: var(--ink);
-    font: 400 16px/1.3 var(--font-text);
+    font: 400 15px/1.35 var(--font-text);
     text-align: left;
   }
 
@@ -438,7 +446,7 @@
   }
 
   .menu button[role='menuitem'] b {
-    font: 700 17px/1.3 var(--font);
+    font: 700 15px/1.3 var(--font);
   }
 
   .menu button[role='menuitem'] small {

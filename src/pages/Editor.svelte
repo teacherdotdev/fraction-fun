@@ -1,10 +1,12 @@
 <script lang="ts">
   // The editor: one activity's title, problem settings, problems, item (or for
-  // Multiplying fractions, its card and overlay colours) and mode, and its student link. Every change is saved as it happens. Changing a setting or pressing
+  // Multiplying fractions, its card and overlay colours; for Dividing fractions, its bar
+  // colour) and mode, and its student link. Every change is saved as it happens. Changing a setting or pressing
   // New problems makes a new set, asking first if the problems were edited by hand;
   // How many adds problems to the end or takes them off the end.
   import { tick } from 'svelte'
   import AreaSquare from '../components/AreaSquare.svelte'
+  import BarPicture from '../components/BarPicture.svelte'
   import Donut, { type LandedSprinkle } from '../components/Donut.svelte'
   import Modal from '../components/Modal.svelte'
   import Page from '../components/Page.svelte'
@@ -26,6 +28,7 @@
     asMixed,
     COLOUR_NAMES,
     COLOURS,
+    formatFactor,
     parseRow,
     productIssues,
     productOf,
@@ -34,6 +37,8 @@
     type ProductRow,
   } from '../lib/product'
   import { PRODUCT_DENOMINATOR_LIMITS, WHOLE_CARD_LIMITS, type ProductPlan } from '../lib/productPlan'
+  import { divisionIssues, parseDivisionRow, quotientFactor } from '../lib/division'
+  import { DIVIDEND_WHOLE_LIMITS, DIVISOR_DENOMINATOR_LIMITS } from '../lib/divisionPlan'
 
   let { id }: { id: string } = $props()
 
@@ -42,6 +47,7 @@
   // An activity never changes kind, so each kind's view of it is fixed.
   const fa = activity?.kind === 'fractionOfWhole' ? activity : undefined
   const pa = activity?.kind === 'multiplying' ? activity : undefined
+  const da = activity?.kind === 'dividing' ? activity : undefined
 
   // ——— saving and the student link ———
 
@@ -138,6 +144,17 @@
     changeSettings(() => (pa.plan = { ...pa.plan, [key]: range }))
   }
 
+  function setDivisionRange(key: 'wholes' | 'divisorDenominators', from: number, to: number) {
+    if (!da) return
+    const range = fitRange([from, to], key === 'wholes' ? DIVIDEND_WHOLE_LIMITS : DIVISOR_DENOMINATOR_LIMITS)
+    changeSettings(() => (da.plan = { ...da.plan, [key]: range }))
+  }
+
+  function setDivisionSwitch(key: 'fraction' | 'noLeftovers', on: boolean) {
+    if (!da) return
+    changeSettings(() => (da.plan = { ...da.plan, [key]: on }))
+  }
+
   function setUnitOnly(on: boolean) {
     if (!activity) return
     changeSettings(() => (activity.plan = { ...activity.plan, unitOnly: on } as typeof activity.plan))
@@ -176,12 +193,19 @@
     save()
   }
 
-  /** A Multiplying fractions row's side, as typed: "2 1/3", "3" or "2/3". */
+  /** A Multiplying or Dividing fractions row's side, as typed: "2 1/3", "3" or "2/3". */
   function setSide(index: number, side: keyof ProductRow, text: string) {
-    if (!pa) return
-    pa.problems[index][side] = text
-    pa.edited = true
+    const rowed = pa ?? da
+    if (!rowed) return
+    rowed.problems[index][side] = text
+    rowed.edited = true
     save()
+  }
+
+  /** The quotient as the row's answer: "2 2/3". */
+  function quotientAnswer(row: ProductRow): string {
+    const p = parseDivisionRow(row)
+    return p ? formatFactor(quotientFactor(p)) : ''
   }
 
   /** The product as the row's answer: "21/12 = 1 9/12". */
@@ -224,6 +248,12 @@
     save()
   }
 
+  function setBarColour(colour: Colour) {
+    if (!da) return
+    da.colour = colour
+    save()
+  }
+
   function setColour(which: 'card' | 'overlay', colour: Colour) {
     if (!pa) return
     pa.colours = { ...pa.colours, [which]: colour }
@@ -242,6 +272,25 @@
   }))
 
   const issuesFor = (problem: Problem) => problemIssues(problem)
+
+  /** Sets --room on the two columns: the window's height below where they start. */
+  function fitToWindow(node: HTMLElement) {
+    const fit = () => {
+      const scroller = node.closest('.scroller')
+      const top = node.getBoundingClientRect().top + (scroller?.scrollTop ?? 0)
+      node.style.setProperty('--room', `${Math.max(320, window.innerHeight - top - 24)}px`)
+    }
+    fit()
+    const watch = new ResizeObserver(fit)
+    if (node.parentElement) watch.observe(node.parentElement)
+    window.addEventListener('resize', fit)
+    return {
+      destroy() {
+        watch.disconnect()
+        window.removeEventListener('resize', fit)
+      },
+    }
+  }
 </script>
 
 {#snippet rangeRow(name: string, set: (from: number, to: number) => void, range: Range, limits: Range, help: string)}
@@ -320,7 +369,7 @@
       <p class="no-link" role="status">Fix the problems marked below to get a student link.</p>
     {/if}
 
-    <div class="layout">
+    <div class="layout" use:fitToWindow>
       <aside class="card settings" aria-labelledby="settings-title">
         <h2 id="settings-title">Settings</h2>
 
@@ -357,6 +406,35 @@
                 PRODUCT_DENOMINATOR_LIMITS,
                 `How many strips the overlay is cut into, ${PRODUCT_DENOMINATOR_LIMITS[0]} to ${PRODUCT_DENOMINATOR_LIMITS[1]}.`,
               )}
+            {:else if da}
+              {@render rangeRow(
+                'Dividend wholes',
+                (from, to) => setDivisionRange('wholes', from, to),
+                da.plan.wholes,
+                DIVIDEND_WHOLE_LIMITS,
+                `How many whole bars the dividend has, ${DIVIDEND_WHOLE_LIMITS[0]} to ${DIVIDEND_WHOLE_LIMITS[1]}. 0 makes fractions, with Fraction part on.`,
+              )}
+              <label class="switch-row">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={da.plan.fraction}
+                  onchange={(event) => setDivisionSwitch('fraction', event.currentTarget.checked)}
+                />
+                <span class="switch" aria-hidden="true"></span>
+                <span class="switch-text">
+                  <strong>Fraction part</strong>
+                  The dividend has a fraction part, like 1 ½ or ¾, not only wholes. It’s always one the divisor’s
+                  strips can show.
+                </span>
+              </label>
+              {@render rangeRow(
+                'Divisor denominator',
+                (from, to) => setDivisionRange('divisorDenominators', from, to),
+                da.plan.divisorDenominators,
+                DIVISOR_DENOMINATOR_LIMITS,
+                `How many strips each bar is cut into for the divisor, ${DIVISOR_DENOMINATOR_LIMITS[0]} to ${DIVISOR_DENOMINATOR_LIMITS[1]}.`,
+              )}
             {/if}
             <label class="switch-row">
               <input
@@ -368,13 +446,46 @@
               <span class="switch" aria-hidden="true"></span>
               <span class="switch-text">
                 <strong>Unit fractions only</strong>
-                {#if pa}
+                {#if da}
+                  Every divisor is a unit fraction, like ÷ ⅓ or ÷ ¼, so every quotient is a whole number.
+                {:else if pa}
                   Every numerator is 1: ⅓ × ¼, 2 ½ × ⅓.
                 {:else}
                   Every numerator is 1: ¼ of 20, ⅓ of 12.
                 {/if}
               </span>
+              {#if da}
+                <span class="picture-card" aria-hidden="true">
+                  <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={1} colour={COLOURS[da.colour].hex} /></span>
+                  <span class="picture-label">2 ÷ ⅓ = 6</span>
+                </span>
+              {/if}
             </label>
+            {#if da}
+              <label class="switch-row" class:off={da.plan.unitOnly}>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={da.plan.noLeftovers || da.plan.unitOnly}
+                  disabled={da.plan.unitOnly}
+                  onchange={(event) => setDivisionSwitch('noLeftovers', event.currentTarget.checked)}
+                />
+                <span class="switch" aria-hidden="true"></span>
+                <span class="switch-text">
+                  <strong>No leftovers</strong>
+                  {#if da.plan.unitOnly}
+                    Unit fractions never leave any. Turn off Unit fractions only for divisors like ⅔ that still divide
+                    evenly.
+                  {:else}
+                    Any divisor, but every quotient is a whole number, like 2 ÷ ⅔ = 3, so there’s never a Leftover step.
+                  {/if}
+                </span>
+                <span class="picture-card" aria-hidden="true">
+                  <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={2} colour={COLOURS[da.colour].hex} /></span>
+                  <span class="picture-label">2 ÷ ⅔ = 3</span>
+                </span>
+              </label>
+            {/if}
             {#if pa}
               <label class="switch-row">
                 <input
@@ -470,6 +581,25 @@
               class’s set uses.
             </p>
           </div>
+        {:else if da}
+          <fieldset class="group choice">
+            <legend>Bar colour</legend>
+            <div class="swatches">
+              {#each COLOUR_NAMES as colour (colour)}
+                <label class="swatch" class:on={da.colour === colour} title={COLOURS[colour].label}>
+                  <input
+                    type="radio"
+                    name="bar"
+                    value={colour}
+                    checked={da.colour === colour}
+                    onchange={() => setBarColour(colour)}
+                  />
+                  <span class="chip" style={`background: ${COLOURS[colour].hex}`} aria-hidden="true"></span>
+                  <span class="visually-hidden">{COLOURS[colour].label}</span>
+                </label>
+              {/each}
+            </div>
+          </fieldset>
         {/if}
 
         <fieldset class="group choice">
@@ -627,6 +757,46 @@
                 {/if}
               </li>
             {/each}
+          {:else if da}
+            {#each da.problems as row, i (i)}
+              {@const issues = divisionIssues(row)}
+              <li class="row" class:faulty={issues.length > 0}>
+                <span class="n" aria-hidden="true">{i + 1}</span>
+                <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
+                  <span>What is</span>
+                  {@render side(i, row, 'a', 'Dividend', issues, '2')}
+                  <span>÷</span>
+                  {@render side(i, row, 'b', 'Divisor', issues, '3/4')}
+                  <span>?</span>
+                </span>
+                <span class="answer">
+                  {#if !issues.length}= <strong>{quotientAnswer(row)}</strong>{/if}
+                </span>
+                <button
+                  type="button"
+                  class="remove"
+                  aria-label={`Remove problem ${i + 1}`}
+                  disabled={da.problems.length <= 1}
+                  onclick={() => remove(i)}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+                </button>
+                {#if issues.length}
+                  <div class="issues" role="alert">
+                    {#each issues as issue (issue.side + issue.message)}
+                      <p class="issue">
+                        {issue.message}
+                        {#if issue.suggestion && issue.side !== 'both'}
+                          {@const fix = issue.suggestion}
+                          {@const where = issue.side}
+                          Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
+                        {/if}
+                      </p>
+                    {/each}
+                  </div>
+                {/if}
+              </li>
+            {/each}
           {/if}
         </ol>
         {#if activity.problems.length < MAX_PROBLEMS}
@@ -650,7 +820,7 @@
   {/if}
 {/if}
 
-{#snippet side(index: number, row: ProductRow, name: keyof ProductRow, label: string, issues: { side: string }[])}
+{#snippet side(index: number, row: ProductRow, name: keyof ProductRow, label: string, issues: { side: string }[], example = '2/3')}
   {@const bad = issues.some((issue) => issue.side === name || issue.side === 'both')}
   <input
     class="num factor"
@@ -659,7 +829,7 @@
     inputmode="text"
     autocomplete="off"
     spellcheck="false"
-    placeholder="2/3"
+    placeholder={example}
     aria-label={`Problem ${index + 1}: ${label}`}
     aria-invalid={bad ? 'true' : undefined}
     value={row[name]}
@@ -685,19 +855,19 @@
 <style>
   .back-text {
     color: var(--go);
-    font: 700 18px/1.2 var(--font);
+    font: 600 15px/1.2 var(--font);
     text-decoration: none;
   }
 
   .missing {
     margin: 0;
-    font: 700 clamp(28px, 5vw, 36px) / 1.15 var(--font);
+    font: 800 clamp(24px, 4vw, 30px) / 1.15 var(--font);
   }
 
   .lede {
     margin: 0;
     color: var(--ink-soft);
-    font: 400 18px/1.45 var(--font-text);
+    font: 400 16px/1.5 var(--font-text);
   }
 
   .lede a {
@@ -742,7 +912,7 @@
     border-radius: 14px;
     background: transparent;
     color: var(--ink);
-    font: 700 clamp(26px, 4vw, 34px) / 1.2 var(--font);
+    font: 800 clamp(22px, 3.4vw, 28px) / 1.2 var(--font);
   }
 
   .title::placeholder {
@@ -769,7 +939,7 @@
   .no-link {
     margin: -8px 0 0;
     color: #a3261f;
-    font: 400 16px/1.4 var(--font-text);
+    font: 400 15px/1.45 var(--font-text);
   }
 
   .layout {
@@ -785,18 +955,29 @@
     }
   }
 
+  /* Side by side, Settings and Problems each scroll on their own, each as tall as the
+     window leaves room for under the title, so the page itself never has to scroll. */
+  @media (min-width: 901px) {
+    .layout > .card {
+      max-height: var(--room, none);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      align-content: start;
+    }
+  }
+
   .card {
     display: grid;
     gap: 18px;
     padding: 22px;
-    border-radius: 24px;
+    border: 1px solid #2b2b3a1f;
+    border-radius: 12px;
     background: #fff;
-    box-shadow: 0 6px 24px #2b2b3a1a;
   }
 
   h2 {
     margin: 0;
-    font: 700 22px/1.2 var(--font);
+    font: 800 19px/1.2 var(--font);
   }
 
   .group {
@@ -818,7 +999,7 @@
   .range-name,
   legend {
     padding: 0;
-    font: 700 17px/1.2 var(--font);
+    font: 700 15px/1.25 var(--font);
   }
 
   legend {
@@ -834,7 +1015,7 @@
 
   .to {
     color: var(--ink-soft);
-    font: 400 15px/1 var(--font-text);
+    font: 500 14px/1 var(--font-text);
   }
 
   .range-help,
@@ -842,7 +1023,7 @@
     grid-column: 1 / -1;
     margin: 0;
     color: var(--ink-soft);
-    font: 400 14px/1.4 var(--font-text);
+    font: 400 13px/1.45 var(--font-text);
   }
 
   .note {
@@ -850,7 +1031,7 @@
     padding: 8px 12px;
     border-radius: 12px;
     background: #fff1d6;
-    font: 400 15px/1.4 var(--font-text);
+    font: 400 14px/1.45 var(--font-text);
   }
 
   .box {
@@ -861,7 +1042,7 @@
     background: var(--bg);
     color: var(--ink);
     text-align: center;
-    font: 700 20px/1 var(--font);
+    font: 600 17px/1 var(--font);
     -moz-appearance: textfield;
     appearance: textfield;
   }
@@ -934,16 +1115,49 @@
     outline-offset: 2px;
   }
 
+  /* A small worked example beside a switch, as Digit Drills' Regrouping cards show one. */
+  .picture-card {
+    flex: none;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    width: 96px;
+    padding: 8px 6px 6px;
+    border: 1.5px solid #2b2b3a1f;
+    border-radius: 10px;
+    background: #fff;
+  }
+
+  .picture {
+    width: 84px;
+    height: 30px;
+  }
+
+  .picture-label {
+    color: var(--ink-soft);
+    font: 600 12px/1.2 var(--font-text);
+    white-space: nowrap;
+  }
+
+  .switch-row.off {
+    cursor: default;
+  }
+
+  .switch-row.off .switch {
+    opacity: 0.55;
+  }
+
   .switch-text {
+    flex: 1;
     display: grid;
     gap: 2px;
     color: var(--ink-soft);
-    font: 400 14px/1.4 var(--font-text);
+    font: 400 13px/1.45 var(--font-text);
   }
 
   .switch-text strong {
     color: var(--ink);
-    font: 700 17px/1.2 var(--font);
+    font: 700 15px/1.25 var(--font);
   }
 
   /* Radios are visually replaced by the cards around them. */
@@ -961,8 +1175,8 @@
 
   .item,
   .mode {
-    border: 2px solid #2b2b3a1a;
-    border-radius: 16px;
+    border: 1px solid #2b2b3a26;
+    border-radius: 10px;
     background: #fff;
     color: var(--ink-soft);
     cursor: pointer;
@@ -976,7 +1190,7 @@
     justify-items: center;
     gap: 4px;
     padding: 8px 4px;
-    font: 700 15px/1.2 var(--font);
+    font: 600 14px/1.2 var(--font);
   }
 
   .thumb {
@@ -1063,12 +1277,12 @@
   .mode span {
     display: grid;
     gap: 2px;
-    font: 400 13px/1.3 var(--font-text);
+    font: 400 12.5px/1.35 var(--font-text);
   }
 
   .mode strong {
     color: var(--ink);
-    font: 700 16px/1.2 var(--font);
+    font: 700 15px/1.2 var(--font);
   }
 
   .problems-head {
@@ -1090,7 +1304,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font: 700 16px/1 var(--font);
+    font: 600 14px/1 var(--font);
   }
 
   .make .btn-ghost .dot {
@@ -1112,7 +1326,7 @@
     align-items: center;
     gap: 6px 12px;
     padding: 10px 12px;
-    border-radius: 18px;
+    border-radius: 10px;
     background: var(--bg);
   }
 
@@ -1128,7 +1342,7 @@
     border-radius: 50%;
     background: #fff;
     color: var(--ink-soft);
-    font: 700 15px/1 var(--font);
+    font: 600 13px/1 var(--font);
   }
 
   .sentence {
@@ -1136,7 +1350,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
-    font: 700 24px/1 var(--font);
+    font: 600 18px/1 var(--font);
   }
 
   .frac {
@@ -1160,7 +1374,7 @@
     background: #fff;
     color: var(--ink);
     text-align: center;
-    font: 700 22px/1 var(--font);
+    font: 600 17px/1 var(--font);
     -moz-appearance: textfield;
     appearance: textfield;
   }
@@ -1168,7 +1382,7 @@
   .frac .num {
     width: 50px;
     height: 34px;
-    font-size: 19px;
+    font-size: 16px;
   }
 
   .num.invalid {
@@ -1178,7 +1392,7 @@
 
   .answer {
     color: var(--ink-soft);
-    font: 700 22px/1 var(--font);
+    font: 700 17px/1 var(--font);
     white-space: nowrap;
   }
 
@@ -1226,7 +1440,7 @@
   .issue {
     margin: 0;
     color: var(--ink);
-    font: 400 15px/1.5 var(--font-text);
+    font: 400 14px/1.5 var(--font-text);
   }
 
   .suggestion {
@@ -1236,7 +1450,7 @@
     border-radius: 999px;
     background: #fff;
     color: var(--go);
-    font: 700 15px/1.3 var(--font);
+    font: 600 14px/1.3 var(--font);
   }
 
   .suggestion:hover {
@@ -1250,11 +1464,11 @@
     align-items: center;
     gap: 8px;
     padding: 10px 16px;
-    border: 2px dashed #2b2b3a33;
-    border-radius: 16px;
+    border: 1.5px dashed #2b2b3a40;
+    border-radius: 10px;
     background: none;
     color: var(--ink-soft);
-    font: 700 16px/1 var(--font);
+    font: 600 15px/1 var(--font);
   }
 
   .add:hover {
@@ -1264,7 +1478,7 @@
 
   .num.factor {
     width: 96px;
-    font-size: 20px;
+    font-size: 17px;
   }
 
   .swatches {
@@ -1361,7 +1575,7 @@
     }
 
     .sentence {
-      font-size: 20px;
+      font-size: 16px;
       gap: 6px;
     }
 
