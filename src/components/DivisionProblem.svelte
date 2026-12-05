@@ -39,7 +39,7 @@
     type DivisionStep,
   } from '../lib/divisionSteps'
   import { formatFactor } from '../lib/product'
-  import { isMuted, play, setMuted, stepDown, stepUp, unlockAudio } from '../lib/sound'
+  import { isMuted, play, rightChime, setMuted, stepDown, stepUp, unlockAudio } from '../lib/sound'
 
   type Props = {
     problem: Division
@@ -397,7 +397,7 @@
   function shade() {
     const right = step === 'dividendShade' ? dividendShadeRight(problem, top) : !!bottom && divisorShadeRight(problem, bottom)
     if (!right) return miss()
-    play('success', { volume: 0.4 })
+    rightChime()
     // The shading slides to the left, so the two rows line up and groups run on from bar to bar.
     if (step === 'dividendShade') top = goalShading()
     else bottom = goalShading()
@@ -512,8 +512,8 @@
     picking = null
     press = { anchor: null, end: null, moved: false }
     lit = new Set(range(SIZE).map((k) => start + k))
-    play('pop', { rate: Math.min(1.8, 0.95 + made.size * 0.06) })
-    play('success', { volume: 0.25 })
+    // A blip that climbs with each group, not the fanfare: groups come many at a time.
+    stepUp(made.size - 1)
   }
 
   /** Group: a made group's bracket pressed, taking the group apart. */
@@ -544,7 +544,7 @@
 
   function doneGrouping() {
     if (made.size !== GROUPS) return miss()
-    play('success', { volume: 0.4 })
+    rightChime()
     // The groups slide together to the left, so whatever's left over sits at the end.
     picking = null
     made = new Set(range(GROUPS).map((g) => g * SIZE))
@@ -590,7 +590,7 @@
 
   function shadeLeftover() {
     if (!leftoverShadeRight(problem, groupBar)) return miss()
-    play('success', { volume: 0.4 })
+    rightChime()
     // The shading slides to the left, under the leftover's strips, and its part of a group shows.
     groupBar = { denominator: groupBar.denominator, shaded: new Set(range(LEFT)) }
     measured = true
