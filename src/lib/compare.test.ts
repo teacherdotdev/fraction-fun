@@ -22,6 +22,7 @@ import {
   subCutRight,
   subShadeRight,
   subSpan,
+  typeName,
   type Build,
   type Comparing,
 } from './compare'
@@ -126,6 +127,24 @@ describe('what makes a number', () => {
     expect(orderText(['1/2', '1.17', '0.2'].map(num))).toBe('0.2 < 1/2 < 1.17')
     expect(orderText(['0.95', '0.5', '1/2'].map(num))).toBe('0.5 = 1/2 < 0.95')
     expect(orderText(['-1 1/2', '3'].map(num))).toBe('−1 1/2 < 3')
+  })
+})
+
+describe('typing a name', () => {
+  it('carries a slash on into the bottom box, and a space on into the top box', () => {
+    expect(typeName('fraction', 'numerator', '1/2')).toEqual({ set: { numerator: '1', denominator: '2' }, focus: 'denominator' })
+    expect(typeName('fraction', 'numerator', '3/')).toEqual({ set: { numerator: '3' }, focus: 'denominator' })
+    expect(typeName('fraction', 'numerator', '−5÷6')).toEqual({ set: { numerator: '-5', denominator: '6' }, focus: 'denominator' })
+    expect(typeName('mixed', 'whole', '1 1/2')).toEqual({ set: { whole: '1', numerator: '1', denominator: '2' }, focus: 'denominator' })
+    expect(typeName('mixed', 'whole', '-2 ')).toEqual({ set: { whole: '-2' }, focus: 'numerator' })
+    expect(typeName('mixed', 'whole', '2/')).toEqual({ set: { whole: '2' }, focus: 'numerator' })
+  })
+
+  it('keeps only digits, and a leading minus where a negative goes', () => {
+    expect(typeName('fraction', 'numerator', 'a-1x')).toEqual({ set: { numerator: '1' }, focus: 'numerator' })
+    expect(typeName('fraction', 'numerator', '-')).toEqual({ set: { numerator: '-' }, focus: 'numerator' })
+    expect(typeName('mixed', 'numerator', '-3')).toEqual({ set: { numerator: '3' }, focus: 'numerator' })
+    expect(typeName('fraction', 'denominator', '-4.')).toEqual({ set: { denominator: '4' }, focus: 'denominator' })
   })
 })
 

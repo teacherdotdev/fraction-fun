@@ -371,3 +371,36 @@ export function readName(form: Form, boxes: { whole: string; numerator: string; 
 
 /** "a comparison written out": 1/4 < 2/3. */
 export const comparisonText = (a: Num, b: Num) => `${formatNumber(a)} ${signFor(a, b)} ${formatNumber(b)}`
+
+// ——— typing a name into the boxes ———
+
+export type NameField = 'whole' | 'numerator' | 'denominator'
+
+const onlyDigits = (s: string) => s.replace(/\D/g, '')
+/** Digits, after a minus sign if it leads. */
+const signedDigits = (s: string) => (s.trim().startsWith('-') ? '-' : '') + onlyDigits(s)
+
+/**
+ * What typing (or pasting) into one of a Name's boxes does. Boxes keep only digits, with a
+ * leading minus where a negative goes (a fraction's top box, a mixed number's whole box).
+ * A "/" (or "÷") in the top box carries on into the bottom box; a space or "/" in the whole
+ * box carries on into the top box, so "1 1/2" typed straight through lands in all three.
+ * `focus` is the box the typing ends in.
+ */
+export function typeName(form: Form, field: NameField, value: string): { set: Partial<Record<NameField, string>>; focus: NameField } {
+  const text = value.replace(/[−–]/g, '-').replace(/÷/g, '/')
+  if (field === 'whole') {
+    const split = text.match(/^\s*([^\s/]*)[\s/]+(.*)$/)
+    if (!split) return { set: { whole: signedDigits(text) }, focus: 'whole' }
+    const rest = split[2] ? typeName(form, 'numerator', split[2]) : { set: {}, focus: 'numerator' as NameField }
+    return { set: { whole: signedDigits(split[1]), ...rest.set }, focus: rest.focus }
+  }
+  if (field === 'numerator') {
+    const top = form === 'fraction' ? signedDigits : onlyDigits
+    const at = text.indexOf('/')
+    if (at < 0) return { set: { numerator: top(text) }, focus: 'numerator' }
+    const bottom = onlyDigits(text.slice(at + 1))
+    return { set: { numerator: top(text.slice(0, at)), ...(bottom ? { denominator: bottom } : {}) }, focus: 'denominator' }
+  }
+  return { set: { denominator: onlyDigits(text) }, focus: 'denominator' }
+}

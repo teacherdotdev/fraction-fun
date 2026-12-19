@@ -31,7 +31,9 @@
     subSpan,
     subWord,
     valueOf,
+    typeName,
     type Build,
+    type NameField,
     type Comparing,
     type Num,
     type Sign,
@@ -461,6 +463,44 @@
     confirm()
   }
 
+  /** Puts the cursor at the end of another of the Name's boxes. */
+  function focusBox(from: HTMLElement, field: NameField) {
+    const box = from.closest('.name-boxes')?.querySelector<HTMLInputElement>(`[data-field="${field}"]`)
+    if (!box || box === from) return
+    box.focus({ preventScroll: true })
+    requestAnimationFrame(() => box.setSelectionRange(box.value.length, box.value.length))
+  }
+
+  /** Typing or pasting into a fraction's boxes: digits only, and "/" or a space carries on to the next box. */
+  function onFieldInput(event: Event & { currentTarget: HTMLInputElement }, field: NameField) {
+    if (!num) return
+    const input = event.currentTarget
+    const { set, focus } = typeName(num.form, field, input.value)
+    boxes = { ...boxes, ...set }
+    // The box may not change at all (a letter typed): put back what it holds.
+    input.value = boxes[field]
+    focusBox(input, focus)
+  }
+
+  /** "/" moves on to the bottom box, a space or "/" from the whole box to the top one; Backspace in an empty box goes back. */
+  function onFieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }, field: NameField) {
+    const input = event.currentTarget
+    const slash = event.key === '/' || event.key === '÷'
+    if (field === 'numerator' && slash) {
+      event.preventDefault()
+      focusBox(input, 'denominator')
+    } else if (field === 'whole' && (slash || event.key === ' ')) {
+      event.preventDefault()
+      focusBox(input, 'numerator')
+    } else if (event.key === 'Backspace' && input.value === '' && field !== 'whole') {
+      const back: NameField = field === 'denominator' ? 'numerator' : 'whole'
+      if (field === 'denominator' || num?.form === 'mixed') {
+        event.preventDefault()
+        focusBox(input, back)
+      }
+    } else onBoxKey(event)
+  }
+
   // ——— Compare ———
   function pickLabel(i: number) {
     if (busy || !pair) return
@@ -613,9 +653,10 @@
             autocomplete="off"
             readonly={watch}
             aria-label="Wholes"
+            data-field="whole"
             use:focusOnStart={!watch}
-            oninput={(e) => (boxes = { ...boxes, whole: e.currentTarget.value })}
-            onkeydown={onBoxKey}
+            oninput={(e) => onFieldInput(e, 'whole')}
+            onkeydown={(e) => onFieldKey(e, 'whole')}
           />
         {/if}
         <span class="stack">
@@ -627,9 +668,10 @@
               autocomplete="off"
               readonly={watch}
               aria-label="Top number"
+              data-field="numerator"
               use:focusOnStart={!watch}
-              oninput={(e) => (boxes = { ...boxes, numerator: e.currentTarget.value })}
-              onkeydown={onBoxKey}
+              oninput={(e) => onFieldInput(e, 'numerator')}
+              onkeydown={(e) => onFieldKey(e, 'numerator')}
             />
           {:else}
             <input
@@ -639,8 +681,9 @@
               autocomplete="off"
               readonly={watch}
               aria-label="Top number"
-              oninput={(e) => (boxes = { ...boxes, numerator: e.currentTarget.value })}
-              onkeydown={onBoxKey}
+              data-field="numerator"
+              oninput={(e) => onFieldInput(e, 'numerator')}
+              onkeydown={(e) => onFieldKey(e, 'numerator')}
             />
           {/if}
           <span class="rule"></span>
@@ -651,8 +694,9 @@
             autocomplete="off"
             readonly={watch}
             aria-label="Bottom number"
-            oninput={(e) => (boxes = { ...boxes, denominator: e.currentTarget.value })}
-            onkeydown={onBoxKey}
+            data-field="denominator"
+            oninput={(e) => onFieldInput(e, 'denominator')}
+            onkeydown={(e) => onFieldKey(e, 'denominator')}
           />
         </span>
       {:else}
