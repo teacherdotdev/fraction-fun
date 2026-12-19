@@ -197,6 +197,15 @@
     transform: scale(1.12);
   }
 
+  /* Clear of a highlight on either side. */
+  .lit + .comma {
+    margin-left: 0.12em;
+  }
+
+  .comma:has(+ .lit) {
+    margin-right: 0.45em;
+  }
+
   /* Placed already: muted, with a small tick. */
   .done {
     color: var(--ink-soft);

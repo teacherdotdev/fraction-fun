@@ -1314,6 +1314,12 @@
       padding-bottom: 18px;
     }
 
+    .slot.compare {
+      --sentence-h: 38px;
+      --sign-h: 40px;
+      gap: 4px;
+    }
+
     .picked,
     .slot {
       height: 84px;
@@ -1360,6 +1366,12 @@
     .control {
       gap: 8px;
       padding: 4px 16px 14px;
+    }
+
+    .slot.compare {
+      --sentence-h: 36px;
+      --sign-h: 38px;
+      gap: 4px;
     }
 
     .picked,
@@ -1469,14 +1481,14 @@
   }
 
   /* Compare: the sentence the two numbers drop into, and the three signs. */
+  /* The sentence, then <, = and > on their own row under it; the same height as every
+     step's slot, so the stage (and the camera) doesn't move. */
   .slot.compare {
-    height: auto;
-    min-height: 100px;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: 10px 22px;
+    display: grid;
+    grid-template-rows: auto auto;
+    justify-items: center;
+    align-content: center;
+    gap: 6px;
   }
 
   .sentence {
@@ -1490,7 +1502,7 @@
     display: grid;
     place-items: center;
     min-width: 72px;
-    height: 54px;
+    height: var(--sentence-h, 44px);
     padding: 0 10px;
     border: 3px dashed #2b2b3a40;
     border-radius: 14px;
@@ -1522,8 +1534,8 @@
   }
 
   .sign {
-    width: 56px;
-    height: 56px;
+    width: var(--sign-h, 48px);
+    height: var(--sign-h, 48px);
     border: none;
     border-radius: 16px;
     background: var(--ink);
