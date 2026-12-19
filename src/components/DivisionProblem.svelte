@@ -842,7 +842,7 @@
             {#key n}<span class="number">{n}</span>{/key}
             <span class="label">{n === 1 ? 'whole' : 'wholes'}</span>
           </div>
-          <button type="button" class="pill add" class:pulse={pulseBars} onclick={addBar}>Add a whole</button>
+          <button type="button" class="pill add" class:pulse={pulseBars} onclick={addBar}>Add</button>
         </div>
       {/if}
     {:else if step === 'dividendShade'}

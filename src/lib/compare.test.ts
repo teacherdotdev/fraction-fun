@@ -33,7 +33,7 @@ import {
   storeComparePlan,
   type ComparePlan,
 } from './comparePlan'
-import { compareHint, compareQuestion, compareStepsFor, nameBoxes, playCompareStep, stepKey, whereQuestion, type CompareStep, type ComparePlayer } from './compareSteps'
+import { compareHint, compareQuestion, compareStepsFor, nameBoxes, playCompareStep, stepKey, placeQuestion, type CompareStep, type ComparePlayer } from './compareSteps'
 import { decodeStudent, encodeStudent, fromStored, newActivity, studentProblems, toStored, type CompareActivity, type DivisionActivity } from './activity'
 import { seeded } from './random'
 
@@ -206,7 +206,7 @@ describe('the steps', () => {
   })
 
   it('asks the questions', () => {
-    expect(whereQuestion(num('-2/3'))).toBe('Where is −2/3?')
+    expect(placeQuestion(num('-2/3'))).toBe('Place −2/3 on the number line.')
     expect(compareQuestion(problem(['1/4', '2/3']), 0)).toBe('Compare 1/4 and 2/3!')
   })
 

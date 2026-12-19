@@ -56,8 +56,8 @@ export function stepKey(s: CompareStep): string {
   return `${s.kind}${s.n + 1}`
 }
 
-/** "Where is 2/3?" */
-export const whereQuestion = (num: Num) => `Where is ${formatNumber(num)}?`
+/** "Place 2/3 on the number line." */
+export const placeQuestion = (num: Num) => `Place ${formatNumber(num)} on the number line.`
 
 /** "Compare 1/4 and 2/3!" */
 export const compareQuestion = (p: Comparing, c: number) =>

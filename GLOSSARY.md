@@ -37,7 +37,7 @@ _Avoid_: Shuffle, different problems for each student
 ### Models
 
 **Whole**:
-One unit of a model, standing for 1: drawn as a **bar** in Dividing fractions and Comparing numbers, and as a **square** in Multiplying fractions. Students see "whole" in every kind ("Add a whole", "How many wholes?"). A mixed number is its wholes, shaded all the way, then one more whole for its fraction part.
+One unit of a model, standing for 1: drawn as a **bar** in Dividing fractions and Comparing numbers, and as a **square** in Multiplying fractions. Students see "whole" in every kind ("How many wholes?", and the count under a number being built: "2 wholes"). A mixed number is its wholes, shaded all the way, then one more whole for its fraction part.
 _Avoid_: Card, block, one
 
 ### The problem
@@ -250,7 +250,7 @@ In 2 ÷ 3/4 = 2 2/3: what's divided (2, a whole number, fraction or mixed number
 _Avoid_: Top, bottom, answer (for quotient in page copy)
 
 **Bar**:
-How a **whole** is drawn in Dividing fractions and Comparing numbers, cut into equal strips. The student adds them with **Add a whole**; a number is a row of bars laid end to end. Students see "whole", never "bar".
+How a **whole** is drawn in Dividing fractions and Comparing numbers, cut into equal strips. The student adds them with the **Add** button (just "Add": the count under the number already says "whole" or "wholes"), in Dividing fractions and Comparing numbers alike; a number is a row of bars laid end to end. Students see "whole", never "bar".
 _Avoid_: Block, tape, rectangle
 
 **Strip label**:
@@ -326,4 +326,6 @@ The camera moving in on one part of the bars so its strips are big enough to tap
 _Avoid_: Magnify, close-up
 
 **Comparing numbers steps**:
-For each number in turn: **Question** ("Where is 2/3?"), **Bars**, **Shade**, then for a decimal **Hundredths cut**, **Hundredths shade**, **Thousandths cut** and **Thousandths shade** as it needs them, each zooming into the strip it cuts, then **Name**. Then one **Compare** step for each comparison (none when **Compare numbers** is off), and **Answer**.
+For each number in turn: **Question**, **Bars**, **Shade**, then for a decimal **Hundredths cut**, **Hundredths shade**, **Thousandths cut** and **Thousandths shade** as it needs them, each zooming into the strip it cuts, then **Name**. Then one **Compare** step for each comparison (none when **Compare numbers** is off), and **Answer**.
+
+The **Island** is the whole problem, and stays the same through it: "Place and compare these numbers: 1/2 1.17 0.2" ("Place these numbers:" with **Compare numbers** off), fractions stacked. It's full screen for the first number's Question, then pinned top-middle. The number being built is lit up with the **island highlight**, numbers already placed look done (muted, with a small tick), and during a comparison its two numbers are lit. The prompt under it says "Place 1/2 on the number line." from a number's Question (after the first) through its Bars, Shade and any cut and shade steps; Name asks "What number is at the dot?", and each Compare says "Compare 1/4 and 2/3!".

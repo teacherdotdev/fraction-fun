@@ -39,6 +39,7 @@
   import {
     compareHint,
     compareQuestion,
+    placeQuestion,
     compareStepsFor,
     playCompareStep,
     stepKey,
@@ -144,19 +145,17 @@
     const written = x ? formatNumber(x) : ''
     switch (s.kind) {
       case 'question':
-        return ''
+        // The first number's question is the island itself, full screen.
+        return s.n === 0 ? '' : placeQuestion(x!)
       case 'bars':
-        return `Build ${written} with wholes.`
       case 'shade':
-        return x?.form === 'decimal' ? `Shade the tenths of ${written}.` : `Shade ${written}.`
       case 'subCut':
-        return `Cut the next ${s.level === 0 ? 'tenth' : 'hundredth'} into ${subWord(s.level)}.`
       case 'subShade':
-        return `Shade the ${subWord(s.level)} of ${written}.`
+        return placeQuestion(x!)
       case 'name':
         return 'What number is at the dot?'
       case 'compare':
-        return 'Tap both numbers on the line.'
+        return compareQuestion(problem, s.c)
       case 'answer':
         return ''
     }
@@ -170,31 +169,30 @@
           ? 'Add wholes going left from 0, then use ‹ › to cut the last one into strips.'
           : 'Add wholes, then use ‹ › to cut the last one into strips.'
       case 'shade':
-        return 'Tap a strip to shade from 0 up to it.'
+        return num?.form === 'decimal' ? 'Shade the tenths: tap a strip to shade from 0 up to it.' : 'Tap a strip to shade from 0 up to it.'
       case 'subCut':
-        return 'Use ‹ › to cut the strip.'
+        return `Use ‹ › to cut the next ${step.level === 0 ? 'tenth' : 'hundredth'} into ${subWord(step.level)}.`
       case 'subShade':
-        return 'Tap a strip to shade up to it.'
+        return `Tap a strip to shade the ${subWord(step.level)} up to it.`
       case 'name':
         return num?.form === 'decimal' || num?.form === 'whole'
           ? 'Type it the way the question writes it.'
           : 'Type it the way the question writes it, top and bottom.'
       case 'compare':
-        return picked.length < 2 ? '' : 'Pick <, = or >.'
+        return picked.length < 2 ? 'Tap both numbers on the line.' : 'Pick <, = or >.'
       default:
         return ''
     }
   })
 
-  const islandParts = $derived.by((): (string | Num)[] => {
-    if (step.kind === 'compare') {
-      const [i, j] = problem.pairs[step.c]
-      return ['Compare', NUMS[i], 'and', NUMS[j], '!']
-    }
-    if (step.kind === 'answer') return NUMS.flatMap((x, i) => (i ? ['·', x] : [x]))
-    return ['Where is', num!, '?']
-  })
-  const islandKey = $derived(step.kind === 'compare' ? `c${step.c}` : step.kind === 'answer' ? 'answer' : `n${n}`)
+  // ——— the island: the whole problem ———
+  const islandWords = problem.pairs.length ? 'Place and compare these numbers:' : 'Place these numbers:'
+  const islandLit = $derived(
+    step.kind === 'compare' ? [...problem.pairs[step.c]] : n !== null && !(step.kind === 'question' && n === 0) ? [n] : [],
+  )
+  /** Placed: named already (every one, once comparing). */
+  const islandDone = $derived(range(n ?? NUMS.length))
+  const islandMode = $derived(step.kind === 'question' && n === 0 ? 'full' : step.kind === 'answer' ? 'answer' : 'pinned')
 
   // ——— third hints point the way ———
   const need = $derived(num ? barCount(num) : 0)
@@ -675,7 +673,7 @@
 {/snippet}
 
 <main class="app" class:started={at > 0}>
-  <CompareIsland parts={islandParts} key={islandKey} mode={step.kind === 'question' ? 'full' : step.kind === 'answer' ? 'answer' : 'pinned'} />
+  <CompareIsland words={islandWords} numbers={NUMS} mode={islandMode} lit={islandLit} done={islandDone} />
   <Confetti bind:this={confetti} />
 
   <button class="mute" onclick={toggleMute} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
@@ -718,7 +716,7 @@
       {/key}
     </section>
 
-    <section class="stage" class:asking={step.kind === 'question'} in:scale={{ start: 0.6, duration: 500, delay: 200 }}>
+    <section class="stage" class:asking={islandMode === 'full'} in:scale={{ start: 0.6, duration: 500, delay: 200 }}>
       <div class="fit">
         <div class="shake" class:wobble>
           <NumberLine
@@ -787,7 +785,7 @@
             {#key count}<span class="number">{count}</span>{/key}
             <span class="label">{count === 1 ? 'whole' : 'wholes'}</span>
           </div>
-          <button type="button" class="pill add" class:pulse={pulseAdd} onclick={addWhole}>Add a whole</button>
+          <button type="button" class="pill add" class:pulse={pulseAdd} onclick={addWhole}>Add</button>
         </div>
       {/if}
     {:else if step.kind === 'subShade'}
