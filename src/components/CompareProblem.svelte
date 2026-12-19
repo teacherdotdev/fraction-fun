@@ -186,7 +186,7 @@
   })
 
   // ——— the island: the whole problem ———
-  const islandWords = problem.pairs.length ? 'Place and compare these numbers:' : 'Place these numbers:'
+  const islandWords = problem.pairs.length ? 'Place and compare these numbers' : 'Place these numbers'
   const islandLit = $derived(
     step.kind === 'compare' ? [...problem.pairs[step.c]] : n !== null && !(step.kind === 'question' && n === 0) ? [n] : [],
   )

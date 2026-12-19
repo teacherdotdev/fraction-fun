@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Comparing numbers' island: the whole problem, "Place and compare these numbers: 1/2
-  // 1.17 0.2", full screen as the problem begins, then pinned top-middle through every step.
-  // The number being built is lit up, numbers already placed look done, and during a
-  // comparison its two numbers are lit. Fractions are stacked, as on paper. When it won't
-  // fit on one line at a readable size (a phone), the numbers go under the words.
+  // Comparing numbers' island: the whole problem. Full screen as the problem begins, it's
+  // "Place and compare these numbers" with the numbers centred under it, "1/2, 1.17, 0.2";
+  // pinned top-middle after that, just the numbers. The number being built is lit up,
+  // numbers already placed look done, and during a comparison its two numbers are lit.
+  // Fractions are stacked, as on paper.
   import { onMount } from 'svelte'
   import { formatNumber, type Num } from '../lib/compare'
   import type { IslandMode } from './Island.svelte'
@@ -34,26 +34,25 @@
     const stacked = em(String(Math.max(p.numerator, p.denominator))) * 0.75 + 0.1
     return minus + (p.form === 'mixed' ? em(String(p.whole)) + 0.08 : 0) + stacked
   }
-  const GAP = 0.55
-  const numbersLength = $derived(numbers.reduce((sum, p, i) => sum + numberLength(p) + (i ? GAP : 0), 0))
-  /** On two lines, the words are smaller and split in two near the middle; the numbers stay big. */
-  const WORDS_SMALL = 0.6
-  const wordLines = $derived.by(() => {
+  /** A comma and the space after it. */
+  const COMMA = 0.55
+  const numbersLength = $derived(numbers.reduce((sum, p, i) => sum + numberLength(p) + (i ? COMMA : 0), 0))
+  /** The sentence over the numbers, a little smaller; split near the middle when one line would be too small. */
+  const WORDS = 0.8
+  const halves = $derived.by(() => {
     const cuts = [...words.matchAll(/ /g)].map((m) => m.index!)
     if (!cuts.length) return [words]
     const at = cuts.reduce((best, c) => (Math.abs(c - words.length / 2) < Math.abs(best - words.length / 2) ? c : best))
     return [words.slice(0, at), words.slice(at + 1)]
   })
-  const oneLine = $derived(1.4 + em(words) + 0.3 + numbersLength)
-  const twoLines = $derived(1.4 + Math.max(...wordLines.map((l) => em(l) * WORDS_SMALL), numbersLength))
-  /** The room across the top: on a phone, clear of the buttons in the corners. */
-  const room = $derived(width < 560 ? width - 140 : width * 0.8)
+  const fullLength = (lines: string[]) => 1.4 + Math.max(...lines.map((l) => em(l) * WORDS), numbersLength)
+  const split = $derived((width - 32) / fullLength([words]) < 40)
+  const wordLines = $derived(split ? halves : [words])
+  const fullSize = $derived(Math.min((width - 32) / fullLength(wordLines), height * 0.13, 110))
+  /** Pinned: just the numbers, in the room across the top (on a phone, clear of the corner buttons). */
+  const room = $derived(width < 560 ? width - 170 : width * 0.8)
   const pinnedSize = $derived(short ? 34 : 44)
-  /** Two lines when one line would shrink the pinned island below a readable size. */
-  const stacked = $derived(room / oneLine < 26)
-  const length = $derived(stacked ? twoLines : oneLine)
-  const fullSize = $derived(Math.min((width - 32) / length, height * 0.13, 110))
-  const scale = $derived(mode === 'full' ? 1 : Math.min(pinnedSize, room / length) / fullSize)
+  const scale = $derived(mode === 'full' ? 1 : Math.min(pinnedSize, room / (1.4 + numbersLength)) / fullSize)
   const said = $derived(`${words} ${numbers.map(formatNumber).join(', ')}`)
 
   onMount(() => {
@@ -80,15 +79,17 @@
   {/if}
 {/snippet}
 
-<h1 class="island {mode}" class:ready class:stacked style={`font-size: ${fullSize}px; --scale: ${scale}`} aria-label={said}>
-  <span class="words" aria-hidden="true">
-    {#if stacked}{#each wordLines as line, i (i)}<span class="line">{line}</span>{/each}{:else}{words}{/if}
-  </span>
+<h1 class="island {mode}" class:ready style={`font-size: ${fullSize}px; --scale: ${scale}`} aria-label={said}>
+  {#if mode === 'full'}
+    <span class="words" aria-hidden="true">
+      {#each wordLines as line, i (i)}<span>{line}</span>{/each}
+    </span>
+  {/if}
   <span class="numbers" aria-hidden="true">
     {#each numbers as n, i (i)}
       <span class="number" class:lit={lit.includes(i)} class:done={done.includes(i) && !lit.includes(i)} style={`--i: ${i + 1}`}>
         {@render number(n)}
-      </span>
+      </span>{#if i < numbers.length - 1}<span class="comma">,</span>{/if}
     {/each}
   </span>
 </h1>
@@ -148,25 +149,29 @@
     top: 150px;
   }
 
-  /* On a phone: the words, then the numbers under them. */
-  .stacked {
+  /* Full screen: the sentence, then the numbers centred under it. */
+  .full {
     flex-direction: column;
-    gap: 0.08em;
-    padding: 0.2em 0.6em 0.25em;
-    border-radius: 0.5em;
+    gap: 0.15em;
   }
 
-  .stacked .words {
+  .words {
     display: grid;
     justify-items: center;
-    font-size: 0.6em;
+    font-size: 0.8em;
     line-height: 1.1;
   }
 
   .numbers {
     display: inline-flex;
     align-items: center;
-    gap: 0.55em;
+  }
+
+  /* Outside the highlight, and quiet. */
+  .comma {
+    margin: 0 0.32em 0 -0.1em;
+    color: var(--ink-soft);
+    transform: translateY(0.1em);
   }
 
   .number {
