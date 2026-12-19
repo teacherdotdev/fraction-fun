@@ -1,0 +1,851 @@
+<script lang="ts" module>
+  /** A number already named: its dot and label stay on the line. */
+  export type Plotted = { n: number; value: number; text: string }
+
+  /** Where the camera looks: the whole line, the last bar, or a sub's strip (from 0, unsigned). */
+  export type Focus = { kind: 'line' } | { kind: 'last'; minWhole: number } | { kind: 'span'; from: number; size: number }
+</script>
+
+<script lang="ts">
+  // Comparing numbers' stage: one number line for the whole problem, the bars of the
+  // number being built laid over it from 0 (leftward for a negative number), ticks
+  // under every cut, and a dot that hops along one strip at a time as strips are
+  // shaded. Named numbers keep their dot and label. The camera can zoom into the last
+  // bar (strips too thin to tap on a phone) or into a tenth or hundredth being cut
+  // again; it draws everything in screen pixels, so outlines stay crisp at any zoom.
+  import { untrack, type Snippet } from 'svelte'
+  import { fade } from 'svelte/transition'
+  import { stripWord, subWord, type Build } from '../lib/compare'
+
+  type Props = {
+    from: number
+    to: number
+    colour: string
+    labels: boolean
+    plotted: Plotted[]
+    /** The number being built, or null between numbers. */
+    current: { n: number; negative: boolean; build: Build } | null
+    /** Bars: ‹ › over each bar. */
+    onCut?: (bar: number, delta: number) => void
+    cutPulse?: Map<number, 'down' | 'up'>
+    /** Shade: a tap (or drag) on a strip, counted outward from 0. */
+    onStrip?: (flat: number, how: 'tap' | 'drag', on: boolean) => void
+    /** Hundredths and thousandths: the sub being worked (its ‹ › show while cutting). */
+    sub?: { level: number; cutting: boolean } | null
+    onSubCut?: (delta: number) => void
+    subPulse?: 'down' | 'up' | null
+    onSubStrip?: (strip: number, how: 'tap' | 'drag', on: boolean) => void
+    /** A strip to pulse on the third hint: flat across bars, or a sub's strip. */
+    pulseStrip?: { sub: boolean; strip: number } | null
+    /** Every place the dot can stop, in order, and where it is now: it hops between them. */
+    stops: number[]
+    dotAt: number
+    focus: Focus
+    /** Compare: labels the student can tap, and the ones picked. */
+    onLabel?: (n: number) => void
+    picked?: Set<number>
+    pulseLabels?: Set<number>
+    /** Name: the box, drawn under the dot. */
+    nameBox?: Snippet
+    nameWidth?: number
+  }
+
+  let {
+    from,
+    to,
+    colour,
+    labels,
+    plotted,
+    current,
+    onCut,
+    cutPulse = new Map(),
+    onStrip,
+    sub = null,
+    onSubCut,
+    subPulse = null,
+    onSubStrip,
+    pulseStrip = null,
+    stops,
+    dotAt,
+    focus,
+    onLabel,
+    picked = new Set(),
+    pulseLabels = new Set(),
+    nameBox,
+    nameWidth = 120,
+  }: Props = $props()
+
+  let width = $state(0)
+  let height = $state(0)
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  const EDGE = 3
+  const MARGIN = 28
+  const STEPPER = 46
+  const LABEL_ROW = 36
+  const range = (n: number) => Array.from({ length: n }, (_, i) => i)
+
+  // ——— the camera ———
+  /** Pixels per whole and the value in the middle of the view. */
+  const home = $derived({ k: Math.max(1, (width - 2 * MARGIN) / Math.max(1, to - from)), cx: (from + to) / 2 })
+
+  const sign = $derived(current?.negative ? -1 : 1)
+
+  const target = $derived.by(() => {
+    if (!width) return home
+    const view = (k: number, cx: number) => {
+      // Never show past the line's ends more than a margin.
+      const half = width / 2 / k
+      const lo = from - MARGIN / k
+      const hi = to + MARGIN / k
+      const c = hi - lo <= 2 * half ? (from + to) / 2 : Math.min(hi - half, Math.max(lo + half, cx))
+      return { k, cx: c }
+    }
+    if (!current) return home
+    const bars = current.build.bars
+    if (focus.kind === 'last') {
+      if (home.k >= focus.minWhole) return home
+      const k = Math.min(focus.minWhole, width - 2 * MARGIN)
+      const mid = sign * (bars.length - 0.5)
+      return view(k, mid)
+    }
+    if (focus.kind === 'span') {
+      const k = (width * 0.62) / focus.size
+      return view(k, sign * (focus.from + focus.size / 2))
+    }
+    return home
+  })
+
+  let cam = $state({ k: 1, cx: 0 })
+  let camReady = false
+  let frame = 0
+
+  $effect(() => {
+    const goal = target
+    if (!width) return
+    if (!camReady || reduceMotion) {
+      camReady = true
+      cam = { ...goal }
+      return
+    }
+    // Read without tracking: the frames below write it.
+    const start = untrack(() => ({ ...cam }))
+    if (Math.abs(start.k - goal.k) < 0.01 && Math.abs(start.cx - goal.cx) * goal.k < 0.5) {
+      cam = { ...goal }
+      return
+    }
+    const began = performance.now()
+    const ms = 850
+    cancelAnimationFrame(frame)
+    const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+    const step = (now: number) => {
+      const t = Math.min(1, (now - began) / ms)
+      const e = ease(t)
+      // Zoom in log space, so it feels even; the middle follows the screen, not the value.
+      const k = Math.exp(Math.log(start.k) + (Math.log(goal.k) - Math.log(start.k)) * e)
+      const wa = 1 / start.k
+      const wb = 1 / goal.k
+      const w = 1 / k
+      const f = Math.abs(wb - wa) < 1e-12 ? e : (w - wa) / (wb - wa)
+      cam = { k, cx: start.cx + (goal.cx - start.cx) * f }
+      if (t < 1) frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  })
+
+  /** A value on the line, in screen pixels. */
+  const sx = (v: number) => (v - cam.cx) * cam.k + width / 2
+  /** Kept a little past the view, so huge zooms never draw huge shapes. */
+  const clip = (x: number) => Math.max(-40, Math.min(width + 40, x))
+  const visible = (a: number, b: number) => Math.max(sx(a), sx(b)) > -40 && Math.min(sx(a), sx(b)) < width + 40
+
+  // ——— the layout, top to bottom ———
+  /** Labels below the line, in rows so none overlap; the name box first, under its dot. */
+  const labelLayout = $derived.by(() => {
+    type Item = { n: number; x: number; w: number; row: number; box: boolean }
+    const items: Item[] = []
+    const rows: { a: number; b: number }[][] = []
+    const place = (item: Item, fixed?: number) => {
+      let row = fixed ?? 0
+      if (fixed === undefined) {
+        while ((rows[row] ?? []).some((r) => item.x - item.w / 2 < r.b + 6 && item.x + item.w / 2 > r.a - 6)) row++
+      }
+      ;(rows[row] ??= []).push({ a: item.x - item.w / 2, b: item.x + item.w / 2 })
+      item.row = row
+      items.push(item)
+    }
+    if (nameBox && current) place({ n: -1, x: sx(stops[dotAt] ?? 0), w: nameWidth, row: 0, box: true }, 0)
+    for (const p of [...plotted].sort((a, b) => a.value - b.value)) {
+      place({ n: p.n, x: sx(p.value), w: 16 + 11 * p.text.length, row: 0, box: false })
+    }
+    return { items, rows: rows.length }
+  })
+
+  const layout = $derived.by(() => {
+    // Room for the name box always, so the bars keep still when it appears.
+    const nameH = current ? 96 : 0
+    const labelRows = Math.max(1, labelLayout.rows)
+    const below = 30 + Math.max(nameH, labelRows * LABEL_ROW)
+    const lane = STEPPER
+    const barH = Math.max(34, Math.min(90, height - lane - 16 - below - 16))
+    const total = lane + barH + 16 + below
+    const top = Math.max(0, (height - total) / 2)
+    const barsTop = top + lane
+    const lineY = barsTop + barH + 16
+    return { barH, barsTop, lineY, labelsTop: lineY + 34 }
+  })
+
+  // ——— the number being built ———
+  /** Bar `b`'s ends as values on the line: [0, 1] for the first, [−1, 0] going left. */
+  const barEnds = (b: number) => (sign > 0 ? [b, b + 1] : [-(b + 1), -b])
+
+  /** Strip `s` of a bar cut into `d`, as values: the first strip is the one by 0. */
+  function stripEnds(b: number, s: number, d: number): [number, number] {
+    const near = b + s / d
+    const far = b + (s + 1) / d
+    return sign > 0 ? [near, far] : [-far, -near]
+  }
+
+  const bars = $derived(current?.build.bars ?? [])
+  const flatStart = $derived(bars.reduce<number[]>((out, d, i) => [...out, (out[i - 1] ?? 0) + (bars[i - 1] ?? 0)], []))
+
+  /** The sub's strips, as values, with which are shaded. */
+  function subStrips(level: number) {
+    if (!current) return []
+    const build = current.build
+    const at = build.shade
+    let b = 0
+    let left = at
+    while (b < build.bars.length && left >= build.bars[b]) {
+      left -= build.bars[b]
+      b++
+    }
+    if (b >= build.bars.length) return []
+    let near = b + left / build.bars[b]
+    let size = 1 / build.bars[b]
+    for (let i = 0; i < level; i++) {
+      const s = build.subs[i]
+      size /= s.denominator
+      near += s.shade * size
+    }
+    const s = build.subs[level]
+    const d = s?.denominator ?? 1
+    return range(d).map((k) => {
+      const a = near + (k * size) / d
+      const c = near + ((k + 1) * size) / d
+      return { k, ends: (sign > 0 ? [a, c] : [-c, -a]) as [number, number], shaded: k < (s?.shade ?? 0), d }
+    })
+  }
+
+  /** Every sub drawn so far: the one being worked and the ones before it. */
+  const subs = $derived(current ? current.build.subs.map((_, level) => ({ level, strips: subStrips(level) })) : [])
+  /** The span the sub being cut covers, as values: for its ‹ ›. */
+  const subTarget = $derived.by(() => {
+    if (!current || !sub) return null
+    const strips = subStrips(sub.level)
+    if (strips.length) return [Math.min(...strips.map((s) => s.ends[0])), Math.max(...strips.map((s) => s.ends[1]))]
+    return null
+  })
+
+  // ——— ticks and their labels ———
+  const wholeTicks = $derived(range(to - from + 1).map((i) => from + i))
+
+  /** Ticks under cuts: every strip edge of every bar, then of each sub. */
+  const cutTicks = $derived.by(() => {
+    const out: number[] = []
+    bars.forEach((d, b) => {
+      for (let s = 1; s < d; s++) out.push(stripEnds(b, s, d)[sign > 0 ? 0 : 1])
+    })
+    for (const s of subs) for (const strip of s.strips.slice(1)) out.push(sign > 0 ? strip.ends[0] : strip.ends[1])
+    return out
+  })
+
+  /** Zoomed into a sub's span: only its two ends are labelled. */
+  const spanEnds = $derived.by(() => {
+    if (focus.kind !== 'span' || !current) return null
+    const a = sign * focus.from
+    const b = sign * (focus.from + focus.size)
+    return [Math.min(a, b), Math.max(a, b)]
+  })
+
+  const decimalText = (v: number) => {
+    const t = (Math.round(Math.abs(v) * 1000) / 1000).toString()
+    return `${v < 0 ? '−' : ''}${t}`
+  }
+  const wholeText = (v: number) => (v < 0 ? `−${-v}` : String(v))
+
+  // ——— the dot ———
+  /** Where the dot is drawn, and how high in its hop. */
+  let dot = $state({ x: 0, lift: 0 })
+  let hopFrame = 0
+  let shownAt = -1
+  let shownStops = ''
+
+  $effect(() => {
+    const list = stops
+    const at = dotAt
+    // The same stops come back as a new list whenever the shading changes; only new
+    // places (a new number or level) make the dot jump straight there.
+    const key = list.join(',')
+    if (key !== shownStops || shownAt < 0 || reduceMotion) {
+      shownStops = key
+      shownAt = at
+      cancelAnimationFrame(hopFrame)
+      dot = { x: list[at] ?? 0, lift: 0 }
+      return
+    }
+    if (at === shownAt) return
+    const path: number[] = []
+    const dir = at > shownAt ? 1 : -1
+    for (let i = shownAt + dir; i !== at + dir; i += dir) path.push(i)
+    let fromX = untrack(() => dot.x)
+    let index = 0
+    const per = Math.max(90, 220 - path.length * 12)
+    let began = performance.now()
+    cancelAnimationFrame(hopFrame)
+    const step = (now: number) => {
+      const t = Math.min(1, (now - began) / per)
+      const toX = list[path[index]] ?? 0
+      dot = { x: fromX + (toX - fromX) * t, lift: Math.sin(Math.PI * t) }
+      if (t >= 1) {
+        shownAt = path[index]
+        fromX = toX
+        index++
+        began = now
+        if (index >= path.length) {
+          dot = { x: toX, lift: 0 }
+          return
+        }
+      }
+      hopFrame = requestAnimationFrame(step)
+    }
+    hopFrame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(hopFrame)
+  })
+
+  /** A hop's height: half a strip on screen, never more than 28px. */
+  const hopHeight = $derived(Math.min(28, Math.max(10, ((stops[1] ?? 0) - (stops[0] ?? 0)) * cam.k * 0.4)))
+
+  // ——— tapping and dragging ———
+  let svg: SVGSVGElement | undefined = $state()
+  let drag: { pointer: number; on: boolean; sub: boolean; last: number } | null = null
+
+  function hit(clientX: number, clientY: number): { sub: boolean; strip: number } | null {
+    if (!svg || !current) return null
+    const rect = svg.getBoundingClientRect()
+    const x = clientX - rect.left
+    const y = clientY - rect.top
+    if (y < layout.barsTop - 10 || y > layout.barsTop + layout.barH + 10) return null
+    const v = cam.cx + (x - width / 2) / cam.k
+    if (sub && !sub.cutting && onSubStrip) {
+      const strip = subStrips(sub.level).find((s) => v >= s.ends[0] && v <= s.ends[1])
+      return strip ? { sub: true, strip: strip.k } : null
+    }
+    const dist = v * sign
+    const b = Math.floor(dist)
+    if (b < 0 || b >= bars.length) return null
+    const s = Math.min(bars[b] - 1, Math.floor((dist - b) * bars[b]))
+    return { sub: false, strip: flatStart[b] + s }
+  }
+
+  const shadedFlat = (flat: number) => (current ? flat < current.build.shade : false)
+  const shadedSub = (k: number) => (current && sub ? k < (current.build.subs[sub.level]?.shade ?? 0) : false)
+
+  function down(event: PointerEvent) {
+    const at = hit(event.clientX, event.clientY)
+    if (!at) return
+    if (at.sub ? !onSubStrip : !onStrip) return
+    event.preventDefault()
+    const on = at.sub ? !shadedSub(at.strip) : !shadedFlat(at.strip)
+    drag = { pointer: event.pointerId, on, sub: at.sub, last: at.strip }
+    svg?.setPointerCapture(event.pointerId)
+    if (at.sub) onSubStrip?.(at.strip, 'tap', on)
+    else onStrip?.(at.strip, 'tap', on)
+  }
+
+  function move(event: PointerEvent) {
+    if (!drag || event.pointerId !== drag.pointer) return
+    const at = hit(event.clientX, event.clientY)
+    if (!at || at.sub !== drag.sub || at.strip === drag.last) return
+    drag.last = at.strip
+    if (at.sub) onSubStrip?.(at.strip, 'drag', drag.on)
+    else onStrip?.(at.strip, 'drag', drag.on)
+  }
+
+  function up(event: PointerEvent) {
+    if (drag?.pointer === event.pointerId) drag = null
+  }
+
+  const labelSize = (w: number, h: number) => Math.min(15, w * 0.36, h * 0.3)
+  const picking = $derived(!!onStrip || !!onSubStrip)
+</script>
+
+<div class="stage" bind:clientWidth={width} bind:clientHeight={height}>
+  {#if width && height}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <svg
+      bind:this={svg}
+      class:picking
+      {width}
+      {height}
+      viewBox={`0 0 ${width} ${height}`}
+      onpointerdown={down}
+      onpointermove={move}
+      onpointerup={up}
+      onpointercancel={up}
+    >
+      {#if current}
+        {#key current.n}
+          <g class="build" in:fade={{ duration: 400, delay: 150 }} out:fade={{ duration: 450 }}>
+            {#each bars as d, b (b)}
+              {@const [a, c] = barEnds(b)}
+              {#if visible(a, c)}
+                {@const x1 = clip(sx(a))}
+                {@const x2 = clip(sx(c))}
+                <g class="bar">
+                  <rect class="bar-fill" x={x1} y={layout.barsTop} width={Math.max(0, x2 - x1)} height={layout.barH} />
+                  {#each range(d) as s (s)}
+                    {@const [p, q] = stripEnds(b, s, d)}
+                    {@const flat = flatStart[b] + s}
+                    {#if visible(p, q)}
+                      {@const px = clip(sx(p))}
+                      {@const qx = clip(sx(q))}
+                      <rect
+                        class="strip"
+                        class:shaded={shadedFlat(flat)}
+                        class:pulse={!!pulseStrip && !pulseStrip.sub && pulseStrip.strip === flat}
+                        x={px}
+                        y={layout.barsTop}
+                        width={Math.max(0, qx - px)}
+                        height={layout.barH}
+                        style={`--colour: ${colour}`}
+                      />
+                      {#if labels && !(sub && s === (current.build.shade - flatStart[b]))}
+                        {@const size = labelSize(qx - px, layout.barH)}
+                        {#if size >= 9}
+                          <text class="strip-label" x={(px + qx) / 2} y={layout.barsTop + layout.barH / 2} font-size={size}
+                            >{d === 1 ? '1' : `1/${d}`}</text
+                          >
+                        {/if}
+                      {/if}
+                      {#if s > 0}
+                        {@const edge = sign > 0 ? px : qx}
+                        <line class="strip-line" x1={edge} x2={edge} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+                      {/if}
+                    {/if}
+                  {/each}
+                </g>
+              {/if}
+            {/each}
+
+            {#each subs as s (s.level)}
+              {#each s.strips as strip (strip.k)}
+                {#if visible(strip.ends[0], strip.ends[1])}
+                  {@const px = clip(sx(strip.ends[0]))}
+                  {@const qx = clip(sx(strip.ends[1]))}
+                  <rect
+                    class="strip sub"
+                    class:shaded={strip.shaded}
+                    class:pulse={!!pulseStrip && pulseStrip.sub && sub?.level === s.level && pulseStrip.strip === strip.k}
+                    x={px}
+                    y={layout.barsTop}
+                    width={Math.max(0, qx - px)}
+                    height={layout.barH}
+                    style={`--colour: ${colour}`}
+                  />
+                  {#if strip.k > 0}
+                    {@const edge = sign > 0 ? px : qx}
+                    <line class="strip-line" x1={edge} x2={edge} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+                  {/if}
+                  {#if labels && s.level === (sub?.level ?? -1)}
+                    {@const size = labelSize(qx - px, layout.barH)}
+                    {#if size >= 9}
+                      <text class="strip-label" x={(px + qx) / 2} y={layout.barsTop + layout.barH / 2} font-size={size}
+                        >1/{s.level === 0 ? 100 : 1000}</text
+                      >
+                    {/if}
+                  {/if}
+                {/if}
+              {/each}
+            {/each}
+
+            <!-- The outlines on top: each bar's, and the sub's strip edges bold. -->
+            {#each bars as _, b (b)}
+              {@const [a, c] = barEnds(b)}
+              {#if visible(a, c)}
+                {@const x1 = sx(a)}
+                {@const x2 = sx(c)}
+                <rect
+                  class="outline"
+                  x={Math.max(-40, x1)}
+                  y={layout.barsTop}
+                  width={Math.max(0, Math.min(width + 40, x2) - Math.max(-40, x1))}
+                  height={layout.barH}
+                  rx={x1 >= -40 && x2 <= width + 40 ? 6 : 0}
+                />
+              {/if}
+            {/each}
+            {#each subs as s (s.level)}
+              {#if s.strips.length}
+                {@const a = s.strips[0].ends[0]}
+                {@const c = s.strips[s.strips.length - 1].ends[1]}
+                {@const lo = Math.min(a, c, ...s.strips.map((t) => t.ends[0]))}
+                {@const hi = Math.max(a, c, ...s.strips.map((t) => t.ends[1]))}
+                {#if visible(lo, hi)}
+                  <rect
+                    class="outline sub-outline"
+                    x={clip(sx(lo))}
+                    y={layout.barsTop}
+                    width={Math.max(0, clip(sx(hi)) - clip(sx(lo)))}
+                    height={layout.barH}
+                  />
+                {/if}
+              {/if}
+            {/each}
+
+            {#each cutTicks as v, i (i)}
+              {#if sx(v) > -10 && sx(v) < width + 10}
+                <line class="tick cut" x1={sx(v)} x2={sx(v)} y1={layout.lineY - 7} y2={layout.lineY + 7} />
+              {/if}
+            {/each}
+          </g>
+        {/key}
+      {/if}
+
+      <!-- The number line. -->
+      <line class="line" x1={clip(sx(from) - 14)} x2={clip(sx(to) + 14)} y1={layout.lineY} y2={layout.lineY} />
+      {#each wholeTicks as v (v)}
+        {#if sx(v) > -20 && sx(v) < width + 20}
+          <line class="tick whole" class:zero={v === 0} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} />
+          {#if !spanEnds}
+            <text class="tick-label" class:zero={v === 0} x={sx(v)} y={layout.lineY + 28}>{wholeText(v)}</text>
+          {/if}
+        {/if}
+      {/each}
+      {#if spanEnds}
+        {#each spanEnds as v, i (i)}
+          <line class="tick whole" x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} />
+          <text class="tick-label" x={sx(v)} y={layout.lineY + 28}>{Number.isInteger(Math.round(v * 1000) / 1000) ? wholeText(Math.round(v)) : decimalText(v)}</text>
+        {/each}
+      {/if}
+
+      <!-- Named numbers: their dots stay. -->
+      {#each plotted as p (p.n)}
+        {#if sx(p.value) > -20 && sx(p.value) < width + 20}
+          <circle class="dot plotted" class:picked={picked.has(p.n)} cx={sx(p.value)} cy={layout.lineY} r="8" />
+        {/if}
+      {/each}
+
+      {#if current}
+        <circle class="dot current" cx={sx(dot.x)} cy={layout.lineY - dot.lift * hopHeight} r="10" />
+      {/if}
+    </svg>
+
+    <!-- ‹ › over each bar while building it. -->
+    {#if onCut && current}
+      {#each bars as d, b (b)}
+        {@const [a, c] = barEnds(b)}
+        {@const x1 = sx(a)}
+        {@const x2 = sx(c)}
+        {@const mid = (x1 + x2) / 2}
+        <!-- Only for a bar whose middle is in view, so two never crowd one edge. -->
+        {#if mid > 60 && mid < width - 60}
+          <div class="stepper" style={`left: ${mid}px; top: ${layout.barsTop - STEPPER + 4}px`}>
+            <button type="button" class:pulse={cutPulse.get(b) === 'down'} aria-label={`Whole ${b + 1}: fewer strips`} disabled={d <= 1} onclick={() => onCut?.(b, -1)}>‹</button>
+            <span class="name">{d === 1 ? "whole" : stripWord(d)}</span>
+            <button type="button" class:pulse={cutPulse.get(b) === 'up'} aria-label={`Whole ${b + 1}: more strips`} onclick={() => onCut?.(b, 1)}>›</button>
+          </div>
+        {/if}
+      {/each}
+    {/if}
+
+    <!-- The sub's own ‹ ›, over the strip it cuts. -->
+    {#if sub?.cutting && onSubCut && subTarget && current}
+      {@const den = current.build.subs[sub.level]?.denominator ?? 1}
+      {@const mid = Math.max(70, Math.min(width - 70, (sx(subTarget[0]) + sx(subTarget[1])) / 2))}
+      <div class="stepper" style={`left: ${mid}px; top: ${layout.barsTop - STEPPER + 4}px`}>
+        <button type="button" class:pulse={subPulse === 'down'} aria-label="Fewer strips" disabled={den <= 1} onclick={() => onSubCut?.(-1)}>‹</button>
+        <span class="name">{den === 1 ? (sub.level === 0 ? 'tenth' : 'hundredth') : den === 10 ? subWord(sub.level) : `${den} strips`}</span>
+        <button type="button" class:pulse={subPulse === 'up'} aria-label="More strips" onclick={() => onSubCut?.(1)}>›</button>
+      </div>
+    {/if}
+
+    <!-- Labels under the line: named numbers, and the name box under the dot. -->
+    {#each labelLayout.items as item (item.n)}
+      {@const y = layout.labelsTop + item.row * LABEL_ROW}
+      {#if item.box}
+        <div class="name-box" style={`left: ${Math.max(item.w / 2 + 4, Math.min(width - item.w / 2 - 4, item.x))}px; top: ${layout.lineY + 16}px`}>
+          {@render nameBox?.()}
+        </div>
+      {:else}
+        {@const p = plotted.find((q) => q.n === item.n)!}
+        {#if item.row > 0}
+          <div class="leader" style={`left: ${item.x}px; top: ${layout.lineY + 10}px; height: ${y - layout.lineY - 10}px`}></div>
+        {/if}
+        {#if onLabel}
+          <button
+            type="button"
+            class="label tappable"
+            class:picked={picked.has(p.n)}
+            class:pulse={pulseLabels.has(p.n)}
+            style={`left: ${item.x}px; top: ${y}px`}
+            aria-label={`Pick ${p.text}`}
+            onclick={() => onLabel(p.n)}>{p.text}</button
+          >
+        {:else}
+          <div class="label" class:picked={picked.has(p.n)} style={`left: ${item.x}px; top: ${y}px`}>{p.text}</div>
+        {/if}
+      {/if}
+    {/each}
+  {/if}
+</div>
+
+<style>
+  .stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+    overflow: visible;
+  }
+
+  svg.picking {
+    touch-action: none;
+    cursor: pointer;
+  }
+
+  .bar-fill {
+    fill: #fff;
+  }
+
+  .strip {
+    fill: transparent;
+    transition: fill 0.15s;
+  }
+
+  .strip.shaded {
+    fill: var(--colour);
+  }
+
+  .strip.sub {
+    fill: #fff;
+  }
+
+  .strip.sub.shaded {
+    fill: var(--colour);
+  }
+
+  .strip.pulse {
+    animation: strip-pulse 1s ease-in-out infinite;
+  }
+
+  @keyframes strip-pulse {
+    50% {
+      fill: #ffd23f;
+    }
+  }
+
+  .strip-line {
+    stroke: color-mix(in srgb, var(--ink) 38%, transparent);
+    stroke-width: 1.5;
+  }
+
+  .outline {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 3;
+    pointer-events: none;
+  }
+
+  .sub-outline {
+    stroke: var(--accent);
+    stroke-width: 3;
+  }
+
+  .strip-label {
+    fill: var(--ink);
+    opacity: 0.32;
+    font-family: var(--font);
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .line {
+    stroke: var(--ink);
+    stroke-width: 3;
+    stroke-linecap: round;
+  }
+
+  .tick {
+    stroke: var(--ink);
+    stroke-linecap: round;
+  }
+
+  .tick.whole {
+    stroke-width: 3;
+  }
+
+  .tick.cut {
+    stroke-width: 2;
+    opacity: 0.6;
+  }
+
+  .tick-label {
+    fill: var(--ink);
+    font: 700 17px var(--font);
+    text-anchor: middle;
+    user-select: none;
+  }
+
+  .tick-label.zero,
+  .tick.zero {
+    font-weight: 800;
+  }
+
+  .dot {
+    stroke: #fff;
+    stroke-width: 3;
+  }
+
+  .dot.current {
+    fill: var(--accent);
+    filter: drop-shadow(0 2px 3px #2b2b3a40);
+  }
+
+  .dot.plotted {
+    fill: var(--ink);
+    transition: fill 0.2s;
+  }
+
+  .dot.plotted.picked {
+    fill: var(--go);
+  }
+
+  .stepper {
+    position: absolute;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    z-index: 2;
+  }
+
+  .stepper button {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border: none;
+    border-radius: 50%;
+    background: var(--ink);
+    color: #fff;
+    font: 700 26px/1 var(--font);
+    padding: 0 0 3px;
+    box-shadow: 0 3px 0 #00000033;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .stepper button:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #00000033;
+  }
+
+  .stepper button:disabled {
+    visibility: hidden;
+  }
+
+  .stepper button.pulse {
+    animation: button-pulse 1s ease-in-out infinite;
+  }
+
+  @keyframes button-pulse {
+    50% {
+      transform: scale(1.18);
+      box-shadow: 0 0 0 6px #ffd23f;
+    }
+  }
+
+  .stepper .name {
+    width: 6.2em;
+    text-align: center;
+    font: 700 17px/1 var(--font);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .label {
+    position: absolute;
+    transform: translateX(-50%);
+    margin: 0;
+    padding: 4px 10px;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 2px 8px #2b2b3a1f;
+    color: var(--ink);
+    font: 700 18px/1.1 var(--font);
+    white-space: nowrap;
+    animation: label-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .label.tappable {
+    cursor: pointer;
+    touch-action: manipulation;
+    border-color: #2b2b3a26;
+  }
+
+  .label.picked {
+    background: var(--go);
+    color: #fff;
+    border-color: var(--go);
+  }
+
+  .label.pulse {
+    animation: label-pulse 1s ease-in-out infinite;
+  }
+
+  @keyframes label-pulse {
+    50% {
+      box-shadow: 0 0 0 6px #ffd23f;
+    }
+  }
+
+  @keyframes label-in {
+    from {
+      transform: translateX(-50%) scale(0.6);
+      opacity: 0;
+    }
+  }
+
+  .leader {
+    position: absolute;
+    width: 0;
+    border-left: 2px dotted #2b2b3a55;
+  }
+
+  .name-box {
+    position: absolute;
+    transform: translateX(-50%);
+    z-index: 3;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .label,
+    .label.pulse,
+    .strip.pulse,
+    .stepper button.pulse {
+      animation: none;
+    }
+  }
+</style>

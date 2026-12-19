@@ -1,0 +1,1539 @@
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import { fly, scale } from 'svelte/transition'
+  // One Comparing numbers problem: each number in turn is built on bars over one shared
+  // number line, shaded from 0 with a dot hopping along, cut again into hundredths and
+  // thousandths if it's a decimal that needs them, and named; then the numbers are
+  // compared two at a time with <, = or >, and the answer shows them all on the line.
+  // The student page shows one of these for each problem.
+  import Confetti from './Confetti.svelte'
+  import CompareIsland from './CompareIsland.svelte'
+  import NumberLine, { type Focus, type Plotted } from './NumberLine.svelte'
+  import {
+    barCount,
+    barsWrong,
+    comparisonText,
+    cutFor,
+    digits,
+    emptyBuild,
+    formatNumber,
+    lineRange,
+    MAX_DENOMINATOR,
+    reach,
+    readName,
+    sameWritten,
+    shadeRight,
+    signFor,
+    stripCount,
+    stripsToShade,
+    subCutRight,
+    subShadeRight,
+    subSpan,
+    subWord,
+    valueOf,
+    type Build,
+    type Comparing,
+    type Num,
+    type Sign,
+  } from '../lib/compare'
+  import {
+    compareHint,
+    compareQuestion,
+    compareStepsFor,
+    playCompareStep,
+    stepKey,
+    type CompareStep,
+  } from '../lib/compareSteps'
+  import { isMuted, play, rightChime, setMuted, stepDown, stepUp, unlockAudio } from '../lib/sound'
+
+  type Props = {
+    problem: Comparing
+    /** The bars' shade. */
+    colour: string
+    /** Strip labels: the faint fraction in each strip. */
+    labels?: boolean
+    /** Watch mode: no taps; each press plays the next step by itself. */
+    watch: boolean
+    /** This problem's place in the set, from 0, and how many there are. */
+    index: number
+    total: number
+    /** The activity's title, shown with "Problem 2 of 5" on the question. */
+    title?: string
+    /** Next! on the answer: on to the next problem, or the end screen after the last. */
+    onNext: () => void
+  }
+
+  const props: Props = $props()
+  // A problem's props don't change: the student page makes a new one for each problem.
+  const { problem, colour, labels = false, watch, index, total, title = '', onNext } = untrack(() => props)
+  const STEPS = compareStepsFor(problem)
+  const NUMS = problem.numbers
+  const LINE = lineRange(NUMS)
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const range = (n: number) => Array.from({ length: n }, (_, i) => i)
+  const clone = (b: Build): Build => ({ bars: [...b.bars], shade: b.shade, subs: b.subs.map((s) => ({ ...s })) })
+  const EMPTY_BOXES = { whole: '', numerator: '', denominator: '', single: '' }
+
+  let at = $state(0)
+  const step = $derived(STEPS[at])
+  /** The number this step works on, or null for the comparisons and the answer. */
+  const n = $derived('n' in step ? step.n : null)
+  const num = $derived(n === null ? null : NUMS[n])
+  const sign = $derived(num?.negative ? -1 : 1)
+
+  /** The number being built, as the student has it. */
+  let build = $state<Build>(emptyBuild())
+  /** The build as each step began, for Back. */
+  const starts: Build[] = [emptyBuild()]
+  /** Name: what's typed in the boxes. */
+  let boxes = $state({ ...EMPTY_BOXES })
+  /** Compare: the numbers tapped so far, and the sign picked. */
+  let picked = $state<number[]>([])
+  let chosen = $state<Sign | null>(null)
+
+  let attempts = $state(0)
+  let wobble = $state(false)
+  let busy = $state(false)
+  let autoplaying = $state(false)
+  let muted = $state(isMuted())
+  let showAnswer = $state(false)
+  let confetti: Confetti | undefined = $state()
+
+  const hint = $derived(compareHint(problem, step, attempts, { build }))
+
+  // ——— what's on the line ———
+  /** Named numbers keep their dot and label: every one before this number, all of them once comparing. */
+  const plotted: Plotted[] = $derived(
+    NUMS.slice(0, n ?? NUMS.length).map((x, i) => ({ n: i, value: valueOf(x), text: formatNumber(x) })),
+  )
+
+  const building = $derived(n !== null && step.kind !== 'question')
+  const current = $derived(building && num ? { n: n!, negative: num.negative, build } : null)
+
+  /** Every place the dot can stop while this step shades, in order; where it is now. */
+  const dot = $derived.by((): { stops: number[]; at: number } => {
+    if (!building) return { stops: [0], at: 0 }
+    if (step.kind === 'shade') {
+      const stops = range(stripCount(build.bars) + 1).map((k) => sign * reach({ bars: build.bars, shade: k, subs: [] }))
+      return { stops, at: build.shade }
+    }
+    if (step.kind === 'subShade') {
+      const level = step.level
+      const sub = build.subs[level]
+      const stops = range((sub?.denominator ?? 1) + 1).map(
+        (k) => sign * reach({ ...build, subs: build.subs.map((s, i) => (i === level ? { ...s, shade: k } : s)) }),
+      )
+      return { stops, at: sub?.shade ?? 0 }
+    }
+    return { stops: [sign * reach(build)], at: 0 }
+  })
+
+  const focus: Focus = $derived.by(() => {
+    if (step.kind === 'bars') return { kind: 'last', minWhole: 150 }
+    if (step.kind === 'shade') return { kind: 'last', minWhole: 26 * Math.max(...build.bars) }
+    if (step.kind === 'subCut' || step.kind === 'subShade') {
+      const span = subSpan(build, step.level)
+      if (span) return { kind: 'span', from: span.from, size: span.size }
+    }
+    return { kind: 'line' }
+  })
+
+  // ——— words ———
+  function promptFor(s: CompareStep): string {
+    const x = 'n' in s ? NUMS[s.n] : null
+    const written = x ? formatNumber(x) : ''
+    switch (s.kind) {
+      case 'question':
+        return ''
+      case 'bars':
+        return `Build ${written} with wholes.`
+      case 'shade':
+        return x?.form === 'decimal' ? `Shade the tenths of ${written}.` : `Shade ${written}.`
+      case 'subCut':
+        return `Cut the next ${s.level === 0 ? 'tenth' : 'hundredth'} into ${subWord(s.level)}.`
+      case 'subShade':
+        return `Shade the ${subWord(s.level)} of ${written}.`
+      case 'name':
+        return 'What number is at the dot?'
+      case 'compare':
+        return 'Tap both numbers on the line.'
+      case 'answer':
+        return ''
+    }
+  }
+
+  const instruction = $derived.by(() => {
+    if (watch) return ''
+    switch (step.kind) {
+      case 'bars':
+        return num?.negative
+          ? 'Add wholes going left from 0, then use ‹ › to cut the last one into strips.'
+          : 'Add wholes, then use ‹ › to cut the last one into strips.'
+      case 'shade':
+        return 'Tap a strip to shade from 0 up to it.'
+      case 'subCut':
+        return 'Use ‹ › to cut the strip.'
+      case 'subShade':
+        return 'Tap a strip to shade up to it.'
+      case 'name':
+        return num?.form === 'decimal' || num?.form === 'whole'
+          ? 'Type it the way the question writes it.'
+          : 'Type it the way the question writes it, top and bottom.'
+      case 'compare':
+        return picked.length < 2 ? '' : 'Pick <, = or >.'
+      default:
+        return ''
+    }
+  })
+
+  const islandParts = $derived.by((): (string | Num)[] => {
+    if (step.kind === 'compare') {
+      const [i, j] = problem.pairs[step.c]
+      return ['Compare', NUMS[i], 'and', NUMS[j], '!']
+    }
+    if (step.kind === 'answer') return NUMS.flatMap((x, i) => (i ? ['·', x] : [x]))
+    return ['Where is', num!, '?']
+  })
+  const islandKey = $derived(step.kind === 'compare' ? `c${step.c}` : step.kind === 'answer' ? 'answer' : `n${n}`)
+
+  // ——— third hints point the way ———
+  const need = $derived(num ? barCount(num) : 0)
+  const pulseAdd = $derived(!!hint?.pulse && step.kind === 'bars' && build.bars.length < need)
+  const pulseRemove = $derived(!!hint?.pulse && step.kind === 'bars' && build.bars.length > need)
+
+  const cutPulse = $derived.by(() => {
+    const out = new Map<number, 'down' | 'up'>()
+    if (!hint?.pulse || step.kind !== 'bars' || !num || build.bars.length !== need) return out
+    const cut = cutFor(num)
+    build.bars.forEach((d, b) => {
+      const last = b === need - 1 && num.numerator > 0
+      const ok = last ? d === cut : d === 1 || (num.form !== 'whole' && d === cut)
+      if (!ok) out.set(b, last ? (d < cut ? 'up' : 'down') : 'down')
+    })
+    return out
+  })
+
+  const pulseStrip = $derived.by(() => {
+    if (!hint?.pulse || !num) return null
+    if (step.kind === 'shade') {
+      const goal = stripsToShade(num, build.bars)
+      if (build.shade === goal) return null
+      return { sub: false, strip: build.shade < goal ? goal - 1 : goal }
+    }
+    if (step.kind === 'subShade') {
+      const goal = digits(num)[step.level + 1]
+      const now = build.subs[step.level]?.shade ?? 0
+      if (now === goal) return null
+      return { sub: true, strip: now < goal ? goal - 1 : goal }
+    }
+    return null
+  })
+
+  const subPulse = $derived.by(() => {
+    if (!hint?.pulse || step.kind !== 'subCut') return null
+    const d = build.subs[step.level]?.denominator ?? 1
+    return d === 10 ? null : d < 10 ? 'up' : 'down'
+  })
+
+  const pair = $derived(step.kind === 'compare' ? problem.pairs[step.c] : null)
+  const rightSign = $derived(pair ? signFor(NUMS[pair[0]], NUMS[pair[1]]) : null)
+  const pulseSign = $derived(!!hint?.pulse && step.kind === 'compare' ? rightSign : null)
+  const pulseLabels = $derived(
+    new Set(hint?.pulse && pair ? pair.filter((i) => !picked.includes(i)) : []),
+  )
+
+  function wait(ms: number) {
+    return new Promise<void>((resolve) => setTimeout(resolve, ms))
+  }
+
+  /** Sets up a step as it begins, and keeps how it began for Back. */
+  function enter(i: number) {
+    const s = STEPS[i]
+    if (s.kind === 'question' || s.kind === 'bars') build = emptyBuild()
+    if (s.kind === 'subCut') build = { ...build, subs: [...build.subs.slice(0, s.level), { denominator: 1, shade: 0 }] }
+    boxes = { ...EMPTY_BOXES }
+    picked = []
+    chosen = null
+    starts[i] = clone(build)
+  }
+
+  async function advance(delay = 0, sound: 'whoosh' | 'intro' = 'whoosh') {
+    busy = true
+    const run = epoch
+    await wait(delay)
+    if (run !== epoch) return
+    attempts = 0
+    hintShown = false
+    at = Math.min(at + 1, STEPS.length - 1)
+    enter(at)
+    autoplaying = false
+    pushStep(at)
+    play(sound, { volume: sound === 'intro' ? 0.8 : 0.35 })
+    busy = false
+    if (step.kind === 'answer') celebrate()
+  }
+
+  // ——— Browser history ———
+  // Each step gets its own history entry, so Back returns to the step before. Forward
+  // is ignored, because a later step can't be rebuilt from the address alone.
+  let epoch = 0
+
+  function urlFor(i: number) {
+    const url = new URL(location.href)
+    if (i === 0) url.searchParams.delete('step')
+    else url.searchParams.set('step', stepKey(STEPS[i]))
+    return url
+  }
+
+  function pushStep(i: number) {
+    history.pushState({ step: stepKey(STEPS[i]), p: index }, '', urlFor(i))
+  }
+
+  // A refresh always starts from the first question.
+  history.replaceState({ step: stepKey(STEPS[0]), p: index }, '', urlFor(0))
+
+  let leaving = false
+
+  function onHistory(event: PopStateEvent) {
+    if ((event.state?.p ?? 0) !== index) return
+    const back = Math.max(0, STEPS.findIndex((s) => stepKey(s) === event.state?.step))
+    if (leaving && back === 0) {
+      leaving = false
+      return onNext()
+    }
+    if (back > at) history.back()
+    else if (back !== at) goBackTo(back)
+  }
+
+  /** Puts everything back as it was when step `back` began. */
+  function goBackTo(back: number) {
+    epoch += 1
+    busy = false
+    autoplaying = false
+    attempts = 0
+    hintShown = false
+    showAnswer = false
+    confetti?.clear()
+    at = back
+    build = clone(starts[back] ?? emptyBuild())
+    boxes = { ...EMPTY_BOXES }
+    picked = []
+    chosen = null
+    play('whoosh', { volume: 0.35 })
+  }
+
+  // ——— Hints ———
+  const HINT_SECONDS = 4
+  let hintShown = $state(false)
+  let hintTimer = 0
+
+  function miss() {
+    attempts += 1
+    play('wrong')
+    hintShown = true
+    clearTimeout(hintTimer)
+    hintTimer = setTimeout(() => (hintShown = false), HINT_SECONDS * 1000)
+    shake()
+  }
+
+  function shake() {
+    if (reduceMotion) return
+    wobble = false
+    requestAnimationFrame(() => (wobble = true))
+    setTimeout(() => (wobble = false), 520)
+  }
+
+  function refuse() {
+    play('limit', { volume: 0.4 })
+    shake()
+  }
+
+  // ——— Bars ———
+  /** The most wholes there's room for: as far as the line goes that way. */
+  const room = $derived(sign > 0 ? Math.max(1, LINE.to) : Math.max(1, -LINE.from))
+
+  function start() {
+    unlockAudio()
+    advance(0, at === 0 ? 'intro' : 'whoosh')
+  }
+
+  function addWhole() {
+    if (busy || step.kind !== 'bars') return
+    if (build.bars.length >= room) return play('limit')
+    build = { ...build, bars: [...build.bars, 1] }
+    stepUp(build.bars.length - 1)
+  }
+
+  function removeWhole() {
+    if (busy || step.kind !== 'bars') return
+    if (build.bars.length <= 1) return play('limit')
+    build = { ...build, bars: build.bars.slice(0, -1) }
+    stepDown(build.bars.length - 1)
+  }
+
+  function cut(bar: number, delta: number) {
+    if (busy || step.kind !== 'bars') return
+    const next = build.bars[bar] + delta
+    if (next < 1 || next > MAX_DENOMINATOR) return play('limit')
+    build = { ...build, bars: build.bars.map((d, i) => (i === bar ? next : d)) }
+    if (delta > 0) stepUp(next - 1)
+    else stepDown(next - 1)
+  }
+
+  function checkBars() {
+    if (!num || barsWrong(num, build.bars)) return miss()
+    play('chop')
+    advance(600)
+  }
+
+  // ——— Shade, and the hundredths and thousandths ———
+  /** A tap on strip `k` shades from 0 up to it; a tap on a shaded one unshades back to it. */
+  const tapped = (k: number, now: number, how: 'tap' | 'drag', on: boolean) =>
+    how === 'tap' ? (k < now ? k : k + 1) : on ? Math.max(now, k + 1) : Math.min(now, k)
+
+  /** Pops for each strip gained, as the dot hops; clicks down for each lost. */
+  function shadeSound(before: number, after: number) {
+    if (after > before) play('pop', { rate: Math.min(1.8, 0.9 + after * 0.05) })
+    else if (after < before) stepDown(0)
+  }
+
+  function onStrip(k: number, how: 'tap' | 'drag' = 'tap', on = true) {
+    if (busy || step.kind !== 'shade') return
+    const next = tapped(k, build.shade, how, on)
+    if (next === build.shade) return
+    shadeSound(build.shade, next)
+    build = { ...build, shade: next }
+  }
+
+  function checkShade() {
+    if (!num || !shadeRight(num, build)) return miss()
+    rightChime()
+    advance(700)
+  }
+
+  function subCut(delta: number) {
+    if (busy || step.kind !== 'subCut') return
+    const level = step.level
+    const next = (build.subs[level]?.denominator ?? 1) + delta
+    if (next < 1 || next > MAX_DENOMINATOR) return play('limit')
+    build = { ...build, subs: build.subs.map((s, i) => (i === level ? { denominator: next, shade: 0 } : s)) }
+    if (delta > 0) stepUp(next - 1)
+    else stepDown(next - 1)
+  }
+
+  function checkSubCut() {
+    if (step.kind !== 'subCut' || !subCutRight(build, step.level)) return miss()
+    play('chop')
+    advance(600)
+  }
+
+  function onSubStrip(k: number, how: 'tap' | 'drag' = 'tap', on = true) {
+    if (busy || step.kind !== 'subShade') return
+    const level = step.level
+    const now = build.subs[level].shade
+    const next = tapped(k, now, how, on)
+    if (next === now) return
+    shadeSound(now, next)
+    build = { ...build, subs: build.subs.map((s, i) => (i === level ? { ...s, shade: next } : s)) }
+  }
+
+  function checkSubShade() {
+    if (step.kind !== 'subShade' || !num || !subShadeRight(num, build, step.level)) return miss()
+    rightChime()
+    advance(700)
+  }
+
+  // ——— Name ———
+  function checkName() {
+    if (!num) return
+    const typed = readName(num.form, boxes)
+    if (!typed || !sameWritten(typed, num)) return miss()
+    rightChime()
+    advance(900)
+  }
+
+  /** Focuses the first box as the Name step begins. */
+  function focusOnStart(node: HTMLInputElement, on: boolean) {
+    if (on) setTimeout(() => node.focus({ preventScroll: true }), 950)
+  }
+
+  function onBoxKey(event: KeyboardEvent) {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    confirm()
+  }
+
+  // ——— Compare ———
+  function pickLabel(i: number) {
+    if (busy || !pair) return
+    if (picked.includes(i)) {
+      picked = picked.filter((x) => x !== i)
+      play('click', { volume: 0.5 })
+      return
+    }
+    if (!pair.includes(i)) return refuse()
+    picked = [...picked, i]
+    play('pop', { rate: 1 + picked.length * 0.15 })
+  }
+
+  function pickSign(s: Sign) {
+    if (busy || picked.length < 2) return
+    chosen = s
+    play('click')
+  }
+
+  function checkCompare() {
+    if (picked.length < 2 || !chosen) return refuse()
+    if (chosen !== rightSign) return miss()
+    rightChime()
+    advance(900)
+  }
+
+  // ——— Answer ———
+  async function celebrate() {
+    const run = epoch
+    await wait(500)
+    if (run !== epoch) return
+    play('success')
+    play('cheer', { volume: 0.7 })
+    confetti?.burst({ few: reduceMotion })
+    showAnswer = true
+  }
+
+  function next() {
+    play('click')
+    if (at > 0) {
+      leaving = true
+      history.go(-at)
+    } else onNext()
+  }
+
+  // ——— Controls ———
+  /** The step's own action, as a student's press of its button would run it. */
+  function act() {
+    if (step.kind === 'question') start()
+    else if (step.kind === 'bars') checkBars()
+    else if (step.kind === 'shade') checkShade()
+    else if (step.kind === 'subCut') checkSubCut()
+    else if (step.kind === 'subShade') checkSubShade()
+    else if (step.kind === 'name') checkName()
+    else if (step.kind === 'compare') checkCompare()
+  }
+
+  function confirm() {
+    if (busy || autoplaying) return
+    if (watch) return watchStep()
+    if (step.kind === 'answer') next()
+    else act()
+  }
+
+  // ——— Watch mode ———
+  function watchStep() {
+    const run = epoch
+    if (step.kind !== 'question' && step.kind !== 'answer') autoplaying = true
+    if (step.kind === 'question') unlockAudio()
+    void playCompareStep(step, problem, {
+      build: () => build,
+      addWhole,
+      removeWhole,
+      cut,
+      tapStrip: (k) => onStrip(k),
+      subCut,
+      tapSub: (k) => onSubStrip(k),
+      setName: (b) => (boxes = { ...b }),
+      pickLabel,
+      pickSign,
+      confirm: act,
+      start,
+      next,
+      wait,
+      current: () => run === epoch,
+    })
+  }
+
+  function onKey(event: KeyboardEvent) {
+    if (busy || autoplaying || (event.repeat && event.key === 'Enter')) return
+    if ((event.target as Element).closest?.('input')) return
+    const more = ['+', '=', 'ArrowRight', 'ArrowUp'].includes(event.key)
+    const less = ['-', '_', 'ArrowLeft', 'ArrowDown'].includes(event.key)
+    if (more || less) {
+      event.preventDefault()
+      if (watch) return
+      if (step.kind === 'bars') (more ? addWhole : removeWhole)()
+      else if (step.kind === 'shade') onStrip(more ? build.shade : build.shade - 1)
+      else if (step.kind === 'subCut') subCut(more ? 1 : -1)
+      else if (step.kind === 'subShade') onSubStrip(more ? build.subs[step.level].shade : build.subs[step.level].shade - 1)
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      if ((event.target as Element).closest?.('button, a, input, select, [role="button"]')) return
+      event.preventDefault()
+      confirm()
+    }
+  }
+
+  function toggleMute() {
+    muted = !muted
+    setMuted(muted)
+    if (!muted) play('click')
+  }
+
+  const LABELS: Record<CompareStep['kind'], string> = {
+    question: 'Start!',
+    bars: 'Build!',
+    shade: 'Shade!',
+    subCut: 'Cut!',
+    subShade: 'Shade!',
+    name: 'Done!',
+    compare: 'Check!',
+    answer: 'Next!',
+  }
+  const goLabel = $derived(step.kind === 'question' && at > 0 ? 'Go!' : LABELS[step.kind])
+  const goHidden = $derived(
+    (step.kind === 'answer' && !showAnswer) ||
+      (watch ? autoplaying : step.kind === 'compare' && (picked.length < 2 || !chosen)),
+  )
+
+  /** The progress dots: one for each number, then one for each comparison. */
+  const marks = $derived([...NUMS.map((_, i) => `n${i}`), ...problem.pairs.map((_, c) => `c${c}`)])
+  const markAt = $derived(step.kind === 'compare' ? NUMS.length + step.c : step.kind === 'answer' ? marks.length : n!)
+
+  const nameWidth = $derived(num?.form === 'mixed' ? 150 : num?.form === 'fraction' ? 84 : 130)
+  const shownSign = (s: Sign) => (s === '<' ? '<' : s === '>' ? '>' : '=')
+</script>
+
+<svelte:window onkeydown={onKey} onpopstate={onHistory} />
+
+{#snippet nameBox()}
+  {#if num}
+    {@const pulse = !!hint?.pulse}
+    <div class="name-boxes" class:pulse>
+      {#if num.form === 'fraction' || num.form === 'mixed'}
+        {#if num.form === 'mixed'}
+          <input
+            class="box whole"
+            value={boxes.whole}
+            inputmode="text"
+            autocomplete="off"
+            readonly={watch}
+            aria-label="Wholes"
+            use:focusOnStart={!watch}
+            oninput={(e) => (boxes = { ...boxes, whole: e.currentTarget.value })}
+            onkeydown={onBoxKey}
+          />
+        {/if}
+        <span class="stack">
+          {#if num.form === 'fraction'}
+            <input
+              class="box"
+              value={boxes.numerator}
+              inputmode="text"
+              autocomplete="off"
+              readonly={watch}
+              aria-label="Top number"
+              use:focusOnStart={!watch}
+              oninput={(e) => (boxes = { ...boxes, numerator: e.currentTarget.value })}
+              onkeydown={onBoxKey}
+            />
+          {:else}
+            <input
+              class="box"
+              value={boxes.numerator}
+              inputmode="numeric"
+              autocomplete="off"
+              readonly={watch}
+              aria-label="Top number"
+              oninput={(e) => (boxes = { ...boxes, numerator: e.currentTarget.value })}
+              onkeydown={onBoxKey}
+            />
+          {/if}
+          <span class="rule"></span>
+          <input
+            class="box"
+            value={boxes.denominator}
+            inputmode="numeric"
+            autocomplete="off"
+            readonly={watch}
+            aria-label="Bottom number"
+            oninput={(e) => (boxes = { ...boxes, denominator: e.currentTarget.value })}
+            onkeydown={onBoxKey}
+          />
+        </span>
+      {:else}
+        <input
+          class="box single"
+          value={boxes.single}
+          inputmode="text"
+          autocomplete="off"
+          readonly={watch}
+          aria-label="The number"
+          use:focusOnStart={!watch}
+          oninput={(e) => (boxes = { ...boxes, single: e.currentTarget.value })}
+          onkeydown={onBoxKey}
+        />
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
+<main class="app" class:started={at > 0}>
+  <CompareIsland parts={islandParts} key={islandKey} mode={step.kind === 'question' ? 'full' : step.kind === 'answer' ? 'answer' : 'pinned'} />
+  <Confetti bind:this={confetti} />
+
+  <button class="mute" onclick={toggleMute} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
+    {#if muted}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" /><path d="M16 9l5 6M21 9l-5 6" class="line" /></svg>
+    {:else}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" /><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" class="line" /></svg>
+    {/if}
+  </button>
+
+  <a class="settings" href="/" aria-label="Teacher home: make your own activity">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  </a>
+
+  {#if at === 0 && (total > 1 || title)}
+    <header class="set-label">
+      {#if title}<p class="title">{title}</p>{/if}
+      {#if total > 1}<p class="count">Problem {index + 1} of {total}</p>{/if}
+    </header>
+  {/if}
+
+  {#if at > 0}
+    <div class="where" class:gone={step.kind === 'answer'}>
+      {#if total > 1}
+        <p class="progress">Problem {index + 1} of {total}</p>
+      {/if}
+      <ol class="dots" aria-label="Numbers and comparisons">
+        {#each marks as m, i (m)}
+          <li class:done={markAt > i} class:current={markAt === i} class:compare={m.startsWith('c')}></li>
+        {/each}
+      </ol>
+    </div>
+
+    <section class="prompt" aria-live="polite">
+      {#key at}
+        <h2 class:blank={!promptFor(step)} in:fly={{ y: 24, duration: 400, delay: 150 }}>{promptFor(step) || ' '}</h2>
+      {/key}
+    </section>
+
+    <section class="stage" class:asking={step.kind === 'question'} in:scale={{ start: 0.6, duration: 500, delay: 200 }}>
+      <div class="fit">
+        <div class="shake" class:wobble>
+          <NumberLine
+            from={LINE.from}
+            to={LINE.to}
+            {colour}
+            {labels}
+            {plotted}
+            {current}
+            onCut={step.kind === 'bars' && !watch && !busy ? cut : step.kind === 'bars' ? () => {} : undefined}
+            {cutPulse}
+            onStrip={step.kind === 'shade' && !watch && !busy ? onStrip : undefined}
+            sub={step.kind === 'subCut' || step.kind === 'subShade' ? { level: step.level, cutting: step.kind === 'subCut' } : null}
+            onSubCut={step.kind === 'subCut' && !watch && !busy ? subCut : step.kind === 'subCut' ? () => {} : undefined}
+            {subPulse}
+            onSubStrip={step.kind === 'subShade' && !watch && !busy ? onSubStrip : undefined}
+            {pulseStrip}
+            stops={dot.stops}
+            dotAt={dot.at}
+            {focus}
+            onLabel={step.kind === 'compare' && !watch && !busy ? pickLabel : undefined}
+            picked={new Set(step.kind === 'compare' ? picked : [])}
+            {pulseLabels}
+            nameBox={step.kind === 'name' ? nameBox : undefined}
+            {nameWidth}
+          />
+        </div>
+      </div>
+    </section>
+  {/if}
+
+  <footer class="control">
+    {#if step.kind === 'answer'}
+      <div class="summary" class:shown={showAnswer}>
+        {#if problem.pairs.length}
+          {#each problem.pairs as [i, j] (`${i}-${j}`)}
+            <p><strong>{comparisonText(NUMS[i], NUMS[j])}</strong></p>
+          {/each}
+        {:else}
+          <p><strong>{NUMS.length === 1 ? `${formatNumber(NUMS[0])} is on the line.` : 'Every number is on the line.'}</strong></p>
+        {/if}
+      </div>
+    {/if}
+
+    <div class="hint-spot" aria-live="polite">
+      {#if hint && hintShown}
+        {#key attempts}
+          <p class="hint" in:fly={{ y: 16, duration: 280 }} out:fly={{ y: 16, duration: 320 }}>{hint.text}</p>
+        {/key}
+      {/if}
+    </div>
+    {#if at > 0}
+      <p class="instruction">{instruction || ' '}</p>
+    {/if}
+    {#if step.kind === 'bars'}
+      {@const count = build.bars.length}
+      {#if watch}
+        <div class="picked" aria-live="polite">
+          {#key count}<span class="number">{count}</span>{/key}
+          <span class="label">{count === 1 ? 'whole' : 'wholes'}</span>
+        </div>
+      {:else}
+        <div class="slot bars">
+          <button type="button" class="pill" class:pulse={pulseRemove} onclick={removeWhole} disabled={count <= 1}>Remove</button>
+          <div class="value" aria-live="polite">
+            {#key count}<span class="number">{count}</span>{/key}
+            <span class="label">{count === 1 ? 'whole' : 'wholes'}</span>
+          </div>
+          <button type="button" class="pill add" class:pulse={pulseAdd} onclick={addWhole}>Add a whole</button>
+        </div>
+      {/if}
+    {:else if step.kind === 'subShade'}
+      {@const k = build.subs[step.level]?.shade ?? 0}
+      <div class="picked" aria-live="polite">
+        {#key k}<span class="number">{k}</span>{/key}
+        <span class="label">{subWord(step.level, k)} shaded</span>
+      </div>
+    {:else if step.kind === 'compare' && pair}
+      <div class="slot compare">
+        <div class="sentence" aria-live="polite">
+          <span class="slot-number" class:filled={picked.includes(pair[0])}>
+            {#if picked.includes(pair[0])}<span in:scale={{ start: 0.5, duration: 250 }}>{formatNumber(NUMS[pair[0]])}</span>{/if}
+          </span>
+          <span class="slot-sign" class:filled={!!chosen}>
+            {#if chosen}<span in:scale={{ start: 0.5, duration: 200 }}>{shownSign(chosen)}</span>{/if}
+          </span>
+          <span class="slot-number" class:filled={picked.includes(pair[1])}>
+            {#if picked.includes(pair[1])}<span in:scale={{ start: 0.5, duration: 250 }}>{formatNumber(NUMS[pair[1]])}</span>{/if}
+          </span>
+        </div>
+        <div class="signs" class:off={picked.length < 2}>
+          {#each ['<', '=', '>'] as const as s (s)}
+            <button
+              type="button"
+              class="sign"
+              class:on={chosen === s}
+              class:pulse={pulseSign === s}
+              disabled={watch || picked.length < 2}
+              aria-label={s === '<' ? 'is less than' : s === '>' ? 'is more than' : 'is equal to'}
+              onclick={() => pickSign(s)}>{s}</button
+            >
+          {/each}
+        </div>
+      </div>
+    {:else if at > 0}
+      <div class="picked" aria-hidden="true"><span class="number">&nbsp;</span><span class="label">&nbsp;</span></div>
+    {/if}
+    <button
+      class="go"
+      class:big={step.kind === 'question' && at === 0}
+      class:waiting={goHidden}
+      onclick={confirm}
+      disabled={busy || goHidden}
+      aria-hidden={goHidden}>{goLabel}</button
+    >
+  </footer>
+</main>
+
+<style>
+  .app {
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: 176px auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden;
+    position: relative;
+  }
+
+  .mute,
+  .settings {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 6;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: none;
+    background: #fff;
+    box-shadow: 0 4px 16px #2b2b3a1f;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+
+  .settings {
+    right: 82px;
+  }
+
+  .mute svg {
+    width: 26px;
+    height: 26px;
+    fill: var(--ink);
+  }
+
+  .mute .line {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+  }
+
+  .settings svg {
+    width: 26px;
+    height: 26px;
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .settings:focus-visible {
+    outline: 4px solid #ffd23f;
+    outline-offset: 3px;
+  }
+
+  @media (max-width: 560px) {
+    .settings {
+      top: 80px;
+      right: 18px;
+    }
+  }
+
+  .set-label {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 18%;
+    z-index: 4;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 0 16px;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .set-label p {
+    margin: 0;
+  }
+
+  .set-label .title {
+    font: 700 clamp(22px, 3vw, 32px) / 1.2 var(--font);
+  }
+
+  .set-label .count {
+    padding: 4px 16px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 4px 16px #2b2b3a14;
+    color: var(--ink-soft);
+    font: 700 clamp(16px, 1.8vw, 20px) / 1.3 var(--font);
+  }
+
+  .where {
+    grid-row: 1;
+    align-self: start;
+    margin-top: 22px;
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    transition: opacity 0.4s;
+  }
+
+  .where.gone {
+    opacity: 0;
+  }
+
+  @media (max-width: 560px) {
+    .where {
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 18px;
+    }
+  }
+
+  .progress {
+    margin: 0;
+    color: var(--ink-soft);
+    font: 700 15px/1 var(--font);
+  }
+
+  .dots {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .dots li {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #2b2b3a26;
+    transition:
+      background-color 0.3s,
+      transform 0.3s;
+  }
+
+  .dots .done {
+    background: var(--accent);
+  }
+
+  .dots .current {
+    background: var(--ink);
+    transform: scale(1.3);
+  }
+
+  .prompt {
+    grid-row: 2;
+    text-align: center;
+    padding: 18px 16px 0;
+  }
+
+  .prompt h2 {
+    margin: 0;
+    font: 700 clamp(22px, 3.2vw, 38px) / 1.2 var(--font);
+  }
+
+  .prompt h2.blank {
+    visibility: hidden;
+  }
+
+  @media (max-width: 700px) {
+    .prompt h2 {
+      min-height: 2.4em;
+      display: grid;
+      align-items: center;
+    }
+  }
+
+  .stage {
+    position: relative;
+    grid-row: 3;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    padding: 12px 16px 44px;
+  }
+
+  .fit {
+    position: relative;
+    min-height: 0;
+  }
+
+  .shake {
+    position: absolute;
+    inset: 0;
+  }
+
+  .wobble {
+    animation: wobble 0.5s ease-in-out;
+  }
+
+  @keyframes wobble {
+    20% {
+      transform: rotate(-1.5deg);
+    }
+    40% {
+      transform: rotate(1.5deg);
+    }
+    60% {
+      transform: rotate(-1deg);
+    }
+    80% {
+      transform: rotate(0.5deg);
+    }
+  }
+
+  .control {
+    position: relative;
+    grid-row: 4;
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    padding: 8px 16px 28px;
+    z-index: 4;
+  }
+
+  .hint-spot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 4px);
+    display: grid;
+    justify-items: center;
+    padding: 0 16px;
+    pointer-events: none;
+  }
+
+  .hint-spot > * {
+    grid-area: 1 / 1;
+  }
+
+  .hint {
+    margin: 0;
+    box-shadow: 0 6px 20px #2b2b3a26;
+    text-align: center;
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: #ffd23f;
+    font: 700 clamp(17px, 2vw, 22px) / 1.3 var(--font-text);
+  }
+
+  .summary {
+    position: absolute;
+    left: 0;
+    right: 0;
+    margin-inline: auto;
+    bottom: 96px;
+    z-index: 2;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    padding: 8px 24px 10px;
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 6px 24px #2b2b3a1a;
+    font: 400 clamp(15px, 1.7vw, 19px) / 1.35 var(--font-text);
+    text-align: center;
+    opacity: 0;
+    transform: translateY(12px);
+    transition:
+      opacity 0.45s,
+      transform 0.45s;
+  }
+
+  .summary.shown {
+    opacity: 1;
+    transform: none;
+  }
+
+  .summary p {
+    margin: 0;
+  }
+
+  .summary strong {
+    color: var(--accent);
+    font: 700 clamp(17px, 2vw, 23px) / 1.3 var(--font);
+  }
+
+  .go {
+    min-width: 200px;
+    padding: 14px 36px;
+    border: none;
+    border-radius: 999px;
+    background: var(--go);
+    color: #fff;
+    font: 700 30px/1 var(--font);
+    box-shadow: 0 6px 0 #00000033;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
+      opacity 0.2s;
+  }
+
+  .go:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #00000033;
+  }
+
+  .go:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .go.waiting {
+    visibility: hidden;
+    transform: scale(0.6);
+  }
+
+  .go.big {
+    font-size: 40px;
+    padding: 20px 56px;
+  }
+
+  @media (hover: hover) {
+    .go.big:hover {
+      animation: breathe 1.4s ease-in-out infinite;
+    }
+  }
+
+  @keyframes breathe {
+    50% {
+      transform: scale(1.06);
+    }
+  }
+
+  /* The same height at every step, every step’s controls included, so the stage above never resizes between steps. */
+  .picked {
+    display: grid;
+    justify-items: center;
+    line-height: 1;
+    height: 100px;
+    align-content: center;
+  }
+
+  .slot {
+    height: 100px;
+    display: grid;
+    place-items: center;
+  }
+
+  .slot.bars {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .pill {
+    padding: 12px 20px;
+    border: none;
+    border-radius: 999px;
+    background: var(--ink);
+    color: #fff;
+    font: 700 20px/1 var(--font);
+    box-shadow: 0 5px 0 #00000033;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pill.add {
+    background: var(--accent);
+  }
+
+  .pill:active {
+    transform: translateY(3px);
+    box-shadow: 0 2px 0 #00000033;
+  }
+
+  .pill:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .pill.pulse {
+    animation: pill-pulse 1s ease-in-out infinite;
+  }
+
+  @keyframes pill-pulse {
+    50% {
+      transform: scale(1.1);
+      box-shadow: 0 0 0 6px #ffd23f;
+    }
+  }
+
+  .value {
+    display: grid;
+    justify-items: center;
+    min-width: 64px;
+    line-height: 1;
+  }
+
+  .value .number,
+  .picked .number {
+    font: 700 56px/1 var(--font);
+  }
+
+  .value .label,
+  .picked .label {
+    font: 600 18px/1.2 var(--font);
+    color: var(--ink-soft);
+  }
+
+  .instruction {
+    margin: 0;
+    font: 400 clamp(16px, 1.8vw, 20px) / 1.3 var(--font-text);
+    color: var(--ink-soft);
+    text-align: center;
+  }
+
+  .app:not(.started) {
+    grid-template-rows: 1fr auto;
+  }
+
+  .app:not(.started) .control {
+    grid-row: 2;
+    padding-bottom: 8vh;
+  }
+
+  @media (max-width: 520px) {
+    .control {
+      gap: 8px;
+      padding-bottom: 18px;
+    }
+
+    .picked,
+    .slot {
+      height: 84px;
+    }
+
+    .value .number,
+    .picked .number {
+      font-size: 46px;
+    }
+
+    .slot.bars {
+      gap: 10px;
+    }
+
+    .pill {
+      padding: 10px 14px;
+      font-size: 17px;
+    }
+
+  }
+
+  /* Short screens, such as a Chromebook with its browser bars (about 650px tall): everything round the stage tightens so the bars keep most of the height. */
+  @media (max-height: 720px) {
+    .app {
+      grid-template-rows: 112px auto minmax(0, 1fr) auto;
+    }
+
+    .where {
+      margin-top: 14px;
+    }
+
+    .prompt {
+      padding-top: 4px;
+    }
+
+    .prompt h2 {
+      font-size: clamp(20px, 2.4vw, 30px);
+    }
+
+    .stage {
+      padding: 8px 16px 10px;
+    }
+
+    .control {
+      gap: 8px;
+      padding: 4px 16px 14px;
+    }
+
+    .picked,
+    .slot {
+      height: 78px;
+    }
+
+    .value .number,
+    .picked .number {
+      font-size: 44px;
+    }
+
+  }
+
+  @media (max-height: 720px) and (max-width: 560px) {
+    .app {
+      grid-template-rows: 124px auto minmax(0, 1fr) auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .go.big,
+    .wobble,
+    .pill.pulse {
+      animation: none;
+    }
+  }
+  /* A new number's question: the line waits, faded, under the island. */
+  .stage.asking {
+    opacity: 0.25;
+    transition: opacity 0.4s;
+  }
+
+  .stage {
+    transition: opacity 0.4s;
+  }
+
+  .dots .compare {
+    border-radius: 3px;
+  }
+
+  /* Name: the boxes under the dot, in the number's own form. */
+  .name-boxes {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 4px 16px #2b2b3a26;
+    animation: box-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .name-boxes.pulse {
+    animation: box-pulse 1s ease-in-out infinite;
+  }
+
+  @keyframes box-in {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+  }
+
+  @keyframes box-pulse {
+    50% {
+      box-shadow: 0 0 0 6px #ffd23f;
+    }
+  }
+
+  .name-boxes .stack {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+  }
+
+  .name-boxes .rule {
+    width: 100%;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--ink);
+  }
+
+  .name-boxes .box {
+    width: 2.4em;
+    padding: 2px 4px;
+    border: 2px solid #2b2b3a33;
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ink);
+    font: 700 22px/1.1 var(--font);
+    text-align: center;
+  }
+
+  .name-boxes .stack .box {
+    font-size: 18px;
+    width: 2.6em;
+  }
+
+  .name-boxes .box.single {
+    width: 5em;
+  }
+
+  .name-boxes .box:focus {
+    outline: none;
+    border-color: var(--go);
+  }
+
+  /* Compare: the sentence the two numbers drop into, and the three signs. */
+  .slot.compare {
+    height: auto;
+    min-height: 100px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 10px 22px;
+  }
+
+  .sentence {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .slot-number,
+  .slot-sign {
+    display: grid;
+    place-items: center;
+    min-width: 72px;
+    height: 54px;
+    padding: 0 10px;
+    border: 3px dashed #2b2b3a40;
+    border-radius: 14px;
+    font: 700 28px/1 var(--font);
+    color: var(--ink);
+  }
+
+  .slot-sign {
+    min-width: 54px;
+    color: var(--accent);
+  }
+
+  .slot-number.filled,
+  .slot-sign.filled {
+    border-style: solid;
+    border-color: transparent;
+    background: #fff;
+    box-shadow: 0 3px 12px #2b2b3a1f;
+  }
+
+  .signs {
+    display: flex;
+    gap: 10px;
+    transition: opacity 0.3s;
+  }
+
+  .signs.off {
+    opacity: 0.35;
+  }
+
+  .sign {
+    width: 56px;
+    height: 56px;
+    border: none;
+    border-radius: 16px;
+    background: var(--ink);
+    color: #fff;
+    font: 700 32px/1 var(--font);
+    box-shadow: 0 4px 0 #00000033;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .sign:disabled {
+    cursor: default;
+  }
+
+  .sign.on {
+    background: var(--accent);
+  }
+
+  .sign:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #00000033;
+  }
+
+  .sign.pulse {
+    animation: pill-pulse 1s ease-in-out infinite;
+  }
+
+  @media (max-width: 520px) {
+    .slot.compare {
+      gap: 6px 12px;
+    }
+
+    .slot-number {
+      min-width: 60px;
+      height: 46px;
+      font-size: 22px;
+    }
+
+    .slot-sign {
+      min-width: 44px;
+      height: 46px;
+      font-size: 22px;
+    }
+
+    .sign {
+      width: 46px;
+      height: 46px;
+      font-size: 26px;
+    }
+
+    .summary p {
+      font-size: 15px;
+    }
+  }
+</style>

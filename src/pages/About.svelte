@@ -12,7 +12,10 @@
       links. In <strong>Fraction of a whole</strong>, students find a fraction of a number by cutting a
       donut, a pizza or another food into equal groups and sharing out its toppings. In
       <strong>Multiplying fractions</strong>, they shade squares, slide a see-through overlay onto them and
-      count the cells, as with a set of fraction cards and transparencies.
+      count the cells, as with a set of fraction squares and transparencies. In
+      <strong>Dividing fractions</strong>, they build wholes cut into strips and count how many groups fit. In
+      <strong>Comparing numbers</strong>, they build fractions, mixed numbers, whole numbers and decimals,
+      plot each one on a number line, and compare them with &lt;, = or &gt;.
     </p>
     <p>
       Make an activity on the home page: choose its kind and problems, how they look, and whether

@@ -143,7 +143,7 @@ describe('the student link', () => {
     const fixed = await decodeStudent(await encodeStudent(activity({ plan: { ...DEFAULT_PLAN, unitOnly: true } })))
     expect(fixed?.plan).toEqual(DEFAULT_PLAN)
     const own = await decodeStudent(await encodeStudent(activity({ perStudent: true, plan: { ...DEFAULT_PLAN, unitOnly: true } })))
-    expect(own?.plan.unitOnly).toBe(true)
+    expect(own?.kind === 'fractionOfWhole' && own.plan.unitOnly).toBe(true)
   })
 
   it("doesn't open a broken link", async () => {

@@ -10,6 +10,7 @@
   import Confetti from '../components/Confetti.svelte'
   import FractionProblem from '../components/FractionProblem.svelte'
   import DivisionProblem from '../components/DivisionProblem.svelte'
+  import CompareProblem from '../components/CompareProblem.svelte'
   import ProductProblem from '../components/ProductProblem.svelte'
   import SiteChrome from '../components/SiteChrome.svelte'
   import {
@@ -23,6 +24,7 @@
   } from '../lib/activity'
   import type { Problem } from '../lib/problem'
   import type { Division } from '../lib/division'
+  import type { Comparing } from '../lib/compare'
   import { COLOURS, type Product } from '../lib/product'
   import { newSeed, seeded } from '../lib/random'
   import { play, preloadSounds } from '../lib/sound'
@@ -30,7 +32,7 @@
   preloadSounds()
 
   let activity = $state<Activity | null>(null)
-  let problems = $state<Problem[] | Product[] | Division[]>([])
+  let problems = $state<Problem[] | Product[] | Division[] | Comparing[]>([])
   let broken = $state(false)
   /** The problem being worked, from 0; the set's length is the end screen. */
   let index = $state(0)
@@ -60,7 +62,9 @@
       history.replaceState(history.state, '', url)
     }
     problems =
-      found.kind === 'dividing'
+      found.kind === 'comparing'
+        ? studentProblems(found, random)
+        : found.kind === 'dividing'
         ? studentProblems(found, random)
         : found.kind === 'multiplying'
           ? studentProblems(found, random)
@@ -109,10 +113,22 @@
 
 {#if activity && !finished}
   {#key index}
-    {#if activity.kind === 'dividing'}
+    {#if activity.kind === 'comparing'}
+      <CompareProblem
+        problem={problems[index] as Comparing}
+        colour={COLOURS[activity.colour].hex}
+        labels={activity.labels}
+        watch={activity.mode === 'watch'}
+        {index}
+        {total}
+        title={activity.title.trim()}
+        onNext={next}
+      />
+    {:else if activity.kind === 'dividing'}
       <DivisionProblem
         problem={problems[index] as Division}
         colour={COLOURS[activity.colour].hex}
+        labels={activity.labels}
         watch={activity.mode === 'watch'}
         {index}
         {total}

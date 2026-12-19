@@ -1,0 +1,354 @@
+import { describe, expect, it } from 'vitest'
+import {
+  barCount,
+  barsWrong,
+  compareIssues,
+  compareNums,
+  comparisonText,
+  emptyBuild,
+  formatNumber,
+  lineRange,
+  numberIssue,
+  pairsFor,
+  parseCompareRow,
+  parseNumber,
+  reach,
+  readName,
+  sameWritten,
+  shadeRight,
+  signFor,
+  stripsToShade,
+  subCutRight,
+  subShadeRight,
+  subSpan,
+  type Build,
+  type Comparing,
+} from './compare'
+import {
+  comparePlanFits,
+  DEFAULT_COMPARE_PLAN,
+  makeCompareRows,
+  parseComparePlan,
+  storeComparePlan,
+  type ComparePlan,
+} from './comparePlan'
+import { compareHint, compareQuestion, compareStepsFor, nameBoxes, playCompareStep, stepKey, whereQuestion, type CompareStep, type ComparePlayer } from './compareSteps'
+import { decodeStudent, encodeStudent, fromStored, newActivity, studentProblems, toStored, type CompareActivity, type DivisionActivity } from './activity'
+import { seeded } from './random'
+
+const num = (text: string) => parseNumber(text)!
+const problem = (numbers: string[], pairs: Comparing['pairs'] | 'next' = 'next'): Comparing => ({
+  numbers: numbers.map(num),
+  pairs: pairs === 'next' ? pairsFor('next', numbers.length) : pairs,
+})
+
+describe('reading numbers', () => {
+  it('reads every form, with a minus sign or a hyphen', () => {
+    expect(num('2/3')).toMatchObject({ form: 'fraction', negative: false, numerator: 2, denominator: 3 })
+    expect(num('−1 1/2')).toMatchObject({ form: 'mixed', negative: true, whole: 1, numerator: 1, denominator: 2 })
+    expect(num('-3')).toMatchObject({ form: 'whole', negative: true, whole: 3 })
+    expect(num('0.25')).toMatchObject({ form: 'decimal', whole: 0, numerator: 25, denominator: 100, places: 2 })
+    expect(num('2.305')).toMatchObject({ form: 'decimal', whole: 2, numerator: 305, places: 3 })
+    expect(num('.5')).toMatchObject({ form: 'decimal', whole: 0, numerator: 5, places: 1 })
+    expect(parseNumber('two')).toBeNull()
+    expect(parseNumber('1/2/3')).toBeNull()
+  })
+
+  it('writes them back as written, with a true minus', () => {
+    for (const t of ['2/3', '−1 1/2', '3', '0.25', '−0.05', '2.305']) expect(formatNumber(num(t))).toBe(t)
+    expect(formatNumber(num('.5'))).toBe('0.5')
+  })
+
+  it('compares exactly, across forms', () => {
+    expect(compareNums(num('1/2'), num('0.5'))).toBe(0)
+    expect(compareNums(num('1/3'), num('0.333'))).toBe(1)
+    expect(compareNums(num('-1 1/2'), num('-1.4'))).toBe(-1)
+    expect(signFor(num('1/4'), num('2/3'))).toBe('<')
+    expect(comparisonText(num('2/3'), num('0.5'))).toBe('2/3 > 0.5')
+    expect(sameWritten(num('1/2'), num('0.5'))).toBe(false)
+  })
+})
+
+describe('what makes a number', () => {
+  it('takes numbers from −10 to 10', () => {
+    expect(numberIssue('10')).toBeNull()
+    expect(numberIssue('-9 3/4')).toBeNull()
+    expect(numberIssue('10 1/2')?.message).toBe('Numbers go from −10 to 10.')
+    expect(numberIssue('-10.5')?.message).toBe('Numbers go from −10 to 10.')
+  })
+
+  it('says what to fix, with a rewrite where there is one', () => {
+    expect(numberIssue('')?.message).toMatch(/Type a number/)
+    expect(numberIssue('5/3')).toMatchObject({ suggestion: '1 2/3' })
+    expect(numberIssue('-4/2')).toMatchObject({ suggestion: '-2' })
+    expect(numberIssue('0.50')).toMatchObject({ suggestion: '0.5' })
+    expect(numberIssue('0.1234')?.message).toMatch(/thousandths/)
+    expect(numberIssue('1/13')?.message).toMatch(/denominator/)
+    expect(numberIssue('0')?.message).toMatch(/isn’t 0/)
+    expect(numberIssue('1 3/2')?.message).toMatch(/less than one/)
+  })
+
+  it('needs two numbers to compare, or one without comparing, and none twice', () => {
+    expect(compareIssues({ numbers: ['1/2'], pairs: 'next' }, true)[0].message).toBe('Compare at least 2 numbers.')
+    expect(compareIssues({ numbers: ['1/2'], pairs: 'next' }, false)).toEqual([])
+    expect(compareIssues({ numbers: ['1/2', '1/2'], pairs: 'next' }, true)[0].message).toMatch(/already/)
+    expect(compareIssues({ numbers: ['1/2', '0.5'], pairs: 'next' }, true)).toEqual([])
+    expect(compareIssues({ numbers: ['1/2', '0.5', '3'], pairs: [] }, true)[0].message).toMatch(/at least one pair/)
+  })
+
+  it('compares each with the next, every pair, or the pairs chosen', () => {
+    expect(pairsFor('next', 4)).toEqual([[0, 1], [1, 2], [2, 3]])
+    expect(pairsFor('all', 3)).toEqual([[0, 1], [0, 2], [1, 2]])
+    expect(pairsFor([[2, 0]], 3)).toEqual([[0, 2]])
+    expect(pairsFor([], 2)).toEqual([[0, 1]])
+    expect(pairsFor('all', 1)).toEqual([])
+    expect(parseCompareRow({ numbers: ['1/2', '3'], pairs: 'next' }, false)?.pairs).toEqual([])
+  })
+})
+
+describe('the number line', () => {
+  it('runs from the whole below the smallest to the whole above the largest, always showing 0', () => {
+    expect(lineRange([num('1/4'), num('2/3')])).toEqual({ from: 0, to: 1 })
+    expect(lineRange([num('3'), num('1/2')])).toEqual({ from: 0, to: 4 })
+    expect(lineRange([num('-1 1/2'), num('0.3')])).toEqual({ from: -2, to: 1 })
+    expect(lineRange([num('-2'), num('-1/3')])).toEqual({ from: -3, to: 0 })
+    expect(lineRange([num('10'), num('-10')])).toEqual({ from: -10, to: 10 })
+  })
+})
+
+describe('building a number on bars', () => {
+  const build = (bars: number[], shade = 0, subs: Build['subs'] = []): Build => ({ bars, shade, subs })
+
+  it('takes a bar per whole and one for the fraction, the last cut by its denominator', () => {
+    expect(barCount(num('2 1/3'))).toBe(3)
+    expect(barCount(num('-3'))).toBe(3)
+    expect(barCount(num('0.35'))).toBe(1)
+    expect(barsWrong(num('2 1/3'), [1, 1])).toBe('count')
+    expect(barsWrong(num('2 1/3'), [1, 1, 4])).toBe('fraction')
+    expect(barsWrong(num('2 1/3'), [1, 3, 3])).toBeNull()
+    expect(barsWrong(num('2 1/3'), [5, 1, 3])).toBe('wholes')
+    expect(barsWrong(num('3'), [1, 1, 2])).toBe('wholes')
+    expect(barsWrong(num('1.25'), [1, 10])).toBeNull()
+    expect(barsWrong(num('1.25'), [1, 4])).toBe('fraction')
+  })
+
+  it('shades from 0 outward: wholes, then the fraction (or the tenths)', () => {
+    expect(stripsToShade(num('2 1/3'), [1, 1, 3])).toBe(3)
+    expect(stripsToShade(num('2 1/3'), [3, 1, 3])).toBe(5)
+    expect(stripsToShade(num('-0.35'), [10])).toBe(3)
+    expect(shadeRight(num('2/3'), build([3], 2))).toBe(true)
+    expect(shadeRight(num('2/3'), build([3], 1))).toBe(false)
+  })
+
+  it('puts the dot at the end of the shading, through the hundredths and thousandths', () => {
+    expect(reach(build([1, 3], 2))).toBeCloseTo(4 / 3)
+    expect(reach(build([1], 1))).toBe(1)
+    const decimal = build([10], 3, [{ denominator: 10, shade: 5 }, { denominator: 10, shade: 7 }])
+    expect(reach(decimal)).toBeCloseTo(0.357)
+    expect(subSpan(decimal, 0)).toEqual({ from: 0.3, size: 0.1 })
+    expect(subSpan(decimal, 1)?.from).toBeCloseTo(0.35)
+    expect(reach(emptyBuild())).toBe(0)
+  })
+
+  it('checks the hundredths and thousandths', () => {
+    const n = num('0.305')
+    const b = build([10], 3, [{ denominator: 10, shade: 0 }, { denominator: 10, shade: 5 }])
+    expect(subCutRight(b, 0)).toBe(true)
+    expect(subShadeRight(n, b, 0)).toBe(true)
+    expect(subShadeRight(n, b, 1)).toBe(true)
+    expect(subShadeRight(n, { ...b, subs: [{ denominator: 5, shade: 0 }] }, 0)).toBe(false)
+  })
+
+  it('reads the name from the boxes for its form', () => {
+    const empty = { whole: '', numerator: '', denominator: '', single: '' }
+    expect(formatNumber(readName('fraction', { ...empty, numerator: '-2', denominator: '3' })!)).toBe('−2/3')
+    expect(formatNumber(readName('mixed', { ...empty, whole: '−1', numerator: '1', denominator: '2' })!)).toBe('−1 1/2')
+    expect(formatNumber(readName('decimal', { ...empty, single: '-0.25' })!)).toBe('−0.25')
+    for (const t of ['2/3', '-1 1/2', '0.25', '-3']) {
+      const n = num(t)
+      expect(sameWritten(readName(n.form, nameBoxes(n))!, n)).toBe(true)
+    }
+  })
+})
+
+describe('the steps', () => {
+  it('has a question, bars, shade and name for each number, decimal cuts as needed, then the comparisons', () => {
+    const p = problem(['1/4', '0.305'])
+    expect(compareStepsFor(p).map(stepKey)).toEqual([
+      'question1', 'bars1', 'shade1', 'name1',
+      'question2', 'bars2', 'shade2', 'subCut2.0', 'subShade2.0', 'subCut2.1', 'subShade2.1', 'name2',
+      'compare1', 'answer',
+    ])
+    expect(compareStepsFor({ numbers: [num('3')], pairs: [] }).map(stepKey)).toEqual(['question1', 'bars1', 'shade1', 'name1', 'answer'])
+  })
+
+  it('asks the questions', () => {
+    expect(whereQuestion(num('-2/3'))).toBe('Where is −2/3?')
+    expect(compareQuestion(problem(['1/4', '2/3']), 0)).toBe('Compare 1/4 and 2/3!')
+  })
+
+  it('hints more directly each time, pulsing from the third', () => {
+    const p = problem(['2 1/3', '0.5'])
+    const bars: CompareStep = { kind: 'bars', n: 0 }
+    expect(compareHint(p, bars, 0)).toBeNull()
+    expect(compareHint(p, bars, 1, { build: { bars: [1], shade: 0, subs: [] } })?.text).toBe('How many wholes does 2 1/3 need?')
+    expect(compareHint(p, bars, 2, { build: { bars: [1], shade: 0, subs: [] } })?.text).toBe('2 1/3 is 2 wholes and one more for 1/3 → 3 wholes.')
+    expect(compareHint(p, bars, 3, { build: { bars: [1, 1, 4], shade: 0, subs: [] } })).toEqual({ text: '1/3 → cut the last whole into thirds.', pulse: true })
+    expect(compareHint(p, { kind: 'compare', c: 0 }, 1)?.text).toBe('Which one is further right on the line?')
+    expect(compareHint(p, { kind: 'compare', c: 0 }, 2)?.text).toBe('2 1/3 is further right than 0.5, so it’s bigger.')
+    expect(compareHint(problem(['1/2', '0.5']), { kind: 'compare', c: 0 }, 2)?.text).toMatch(/same place/)
+    expect(compareHint(problem(['-1 1/2']), { kind: 'bars', n: 0 }, 1)?.text).toBe('How many wholes does −1 1/2 need to the left of 0?')
+    expect(compareHint(problem(['0.35']), { kind: 'subShade', n: 0, level: 0 }, 2)?.text).toBe(
+      'The second digit after the point is 5 → shade 5 hundredths.',
+    )
+  })
+
+  it('plays every step in Watch mode up to its button', async () => {
+    const p = problem(['-1 1/2', '0.25'])
+    let build: Build = emptyBuild()
+    let picked: number[] = []
+    let sign = ''
+    const confirmed: string[] = []
+    let name = ''
+    const player: ComparePlayer = {
+      build: () => build,
+      addWhole: () => (build = { ...build, bars: [...build.bars, 1] }),
+      removeWhole: () => (build = { ...build, bars: build.bars.slice(0, -1) }),
+      cut: (b, delta) => (build = { ...build, bars: build.bars.map((d, i) => (i === b ? d + delta : d)) }),
+      tapStrip: (flat) => (build = { ...build, shade: flat < build.shade ? flat : flat + 1 }),
+      subCut: (delta) => {
+        const level = build.subs.length && build.subs[build.subs.length - 1].denominator !== 10 ? build.subs.length - 1 : build.subs.length
+        const subs = [...build.subs]
+        subs[level] = { denominator: (subs[level]?.denominator ?? 1) + delta, shade: 0 }
+        build = { ...build, subs }
+      },
+      tapSub: (k) => {
+        const subs = [...build.subs]
+        const last = subs[subs.length - 1]
+        subs[subs.length - 1] = { ...last, shade: k < last.shade ? k : k + 1 }
+        build = { ...build, subs }
+      },
+      setName: (boxes) => (name = JSON.stringify(boxes)),
+      pickLabel: (n) => picked.push(n),
+      pickSign: (s) => (sign = s),
+      confirm: () => confirmed.push(JSON.stringify(build)),
+      start: () => confirmed.push('start'),
+      next: () => confirmed.push('next'),
+      wait: async () => {},
+      current: () => true,
+    }
+    await playCompareStep({ kind: 'bars', n: 0 }, p, player)
+    expect(build.bars).toEqual([1, 2])
+    await playCompareStep({ kind: 'shade', n: 0 }, p, player)
+    expect(build.shade).toBe(2)
+    expect(shadeRight(p.numbers[0], build)).toBe(true)
+    await playCompareStep({ kind: 'name', n: 0 }, p, player)
+    expect(JSON.parse(name)).toMatchObject({ whole: '-1', numerator: '1', denominator: '2' })
+    build = emptyBuild()
+    await playCompareStep({ kind: 'bars', n: 1 }, p, player)
+    await playCompareStep({ kind: 'shade', n: 1 }, p, player)
+    await playCompareStep({ kind: 'subCut', n: 1, level: 0 }, p, player)
+    await playCompareStep({ kind: 'subShade', n: 1, level: 0 }, p, player)
+    expect(build).toEqual({ bars: [10], shade: 2, subs: [{ denominator: 10, shade: 5 }] })
+    expect(reach(build)).toBeCloseTo(0.25)
+    await playCompareStep({ kind: 'compare', c: 0 }, p, player)
+    expect(picked).toEqual([0, 1])
+    expect(sign).toBe('<')
+    expect(confirmed.length).toBe(8)
+  })
+
+  it('stops when the student goes Back', async () => {
+    const p = problem(['3', '1/2'])
+    let adds = 0
+    const player = { build: () => ({ bars: [1], shade: 0, subs: [] }), addWhole: () => adds++, wait: async () => {}, current: () => false } as unknown as ComparePlayer
+    await playCompareStep({ kind: 'bars', n: 0 }, p, player)
+    expect(adds).toBe(0)
+  })
+})
+
+describe('the problem settings', () => {
+  const plan = (change: Partial<ComparePlan>): ComparePlan => ({ ...structuredClone(DEFAULT_COMPARE_PLAN), ...change })
+
+  it('reads back what it stores', () => {
+    const p = plan({ forms: { fraction: false, mixed: true, whole: true, decimal: false }, between: [-3, 2], equal: false, count: 4 })
+    expect(parseComparePlan(storeComparePlan(p))).toEqual(p)
+    expect(parseComparePlan({})).toEqual(DEFAULT_COMPARE_PLAN)
+  })
+
+  it('makes problems that fit the settings, in simplest form and in range', () => {
+    const random = seeded(7)
+    const p = plan({ forms: { fraction: true, mixed: true, whole: true, decimal: true }, between: [-4, 3], places: [1, 3] })
+    const rows = makeCompareRows(p, 40, random)
+    expect(rows).toHaveLength(40)
+    for (const row of rows) {
+      expect(row.numbers).toHaveLength(3)
+      const parsed = parseCompareRow(row, true)
+      expect(parsed).not.toBeNull()
+      for (const n of parsed!.numbers) {
+        const v = n.whole + n.numerator / n.denominator
+        expect(n.negative ? -v : v).toBeGreaterThanOrEqual(-4)
+        expect(n.negative ? -v : v).toBeLessThanOrEqual(3)
+        if (n.form === 'decimal') expect(n.places).toBeLessThanOrEqual(3)
+      }
+    }
+  })
+
+  it('puts equal pairs side by side, only with Include equal pairs', () => {
+    const rows = makeCompareRows(plan({}), 60, seeded(3))
+    const equalNext = (r: { numbers: string[] }) => r.numbers.some((t, i) => i > 0 && compareNums(num(r.numbers[i - 1]), num(t)) === 0)
+    expect(rows.some(equalNext)).toBe(true)
+    const none = makeCompareRows(plan({ equal: false }), 60, seeded(3))
+    for (const r of none) {
+      const ns = r.numbers.map(num)
+      ns.forEach((a, i) => ns.slice(i + 1).forEach((b) => expect(compareNums(a, b)).not.toBe(0)))
+    }
+  })
+
+  it('knows when nothing fits', () => {
+    expect(comparePlanFits(plan({ forms: { fraction: false, mixed: false, whole: false, decimal: false } }))).toBe(false)
+    // Only mixed numbers, but nothing past 1.
+    expect(comparePlanFits(plan({ forms: { fraction: false, mixed: true, whole: false, decimal: false }, between: [0, 1] }))).toBe(false)
+    // Whole numbers 1 and 2 can't make problems of 3 different numbers... but can of 2.
+    const wholes = plan({ forms: { fraction: false, mixed: false, whole: true, decimal: false }, between: [0, 2] })
+    expect(comparePlanFits(wholes, 2)).toBe(true)
+    expect(comparePlanFits(wholes, 3)).toBe(false)
+  })
+})
+
+describe('a Comparing numbers activity', () => {
+  it('starts with five problems of three numbers, Compare numbers on and strip labels off', () => {
+    const a = newActivity('comparing', seeded(1)) as CompareActivity
+    expect(a).toMatchObject({ kind: 'comparing', colour: 'blue', labels: false, compare: true })
+    expect(a.problems).toHaveLength(5)
+    expect(a.problems.every((r) => r.numbers.length === 3)).toBe(true)
+  })
+
+  it('goes through a link and back, pairs and switches included', async () => {
+    const a = newActivity('comparing', seeded(2)) as CompareActivity
+    a.problems = [
+      { numbers: ['1/4', '-2/3', '0.5'], pairs: 'all' },
+      { numbers: ['3', '2 1/2', '-0.125'], pairs: [[0, 2]] },
+      { numbers: ['1/2', '0.5'], pairs: 'next' },
+    ]
+    a.labels = true
+    a.compare = false
+    const back = (await decodeStudent(await encodeStudent(a))) as CompareActivity
+    expect(back.problems).toEqual(a.problems)
+    expect(back).toMatchObject({ labels: true, compare: false })
+    const problems = studentProblems(back)
+    expect(problems[0].pairs).toEqual([])
+    expect(fromStored(toStored({ ...a, compare: true }))?.kind).toBe('comparing')
+    const on = studentProblems({ ...back, compare: true })
+    expect(on[0].pairs).toEqual([[0, 1], [0, 2], [1, 2]])
+    expect(on[1].pairs).toEqual([[0, 2]])
+  })
+
+  it('keeps Dividing fractions links without strip labels as they were: on', () => {
+    const a = newActivity('dividing', seeded(1)) as DivisionActivity
+    expect(a.labels).toBe(true)
+    expect(toStored(a).s).toBeUndefined()
+    const off = fromStored(toStored({ ...a, labels: false })) as DivisionActivity
+    expect(off.labels).toBe(false)
+  })
+})
+

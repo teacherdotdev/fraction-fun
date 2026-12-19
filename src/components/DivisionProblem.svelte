@@ -45,6 +45,8 @@
     problem: Division
     /** The bars' shade. */
     colour: string
+    /** Strip labels: the faint fraction in each strip. */
+    labels?: boolean
     /** Watch mode: no taps; each press plays the next step by itself. */
     watch: boolean
     /** This problem's place in the set, from 0, and how many there are. */
@@ -58,7 +60,7 @@
 
   const props: Props = $props()
   // A problem's props don't change: the student page makes a new one for each problem.
-  const { problem, colour, watch, index, total, title = '', onNext } = untrack(() => props)
+  const { problem, colour, labels = true, watch, index, total, title = '', onNext } = untrack(() => props)
   const STEPS = divisionStepsFor(problem)
   const { dividend } = problem
   const d = problem.divisor.denominator
@@ -801,6 +803,7 @@
             onShadeGroup={step === 'leftoverShade' && !watch && !busy ? setGroupStrip : undefined}
             {groupPulse}
             {lit}
+            {labels}
           />
         </div>
       </div>

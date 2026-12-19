@@ -67,6 +67,8 @@
     onShadeGroup?: (strip: number, on: boolean) => void
     /** Group bar strips that pulse on the third hint. */
     groupPulse?: Set<number>
+    /** Strip labels: the faint fraction in each strip. */
+    labels?: boolean
   }
 
   let {
@@ -94,6 +96,7 @@
     groupBar = null,
     onShadeGroup,
     groupPulse = new Set(),
+    labels = true,
   }: Props = $props()
 
   let width = $state(0)
@@ -355,7 +358,7 @@
           style={`left: ${(s / b.denominator) * 100}%; width: ${100 / b.denominator}%`}
           onpointerdown={(e) => down(e, row, i, s)}
         >
-          {#if size >= 9}
+          {#if labels && size >= 9}
             <span class="label" style={`font-size: ${size}px`}>{b.denominator === 1 ? '1' : `1/${b.denominator}`}</span>
           {/if}
         </div>
@@ -456,7 +459,7 @@
                     onpointerdown={(e) => downGroup(e, k)}
                   >
                     <!-- Big enough to read once the camera has zoomed in. -->
-                    {#if size * camera.scale >= 9}
+                    {#if labels && size * camera.scale >= 9}
                       <span class="label" style={`font-size: ${Math.max(size, 9 / camera.scale)}px`}>{den === 1 ? '1 group' : `1/${den}`}</span>
                     {/if}
                   </div>

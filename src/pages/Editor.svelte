@@ -39,6 +39,15 @@
   import { PRODUCT_DENOMINATOR_LIMITS, WHOLE_CARD_LIMITS, type ProductPlan } from '../lib/productPlan'
   import { divisionIssues, parseDivisionRow, quotientFactor } from '../lib/division'
   import { DIVIDEND_WHOLE_LIMITS, DIVISOR_DENOMINATOR_LIMITS } from '../lib/divisionPlan'
+  import { comparisonText, compareIssues, MAX_NUMBERS, pairsFor, parseCompareRow, type CompareRow, type Form, type Pairs } from '../lib/compare'
+  import {
+    BETWEEN_LIMITS,
+    COMPARE_DENOMINATOR_LIMITS,
+    fewestNumbers,
+    FORMS,
+    PLACES_LIMITS,
+    type ComparePlan,
+  } from '../lib/comparePlan'
 
   let { id }: { id: string } = $props()
 
@@ -48,6 +57,9 @@
   const fa = activity?.kind === 'fractionOfWhole' ? activity : undefined
   const pa = activity?.kind === 'multiplying' ? activity : undefined
   const da = activity?.kind === 'dividing' ? activity : undefined
+  const ca = activity?.kind === 'comparing' ? activity : undefined
+  /** The kinds drawn on bars, with a bar colour and strip labels. */
+  const barred = da ?? ca
 
   // ——— saving and the student link ———
 
@@ -156,9 +168,110 @@
   }
 
   function setUnitOnly(on: boolean) {
-    if (!activity) return
+    if (!activity || activity.kind === 'comparing') return
     changeSettings(() => (activity.plan = { ...activity.plan, unitOnly: on } as typeof activity.plan))
   }
+
+  // ——— Comparing numbers ———
+
+  const FORM_LABELS: Record<Form, string> = {
+    fraction: 'Fractions',
+    mixed: 'Mixed numbers',
+    whole: 'Whole numbers',
+    decimal: 'Decimals',
+  }
+
+  function setComparePlan(change: Partial<ComparePlan>) {
+    if (!ca) return
+    changeSettings(() => (ca.plan = { ...ca.plan, ...change }))
+  }
+
+  function setForm(form: Form, on: boolean) {
+    if (!ca) return
+    setComparePlan({ forms: { ...ca.plan.forms, [form]: on } })
+  }
+
+  function setCompareRange(key: 'denominators' | 'places' | 'between', from: number, to: number) {
+    const limits = key === 'denominators' ? COMPARE_DENOMINATOR_LIMITS : key === 'places' ? PLACES_LIMITS : BETWEEN_LIMITS
+    setComparePlan({ [key]: fitRange([from, to], limits) })
+  }
+
+  function setNumberCount(n: number) {
+    if (!ca || !Number.isFinite(n)) return
+    const count = Math.min(MAX_NUMBERS, Math.max(fewestNumbers(ca.compare), Math.round(n)))
+    setComparePlan({ count })
+  }
+
+  /** Compare numbers: no new set, but a problem must then have two numbers. */
+  function setCompare(on: boolean) {
+    if (!ca) return
+    ca.compare = on
+    if (on && ca.plan.count < 2) ca.plan = { ...ca.plan, count: 2 }
+    resetKey += 1
+    save()
+  }
+
+  function setLabels(on: boolean) {
+    if (!barred) return
+    barred.labels = on
+    save()
+  }
+
+  function setNumber(row: number, at: number, text: string) {
+    if (!ca) return
+    ca.problems[row].numbers[at] = text
+    ca.edited = true
+    save()
+  }
+
+  function addNumber(row: number) {
+    if (!ca || ca.problems[row].numbers.length >= MAX_NUMBERS) return
+    ca.problems[row].numbers.push('')
+    ca.edited = true
+    save()
+  }
+
+  function removeNumber(row: number, at: number) {
+    if (!ca) return
+    const r = ca.problems[row]
+    r.numbers.splice(at, 1)
+    // Chosen pairs keep pointing at the same numbers.
+    if (Array.isArray(r.pairs)) {
+      r.pairs = r.pairs.filter(([a, b]) => a !== at && b !== at).map(([a, b]) => [a > at ? a - 1 : a, b > at ? b - 1 : b] as [number, number])
+    }
+    ca.edited = true
+    save()
+  }
+
+  function setPairs(row: number, choice: string) {
+    if (!ca) return
+    const r = ca.problems[row]
+    r.pairs = choice === 'all' ? 'all' : choice === 'choose' ? pairsFor(r.pairs, r.numbers.length) : 'next'
+    ca.edited = true
+    save()
+  }
+
+  function togglePair(row: number, pair: [number, number], on: boolean) {
+    if (!ca) return
+    const r = ca.problems[row]
+    const now = pairsFor(r.pairs, r.numbers.length).filter(([a, b]) => a !== pair[0] || b !== pair[1])
+    r.pairs = on ? [...now, pair].sort((x, y) => x[0] - y[0] || x[1] - y[1]) : now
+    ca.edited = true
+    save()
+  }
+
+  const allPairs = (count: number) => pairsFor('all', count)
+  const pairsChoice = (pairs: Pairs) => (pairs === 'next' ? 'next' : pairs === 'all' ? 'all' : 'choose')
+
+  /** The row's comparisons written out: "1/4 < 2/3 · 2/3 > 0.5". */
+  function comparisons(row: CompareRow): string {
+    if (!ca) return ''
+    const p = parseCompareRow(row, ca.compare)
+    if (!p) return ''
+    return p.pairs.map(([i, j]) => comparisonText(p.numbers[i], p.numbers[j])).join(' · ')
+  }
+
+  const pairName = (row: CompareRow, [i, j]: [number, number]) => `${row.numbers[i] || '?'} and ${row.numbers[j] || '?'}`.replace(/-/g, '−')
 
   function setMixed(on: boolean) {
     if (!pa) return
@@ -249,8 +362,8 @@
   }
 
   function setBarColour(colour: Colour) {
-    if (!da) return
-    da.colour = colour
+    if (!barred) return
+    barred.colour = colour
     save()
   }
 
@@ -435,12 +548,90 @@
                 DIVISOR_DENOMINATOR_LIMITS,
                 `How many strips each whole is cut into for the divisor, ${DIVISOR_DENOMINATOR_LIMITS[0]} to ${DIVISOR_DENOMINATOR_LIMITS[1]}.`,
               )}
+            {:else if ca}
+              <fieldset class="forms">
+                <legend>Numbers</legend>
+                <div class="form-boxes">
+                  {#each FORMS as form (form)}
+                    <label class="form-box" class:on={ca.plan.forms[form]}>
+                      <input type="checkbox" checked={ca.plan.forms[form]} onchange={(event) => setForm(form, event.currentTarget.checked)} />
+                      {FORM_LABELS[form]}
+                    </label>
+                  {/each}
+                </div>
+              </fieldset>
+              {@render rangeRow(
+                'Denominator',
+                (from, to) => setCompareRange('denominators', from, to),
+                ca.plan.denominators,
+                COMPARE_DENOMINATOR_LIMITS,
+                `How many strips a whole is cut into for a fraction or mixed number, ${COMPARE_DENOMINATOR_LIMITS[0]} to ${COMPARE_DENOMINATOR_LIMITS[1]}.`,
+              )}
+              {@render rangeRow(
+                'Decimal places',
+                (from, to) => setCompareRange('places', from, to),
+                ca.plan.places,
+                PLACES_LIMITS,
+                'Tenths, hundredths or thousandths: 1 to 3 places.',
+              )}
+              {@render rangeRow(
+                'Numbers between',
+                (from, to) => setCompareRange('between', from, to),
+                ca.plan.between,
+                BETWEEN_LIMITS,
+                'Every number is in this range, −10 to 10. Below 0 makes negative numbers.',
+              )}
+              <div class="range-row">
+                <label class="range-name" for="numbers-per-problem">Numbers per problem</label>
+                <span class="range-boxes">
+                  <input
+                    id="numbers-per-problem"
+                    class="box"
+                    type="number"
+                    inputmode="numeric"
+                    min={fewestNumbers(ca.compare)}
+                    max={MAX_NUMBERS}
+                    value={ca.plan.count}
+                    onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
+                  />
+                </span>
+                <span class="range-help">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}, all on one number line.</span>
+              </div>
+              <label class="switch-row">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={ca.plan.equal}
+                  onchange={(event) => setComparePlan({ equal: event.currentTarget.checked })}
+                />
+                <span class="switch" aria-hidden="true"></span>
+                <span class="switch-text">
+                  <strong>Include equal pairs</strong>
+                  Some problems compare two numbers that are equal but written differently, like ½ and 0.5. Needs
+                  Decimals on.
+                </span>
+              </label>
+              <label class="switch-row">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={ca.compare}
+                  onchange={(event) => setCompare(event.currentTarget.checked)}
+                />
+                <span class="switch" aria-hidden="true"></span>
+                <span class="switch-text">
+                  <strong>Compare numbers</strong>
+                  After plotting, students compare numbers two at a time with &lt;, = or &gt;. Off, they only build and
+                  plot them, and a problem can have just one number.
+                </span>
+              </label>
             {/if}
+            {#if !ca}
             <label class="switch-row">
               <input
                 type="checkbox"
                 role="switch"
-                checked={activity.plan.unitOnly}
+                checked={'unitOnly' in activity.plan && activity.plan.unitOnly}
                 onchange={(event) => setUnitOnly(event.currentTarget.checked)}
               />
               <span class="switch" aria-hidden="true"></span>
@@ -461,6 +652,7 @@
                 </span>
               {/if}
             </label>
+            {/if}
             {#if da}
               <label class="switch-row" class:off={da.plan.unitOnly}>
                 <input
@@ -581,17 +773,17 @@
               class’s set uses.
             </p>
           </div>
-        {:else if da}
+        {:else if barred}
           <fieldset class="group choice">
             <legend>Bar colour</legend>
             <div class="swatches">
               {#each COLOUR_NAMES as colour (colour)}
-                <label class="swatch" class:on={da.colour === colour} title={COLOURS[colour].label}>
+                <label class="swatch" class:on={barred.colour === colour} title={COLOURS[colour].label}>
                   <input
                     type="radio"
                     name="bar"
                     value={colour}
-                    checked={da.colour === colour}
+                    checked={barred.colour === colour}
                     onchange={() => setBarColour(colour)}
                   />
                   <span class="chip" style={`background: ${COLOURS[colour].hex}`} aria-hidden="true"></span>
@@ -599,6 +791,14 @@
                 </label>
               {/each}
             </div>
+            <label class="switch-row">
+              <input type="checkbox" role="switch" checked={barred.labels} onchange={(event) => setLabels(event.currentTarget.checked)} />
+              <span class="switch" aria-hidden="true"></span>
+              <span class="switch-text">
+                <strong>Strip labels</strong>
+                A faint fraction in each strip, like ¼ in a whole cut into fourths.
+              </span>
+            </label>
           </fieldset>
         {/if}
 
@@ -790,6 +990,94 @@
                           {@const fix = issue.suggestion}
                           {@const where = issue.side}
                           Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
+                        {/if}
+                      </p>
+                    {/each}
+                  </div>
+                {/if}
+              </li>
+            {/each}
+          {:else if ca}
+            {#each ca.problems as row, i (i)}
+              {@const issues = compareIssues(row, ca.compare)}
+              {@const fewest = fewestNumbers(ca.compare)}
+              <li class="row" class:faulty={issues.length > 0}>
+                <span class="n" aria-hidden="true">{i + 1}</span>
+                <span class="sentence numbers" role="group" aria-label={`Problem ${i + 1}`}>
+                  {#each row.numbers as text, k (k)}
+                    {@const bad = issues.some((issue) => issue.index === k)}
+                    <span class="number-box">
+                      <input
+                        class="num factor"
+                        class:invalid={bad}
+                        type="text"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder={['1/4', '2/3', '0.5', '1 1/2'][k]}
+                        aria-label={`Problem ${i + 1}: number ${k + 1}`}
+                        aria-invalid={bad ? 'true' : undefined}
+                        value={text}
+                        oninput={(event) => setNumber(i, k, event.currentTarget.value)}
+                      />
+                      {#if row.numbers.length > fewest}
+                        <button type="button" class="drop" aria-label={`Take number ${k + 1} out of problem ${i + 1}`} onclick={() => removeNumber(i, k)}>
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+                        </button>
+                      {/if}
+                    </span>
+                  {/each}
+                  {#if row.numbers.length < MAX_NUMBERS}
+                    <button type="button" class="more" aria-label={`Add a number to problem ${i + 1}`} onclick={() => addNumber(i)}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    </button>
+                  {/if}
+                </span>
+                <span class="answer">
+                  {#if !issues.length && ca.compare}<strong>{comparisons(row)}</strong>{/if}
+                </span>
+                <button
+                  type="button"
+                  class="remove"
+                  aria-label={`Remove problem ${i + 1}`}
+                  disabled={ca.problems.length <= 1}
+                  onclick={() => remove(i)}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+                </button>
+                {#if ca.compare && row.numbers.length > 2}
+                  <div class="pairs">
+                    <label class="pairs-pick">
+                      Compare
+                      <select value={pairsChoice(row.pairs)} onchange={(event) => setPairs(i, event.currentTarget.value)}>
+                        <option value="next">Each with the next</option>
+                        <option value="all">Every pair</option>
+                        <option value="choose">Choose pairs</option>
+                      </select>
+                    </label>
+                    {#if Array.isArray(row.pairs)}
+                      {@const chosen = pairsFor(row.pairs, row.numbers.length)}
+                      {#each allPairs(row.numbers.length) as pair (pair.join())}
+                        <label class="pair">
+                          <input
+                            type="checkbox"
+                            checked={chosen.some(([a, b]) => a === pair[0] && b === pair[1])}
+                            onchange={(event) => togglePair(i, pair, event.currentTarget.checked)}
+                          />
+                          {pairName(row, pair)}
+                        </label>
+                      {/each}
+                    {/if}
+                  </div>
+                {/if}
+                {#if issues.length}
+                  <div class="issues" role="alert">
+                    {#each issues as issue, n (n)}
+                      <p class="issue">
+                        {issue.message}
+                        {#if issue.suggestion && issue.index !== null}
+                          {@const fix = issue.suggestion}
+                          {@const at = issue.index}
+                          Try <button type="button" class="suggestion" onclick={() => setNumber(i, at, fix)}>{fix.replace('-', '−')}</button>
                         {/if}
                       </p>
                     {/each}
@@ -1474,6 +1762,133 @@
   .add:hover {
     border-color: var(--go);
     color: var(--go);
+  }
+
+  .numbers {
+    flex-wrap: wrap;
+  }
+
+  .number-box {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .number-box .drop {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 4px #2b2b3a33;
+    color: var(--ink-soft);
+    cursor: pointer;
+    opacity: 0;
+    display: grid;
+    place-items: center;
+  }
+
+  .number-box:hover .drop,
+  .number-box:focus-within .drop,
+  .drop:focus-visible {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .number-box .drop {
+      opacity: 1;
+    }
+  }
+
+  .drop svg,
+  .more svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+  }
+
+  .more {
+    width: 32px;
+    height: 32px;
+    border: 2px dashed #2b2b3a33;
+    border-radius: 8px;
+    background: none;
+    color: var(--go);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+
+  .more:hover {
+    border-color: var(--go);
+  }
+
+  .pairs {
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    color: var(--ink-soft);
+    font: 400 14px/1.3 var(--font-text);
+  }
+
+  .pairs-pick {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pairs select {
+    padding: 4px 8px;
+    border: 2px solid #2b2b3a1f;
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+  }
+
+  .pair {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--ink);
+  }
+
+  .forms {
+    margin: 0;
+    padding: 0;
+    border: none;
+    display: grid;
+    gap: 8px;
+  }
+
+  .form-boxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .form-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 2px solid #2b2b3a1f;
+    border-radius: 999px;
+    font: 600 15px/1.2 var(--font);
+    cursor: pointer;
+  }
+
+  .form-box.on {
+    border-color: var(--go);
+    background: #1f7ae00f;
   }
 
   .num.factor {

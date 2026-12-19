@@ -18,6 +18,7 @@
   import { ITEM_WORDS } from '../lib/items'
   import { KINDS, kind, type KindName } from '../lib/kinds'
   import { COLOURS, shades } from '../lib/product'
+  import NumberLinePicture from '../components/NumberLinePicture.svelte'
 
   const activities = $derived(sortedActivities())
 
@@ -31,7 +32,9 @@
   function written(a: SavedActivity, count?: number): string {
     const ok = (_: unknown, i: number) => isProblem(a, i)
     const rows =
-      a.kind === 'dividing'
+      a.kind === 'comparing'
+        ? a.problems.filter(ok).map((p) => p.numbers.map((t) => t.trim().replace(/-/g, '−')).join(' and '))
+        : a.kind === 'dividing'
         ? a.problems.filter(ok).map((p) => `${p.a.trim()} ÷ ${p.b.trim()}`)
         : a.kind === 'multiplying'
           ? a.problems.filter(ok).map((p) => `${p.a.trim()} × ${p.b.trim()}`)
@@ -43,7 +46,7 @@
   function summary(a: SavedActivity): string {
     const n = a.problems.length
     const look =
-      a.kind === 'dividing'
+      a.kind === 'dividing' || a.kind === 'comparing'
         ? `${COLOURS[a.colour].label} bars`
         : a.kind === 'multiplying'
         ? `${COLOURS[a.colours.card].label} and ${COLOURS[a.colours.overlay].label.toLowerCase()}`
@@ -133,8 +136,8 @@
       <h1>Your activities</h1>
       <p class="lede">
         Each activity is a set of fraction problems, worked step by step with food cut into equal groups,
-        cards and see-through overlays, or bars cut into strips, and shared with students as a link. They’re saved
-        in this browser.
+        squares and see-through overlays, or wholes cut into strips on a number line, and shared with students as a
+        link. They’re saved in this browser.
       </p>
     </div>
     <div class="top-actions">
@@ -191,7 +194,9 @@
       <li class="card">
         <a class="open" href={`/edit/${encodeURIComponent(a.id)}`}>
           <span class="thumb" aria-hidden="true">
-            {#if a.kind === 'dividing'}
+            {#if a.kind === 'comparing'}
+              <NumberLinePicture colour={COLOURS[a.colour].hex} />
+            {:else if a.kind === 'dividing'}
               <BarPicture bars={1} strips={4} shaded={3} group={3} colour={COLOURS[a.colour].hex} />
             {:else if a.kind === 'multiplying'}
               <AreaSquare rows={3} shadedRows={[0, 1]} columns={4} shadedColumns={[0, 1, 2]} overlaid shades={shades(a.colours)} />
