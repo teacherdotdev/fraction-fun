@@ -47,7 +47,7 @@
     stepKey,
     type CompareStep,
   } from '../lib/compareSteps'
-  import { isMuted, play, rightChime, setMuted, stepDown, stepUp, unlockAudio } from '../lib/sound'
+  import { isMuted, play, rightChime, rulerTicks, setMuted, stepDown, stepUp, unlockAudio } from '../lib/sound'
 
   type Props = {
     problem: Comparing
@@ -382,7 +382,7 @@
 
   function checkBars() {
     if (!num || barsWrong(num, build.bars)) return miss()
-    play('chop')
+    rulerTicks(build.bars.reduce((sum, d) => sum + d, 0) - 1)
     advance(600)
   }
 
@@ -423,7 +423,7 @@
 
   function checkSubCut() {
     if (step.kind !== 'subCut' || !subCutRight(build, step.level)) return miss()
-    play('chop')
+    rulerTicks((build.subs[step.level]?.denominator ?? 1) - 1)
     advance(600)
   }
 
@@ -616,9 +616,9 @@
 
   const LABELS: Record<CompareStep['kind'], string> = {
     question: 'Start!',
-    bars: 'Build!',
+    bars: 'Check!',
     shade: 'Shade!',
-    subCut: 'Cut!',
+    subCut: 'Check!',
     subShade: 'Shade!',
     name: 'Done!',
     compare: 'Check!',

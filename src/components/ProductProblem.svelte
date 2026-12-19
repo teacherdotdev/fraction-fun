@@ -31,7 +31,7 @@
     stepsFor,
     type ProductStep,
   } from '../lib/productSteps'
-  import { isMuted, play, rightChime, setMuted, stepDown, stepUp, swoosh, unlockAudio } from '../lib/sound'
+  import { isMuted, play, rightChime, rulerTicks, setMuted, stepDown, stepUp, swoosh, unlockAudio } from '../lib/sound'
 
   type Props = {
     problem: Product
@@ -318,7 +318,7 @@
     if (step === 'squareStrips' ? cardRows !== card.denominator : overlayColumns !== overlay.denominator) return miss()
     if (step === 'squareStrips') cardCut = true
     else overlayCut = true
-    play('chop')
+    rulerTicks((step === 'squareStrips' ? cardRows : overlayColumns) - 1)
     advance(800)
   }
 
@@ -547,10 +547,10 @@
 
   const LABELS: Record<ProductStep, string> = {
     question: 'Start!',
-    wholes: 'Lay out!',
-    squareStrips: 'Cut!',
+    wholes: 'Check!',
+    squareStrips: 'Check!',
     squareShade: 'Shade!',
-    overlayStrips: 'Cut!',
+    overlayStrips: 'Check!',
     overlayShade: 'Shade!',
     slide: 'Slide!',
     countAll: 'Done!',

@@ -37,7 +37,7 @@ _Avoid_: Shuffle, different problems for each student
 ### Models
 
 **Whole**:
-One unit of a model, standing for 1: drawn as a **bar** in Dividing fractions and Comparing numbers, and as a **square** in Multiplying fractions. Students see "whole" in every kind ("How many wholes?", and the count under a number being built: "2 wholes"). A mixed number is its wholes, shaded all the way, then one more whole for its fraction part.
+One unit of a model, standing for 1: drawn as a **bar** in Dividing fractions and Comparing numbers, and as a **square** in Multiplying fractions. Students see "whole" in every kind ("How many wholes?", and the count under a number being built: "2 wholes"). A mixed number is its wholes, shaded all the way, then one more whole for its fraction part. In the bar-model kinds (Multiplying, Dividing, Comparing), a step that sets wholes or cuts with Add or ‹ › is confirmed with **Check!** (not Build!, Cut! or Lay out!), and a right one plays a quick run of soft ruler ticks, one per cut line from left to right; Fraction of a whole keeps Chop! and its chop sound.
 _Avoid_: Card, block, one
 
 ### The problem

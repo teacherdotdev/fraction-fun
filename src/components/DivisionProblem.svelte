@@ -39,7 +39,7 @@
     type DivisionStep,
   } from '../lib/divisionSteps'
   import { formatFactor } from '../lib/product'
-  import { isMuted, play, rightChime, setMuted, stepDown, stepUp, unlockAudio } from '../lib/sound'
+  import { isMuted, play, rightChime, rulerTicks, setMuted, stepDown, stepUp, unlockAudio } from '../lib/sound'
 
   type Props = {
     problem: Division
@@ -362,13 +362,13 @@
 
   function buildDividend() {
     if (dividendBarsWrong(problem, top)) return miss()
-    play('chop')
+    rulerTicks(top.reduce((sum, b) => sum + b.denominator, 0) - 1)
     advance(600)
   }
 
   function cutDivisor() {
     if (!bottom || !divisorBarsRight(problem, bottom)) return miss()
-    play('chop')
+    rulerTicks(bottom.reduce((sum, b) => sum + b.denominator, 0) - 1)
     advance(600)
   }
 
@@ -566,7 +566,7 @@
 
   function cutLeftover() {
     if (!leftoverCutRight(problem, groupBar)) return miss()
-    play('chop')
+    rulerTicks((groupBar?.denominator ?? 1) - 1)
     advance(600)
   }
 
@@ -699,12 +699,12 @@
 
   const LABELS: Record<DivisionStep, string> = {
     question: 'Start!',
-    dividendBars: 'Build!',
+    dividendBars: 'Check!',
     dividendShade: 'Shade!',
-    divisorBars: 'Cut!',
+    divisorBars: 'Check!',
     divisorShade: 'Shade!',
     group: 'Done!',
-    leftoverCut: 'Cut!',
+    leftoverCut: 'Check!',
     leftoverShade: 'Shade!',
     answer: 'Next!',
   }
