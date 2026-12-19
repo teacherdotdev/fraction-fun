@@ -294,20 +294,24 @@ The kind where a student builds fractions, mixed numbers, whole numbers and deci
 _Avoid_: Comparing fractions (decimals are in it too), ordering
 
 **Number line**:
-The line under the bars that every number in a problem is plotted on. It always shows 0, and runs from the whole just below the problem's smallest number to the whole just above its largest; numbers are from −10 to 10. It's the same line for the whole problem and never rescales, so a plotted number never moves. One bar is exactly one whole of it.
+The line under the bars that every number in a problem is plotted on. It's away while a number's wholes are cut and shaded, and slides in under them, lined up, at **Place**. It always shows 0, and runs from the whole just below the problem's smallest number to the whole just above its largest; numbers are from −10 to 10. It's the same line for the whole problem and never rescales, so a plotted number never moves. One bar is exactly one whole of it.
 _Avoid_: Axis, scale
 
 **Tick**:
-A mark on the number line. Every whole has a labelled one; cutting a bar adds ticks under its strips, and they fade with the bar once its number is named.
+A mark on the number line. Every whole has a labelled one. At **Place** the bars' cut lines drop onto the line as ticks (a decimal's finer ticks too, zoomed in as its cut steps were), and they fade with the bars once the number is named.
 _Avoid_: Notch, mark (on its own)
 
 **Dot**:
-The point that shows how far the shading reaches. It **hops** along the line one strip at a time as strips are shaded (an uncut whole is one hop), and back as they're unshaded. Shading always fills from the start, so the dot is always at the end of a run.
+The point that shows where a number is. It appears at 0 at **Place**, and when the student taps the right spot it **hops** there one strip at a time (an uncut whole is one hop), then stays as the number's dot. There's no dot while the wholes are cut and shaded.
 _Avoid_: Ball, marker, point
 
 **Negative number**:
-A number below 0, built leftward from 0: each whole added goes to the left, the last one is cut for the fraction part, and shading fills from 0 outward, so the dot hops left. Its bars are the same colour as a positive number's; the direction and the minus sign tell them apart.
+A number below 0, built leftward from 0: each whole added goes to the left, the last one is cut for the fraction part, and shading fills from 0 outward, so at Place the dot hops left. Its bars are the same colour as a positive number's; the direction and the minus sign tell them apart.
 _Avoid_: Minus number
+
+**Place**:
+The step after a number's wholes are cut and shaded: the number line slides in under them, the cut lines drop onto it as ticks, and the student taps the spot where the shading stops ("Place 1/2 on the number line."). A tap snaps to the nearest tick; the right one makes the dot hop there from 0, and a wrong one gets "Where does the shading stop?", more direct on later tries, with the tick pulsing from the third. It moves on to Name by itself. Watch plays it too.
+_Avoid_: Plot (in page copy), build
 
 **Name**:
 The step where the student types the number they built, in a box under its dot, in the form it's written (0.5 for 0.5, not 1/2). Once named, it stays under its dot as the number's label.
@@ -322,10 +326,10 @@ The switch, on to start with, that gives each problem its comparisons. Off, a pr
 _Avoid_: Comparison stage, compare mode
 
 **Zoom**:
-The camera moving in on one part of the bars so its strips are big enough to tap: on a tenth while it's cut into hundredths, on a hundredth for thousandths, and on a whole whose strips would be too thin on a small screen. It pulls back out for **Name**.
+The camera moving in on one part of the bars so its strips are big enough to tap: on a tenth while it's cut into hundredths, on a hundredth for thousandths, and on a whole whose strips would be too thin on a small screen. **Place** stays as close in as the last shading was, so the tick to tap is there to see. It pulls back out for **Name**.
 _Avoid_: Magnify, close-up
 
 **Comparing numbers steps**:
-For each number in turn: **Question**, **Bars**, **Shade**, then for a decimal **Hundredths cut**, **Hundredths shade**, **Thousandths cut** and **Thousandths shade** as it needs them, each zooming into the strip it cuts, then **Name**. Then one **Compare** step for each comparison (none when **Compare numbers** is off), and **Answer**.
+For each number in turn: **Question**, **Bars**, **Shade**, then for a decimal **Hundredths cut**, **Hundredths shade**, **Thousandths cut** and **Thousandths shade** as it needs them, each zooming into the strip it cuts, then **Place** and **Name**. The wholes are worked with no number line under them until Place. Then one **Compare** step for each comparison (none when **Compare numbers** is off), and **Answer**.
 
-The **Island** is the whole problem. Full screen for the first number's Question, it reads "Place and compare these numbers" ("Place these numbers" with **Compare numbers** off) with the numbers centred on a line under it, "1/2, 1.17, 0.2", fractions stacked. Pinned top-middle after that, it shows just the numbers, with muted commas between them. The number being built is lit up with the **island highlight**, numbers already placed look done (muted, with a small tick), and during a comparison its two numbers are lit. The prompt under it says "Place 1/2 on the number line." from a number's Question (after the first) through its Bars, Shade and any cut and shade steps; Name asks "What number is at the dot?", and each Compare says "Compare 1/4 and 2/3!".
+The **Island** is the whole problem. Full screen for the first number's Question, it reads "Place and compare these numbers" ("Place these numbers" with **Compare numbers** off) with the numbers centred on a line under it, "1/2, 1.17, 0.2", fractions stacked. Pinned top-middle after that, it shows just the numbers, with muted commas between them. The number being built is lit up with the **island highlight**, numbers already placed look done (muted, with a small tick), and during a comparison its two numbers are lit. The prompt under it says "Show 1/2." from a number's Question (after the first) through its Bars, Shade and any cut and shade steps, then "Place 1/2 on the number line." at Place; Name asks "What number is at the dot?", and each Compare says "Compare 1/4 and 2/3!".

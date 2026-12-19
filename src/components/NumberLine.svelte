@@ -7,14 +7,16 @@
 </script>
 
 <script lang="ts">
-  // Comparing numbers' stage: one number line for the whole problem, the bars of the
-  // number being built laid over it from 0 (leftward for a negative number), ticks
-  // under every cut, and a dot that hops along one strip at a time as strips are
-  // shaded. Named numbers keep their dot and label. The camera can zoom into the last
-  // bar (strips too thin to tap on a phone) or into a tenth or hundredth being cut
-  // again; it draws everything in screen pixels, so outlines stay crisp at any zoom.
+  // Comparing numbers' stage: one number line for the whole problem, with the wholes of
+  // the number being built laid out over it from 0 (leftward for a negative number).
+  // While the wholes are cut and shaded the line is away; at Place it slides in under
+  // them, lined up, the cuts drop onto it as ticks, and a right tap where the shading
+  // stops makes the dot hop there one strip at a time. Named numbers keep their dot and
+  // label. The camera can zoom into the last whole (strips too thin to tap on a phone) or
+  // into a tenth or hundredth being cut again; it draws everything in screen pixels, so
+  // outlines stay crisp at any zoom.
   import { untrack, type Snippet } from 'svelte'
-  import { fade } from 'svelte/transition'
+  import { fade, fly } from 'svelte/transition'
   import { stripWord, subWord, type Build } from '../lib/compare'
 
   type Props = {
@@ -41,6 +43,12 @@
     stops: number[]
     dotAt: number
     focus: Focus
+    /** The number line, ticks, dots and labels: away while the wholes are cut and shaded. */
+    line?: boolean
+    /** Place: a tap on the line, snapped to the nearest tick in reach. */
+    onPlace?: (value: number) => void
+    /** Place's third hint: the tick to tap. */
+    pulseTick?: number | null
     /** Compare: labels the student can tap, and the ones picked. */
     onLabel?: (n: number) => void
     picked?: Set<number>
@@ -68,6 +76,9 @@
     stops,
     dotAt,
     focus,
+    line = true,
+    onPlace,
+    pulseTick = null,
     onLabel,
     picked = new Set(),
     pulseLabels = new Set(),
@@ -372,7 +383,27 @@
   const shadedFlat = (flat: number) => (current ? flat < current.build.shade : false)
   const shadedSub = (k: number) => (current && sub ? k < (current.build.subs[sub.level]?.shade ?? 0) : false)
 
+  /** Place: the tick nearest a tap on the line, if one is close enough; else where it landed. */
+  function placeAt(clientX: number, clientY: number): number | null {
+    if (!svg) return null
+    const rect = svg.getBoundingClientRect()
+    const x = clientX - rect.left
+    const y = clientY - rect.top
+    if (y < layout.lineY - 34 || y > layout.lineY + 44) return null
+    const ticks = [...wholeTicks, ...cutTicks, ...(spanEnds ?? [])].filter((v) => sx(v) > -10 && sx(v) < width + 10)
+    let best: number | null = null
+    for (const v of ticks) if (best === null || Math.abs(sx(v) - x) < Math.abs(sx(best) - x)) best = v
+    if (best !== null && Math.abs(sx(best) - x) <= 22) return best
+    return cam.cx + (x - width / 2) / cam.k
+  }
+
   function down(event: PointerEvent) {
+    if (onPlace) {
+      const v = placeAt(event.clientX, event.clientY)
+      if (v === null) return
+      event.preventDefault()
+      return onPlace(v)
+    }
     const at = hit(event.clientX, event.clientY)
     if (!at) return
     if (at.sub ? !onSubStrip : !onStrip) return
@@ -398,7 +429,9 @@
   }
 
   const labelSize = (w: number, h: number) => Math.min(15, w * 0.36, h * 0.3)
-  const picking = $derived(!!onStrip || !!onSubStrip)
+  const picking = $derived(!!onStrip || !!onSubStrip || !!onPlace)
+  /** How far the cuts drop from the middle of the wholes to the line. */
+  const drop = $derived(layout.lineY - (layout.barsTop + layout.barH / 2))
 </script>
 
 <div class="stage" bind:clientWidth={width} bind:clientHeight={height}>
@@ -527,16 +560,26 @@
               {/if}
             {/each}
 
-            {#each cutTicks as v, i (i)}
-              {#if sx(v) > -10 && sx(v) < width + 10}
-                <line class="tick cut" x1={sx(v)} x2={sx(v)} y1={layout.lineY - 7} y2={layout.lineY + 7} />
-              {/if}
-            {/each}
+            {#if line}
+              {#each cutTicks as v, i (i)}
+                {#if sx(v) > -10 && sx(v) < width + 10}
+                  <line
+                    class="tick cut"
+                    x1={sx(v)}
+                    x2={sx(v)}
+                    y1={layout.lineY - 7}
+                    y2={layout.lineY + 7}
+                    in:fly={{ y: -drop, duration: reduceMotion ? 0 : 450, delay: reduceMotion ? 0 : 350 }}
+                  />
+                {/if}
+              {/each}
+            {/if}
           </g>
         {/key}
       {/if}
 
-      <!-- The number line. -->
+      <!-- The number line, away while the wholes are worked. -->
+      <g class="axis" class:away={!line}>
       <line class="line" x1={clip(sx(from) - 14)} x2={clip(sx(to) + 14)} y1={layout.lineY} y2={layout.lineY} />
       {#each wholeTicks as v (v)}
         {#if sx(v) > -20 && sx(v) < width + 20}
@@ -560,9 +603,14 @@
         {/if}
       {/each}
 
+      {#if pulseTick !== null && sx(pulseTick) > -10 && sx(pulseTick) < width + 10}
+        <line class="tick pulse" x1={sx(pulseTick)} x2={sx(pulseTick)} y1={layout.lineY - 14} y2={layout.lineY + 14} />
+      {/if}
+
       {#if current}
         <circle class="dot current" cx={sx(dot.x)} cy={layout.lineY - dot.lift * hopHeight} r="10" />
       {/if}
+      </g>
     </svg>
 
     <!-- ‹ › over each bar while building it. -->
@@ -595,6 +643,7 @@
     {/if}
 
     <!-- Labels under the line: named numbers, and the name box under the dot. -->
+    <div class="labels" class:away={!line}>
     {#each labelLayout.items as item (item.n)}
       {@const y = layout.labelsTop + item.row * LABEL_ROW}
       {#if item.box}
@@ -621,6 +670,7 @@
         {/if}
       {/if}
     {/each}
+    </div>
   {/if}
 </div>
 
@@ -636,6 +686,44 @@
     inset: 0;
     display: block;
     overflow: visible;
+  }
+
+  /* The line slides in from below at Place, lined up under the wholes. */
+  .axis,
+  .labels {
+    transition:
+      transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.35s;
+  }
+
+  .axis.away,
+  .labels.away {
+    opacity: 0;
+    transform: translateY(36px);
+    pointer-events: none;
+  }
+
+  .labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .labels > :global(*) {
+    pointer-events: auto;
+  }
+
+  .tick.pulse {
+    stroke: #ffd23f;
+    stroke-width: 6;
+    stroke-linecap: round;
+    animation: tick-pulse 1s ease-in-out infinite;
+  }
+
+  @keyframes tick-pulse {
+    50% {
+      opacity: 0.35;
+    }
   }
 
   svg.picking {
@@ -864,6 +952,11 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .axis,
+    .labels {
+      transition: none;
+    }
+
     .label,
     .label.pulse,
     .strip.pulse,

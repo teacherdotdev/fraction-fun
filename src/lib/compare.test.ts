@@ -34,7 +34,7 @@ import {
   storeComparePlan,
   type ComparePlan,
 } from './comparePlan'
-import { compareHint, compareQuestion, compareStepsFor, nameBoxes, playCompareStep, stepKey, placeQuestion, type CompareStep, type ComparePlayer } from './compareSteps'
+import { compareHint, compareQuestion, compareStepsFor, nameBoxes, placeValue, playCompareStep, showQuestion, stepKey, placeQuestion, type CompareStep, type ComparePlayer } from './compareSteps'
 import { decodeStudent, encodeStudent, fromStored, newActivity, studentProblems, toStored, type CompareActivity, type DivisionActivity } from './activity'
 import { seeded } from './random'
 
@@ -214,17 +214,18 @@ describe('building a number on bars', () => {
 })
 
 describe('the steps', () => {
-  it('has a question, bars, shade and name for each number, decimal cuts as needed, then the comparisons', () => {
+  it('has a question, bars, shade, place and name for each number, decimal cuts as needed, then the comparisons', () => {
     const p = problem(['1/4', '0.305'])
     expect(compareStepsFor(p).map(stepKey)).toEqual([
-      'question1', 'bars1', 'shade1', 'name1',
-      'question2', 'bars2', 'shade2', 'subCut2.0', 'subShade2.0', 'subCut2.1', 'subShade2.1', 'name2',
+      'question1', 'bars1', 'shade1', 'place1', 'name1',
+      'question2', 'bars2', 'shade2', 'subCut2.0', 'subShade2.0', 'subCut2.1', 'subShade2.1', 'place2', 'name2',
       'compare1', 'answer',
     ])
-    expect(compareStepsFor({ numbers: [num('3')], pairs: [] }).map(stepKey)).toEqual(['question1', 'bars1', 'shade1', 'name1', 'answer'])
+    expect(compareStepsFor({ numbers: [num('3')], pairs: [] }).map(stepKey)).toEqual(['question1', 'bars1', 'shade1', 'place1', 'name1', 'answer'])
   })
 
   it('asks the questions', () => {
+    expect(showQuestion(num('-2/3'))).toBe('Show −2/3.')
     expect(placeQuestion(num('-2/3'))).toBe('Place −2/3 on the number line.')
     expect(compareQuestion(problem(['1/4', '2/3']), 0)).toBe('Compare 1/4 and 2/3!')
   })
@@ -240,6 +241,8 @@ describe('the steps', () => {
     expect(compareHint(p, { kind: 'compare', c: 0 }, 2)?.text).toBe('2 1/3 is further right than 0.5, so it’s bigger.')
     expect(compareHint(problem(['1/2', '0.5']), { kind: 'compare', c: 0 }, 2)?.text).toMatch(/same place/)
     expect(compareHint(problem(['-1 1/2']), { kind: 'bars', n: 0 }, 1)?.text).toBe('How many wholes does −1 1/2 need to the left of 0?')
+    expect(compareHint(p, { kind: 'place', n: 0 }, 1)).toEqual({ text: 'Where does the shading stop?', pulse: false })
+    expect(compareHint(p, { kind: 'place', n: 0 }, 3)?.pulse).toBe(true)
     expect(compareHint(problem(['0.35']), { kind: 'subShade', n: 0, level: 0 }, 2)?.text).toBe(
       'The second digit after the point is 5 → shade 5 hundredths.',
     )
@@ -252,6 +255,7 @@ describe('the steps', () => {
     let sign = ''
     const confirmed: string[] = []
     let name = ''
+    const placedAt: number[] = []
     const player: ComparePlayer = {
       build: () => build,
       addWhole: () => (build = { ...build, bars: [...build.bars, 1] }),
@@ -270,6 +274,7 @@ describe('the steps', () => {
         subs[subs.length - 1] = { ...last, shade: k < last.shade ? k : k + 1 }
         build = { ...build, subs }
       },
+      tapPlace: (v) => placedAt.push(v),
       setName: (boxes) => (name = JSON.stringify(boxes)),
       pickLabel: (n) => picked.push(n),
       pickSign: (s) => (sign = s),
@@ -284,6 +289,8 @@ describe('the steps', () => {
     await playCompareStep({ kind: 'shade', n: 0 }, p, player)
     expect(build.shade).toBe(2)
     expect(shadeRight(p.numbers[0], build)).toBe(true)
+    await playCompareStep({ kind: 'place', n: 0 }, p, player)
+    expect(placedAt).toEqual([-1.5])
     await playCompareStep({ kind: 'name', n: 0 }, p, player)
     expect(JSON.parse(name)).toMatchObject({ whole: '-1', numerator: '1', denominator: '2' })
     build = emptyBuild()
@@ -293,6 +300,9 @@ describe('the steps', () => {
     await playCompareStep({ kind: 'subShade', n: 1, level: 0 }, p, player)
     expect(build).toEqual({ bars: [10], shade: 2, subs: [{ denominator: 10, shade: 5 }] })
     expect(reach(build)).toBeCloseTo(0.25)
+    await playCompareStep({ kind: 'place', n: 1 }, p, player)
+    expect(placedAt[1]).toBeCloseTo(0.25)
+    expect(placeValue(num('-0.305'), { bars: [10], shade: 3, subs: [{ denominator: 10, shade: 0 }, { denominator: 10, shade: 5 }] })).toBeCloseTo(-0.305)
     await playCompareStep({ kind: 'compare', c: 0 }, p, player)
     expect(picked).toEqual([0, 1])
     expect(sign).toBe('<')

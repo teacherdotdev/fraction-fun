@@ -42,6 +42,8 @@
     compareHint,
     compareQuestion,
     placeQuestion,
+    placeValue,
+    showQuestion,
     compareStepsFor,
     playCompareStep,
     stepKey,
@@ -93,6 +95,8 @@
   /** Compare: the numbers tapped so far, and the sign picked. */
   let picked = $state<number[]>([])
   let chosen = $state<Sign | null>(null)
+  /** Place: true once the right spot is tapped, and the dot hops there. */
+  let placed = $state(false)
 
   let attempts = $state(0)
   let wobble = $state(false)
@@ -113,9 +117,25 @@
   const building = $derived(n !== null && step.kind !== 'question')
   const current = $derived(building && num ? { n: n!, negative: num.negative, build } : null)
 
-  /** Every place the dot can stop while this step shades, in order; where it is now. */
+  /**
+   * Every place the dot can stop at Place, in order: from 0 one strip at a time, then on
+   * through each finer level of a decimal; it hops along them once the right spot is tapped.
+   */
+  const placeStops = $derived.by(() => {
+    const stops = range(build.shade + 1).map((k) => sign * reach({ bars: build.bars, shade: k, subs: [] }))
+    build.subs.forEach((sub, level) => {
+      for (let k = 1; k <= sub.shade; k++) {
+        const subs = build.subs.slice(0, level + 1).map((s, i) => (i === level ? { ...s, shade: k } : s))
+        stops.push(sign * reach({ ...build, subs }))
+      }
+    })
+    return stops
+  })
+
+  /** Where the dot is: hopping along at Place, under the number at Name. */
   const dot = $derived.by((): { stops: number[]; at: number } => {
     if (!building) return { stops: [0], at: 0 }
+    if (step.kind === 'place') return { stops: placeStops, at: placed ? placeStops.length - 1 : 0 }
     if (step.kind === 'shade') {
       const stops = range(stripCount(build.bars) + 1).map((k) => sign * reach({ bars: build.bars, shade: k, subs: [] }))
       return { stops, at: build.shade }
@@ -138,6 +158,13 @@
       const span = subSpan(build, step.level)
       if (span) return { kind: 'span', from: span.from, size: span.size }
     }
+    if (step.kind === 'place') {
+      // As close in as the last shading was, so the tick to tap is there to see.
+      const last = build.subs.length - 1
+      const span = last >= 0 ? subSpan(build, last) : null
+      if (span) return { kind: 'span', from: span.from, size: span.size }
+      return { kind: 'last', minWhole: 26 * Math.max(...build.bars) }
+    }
     return { kind: 'line' }
   })
 
@@ -148,11 +175,13 @@
     switch (s.kind) {
       case 'question':
         // The first number's question is the island itself, full screen.
-        return s.n === 0 ? '' : placeQuestion(x!)
+        return s.n === 0 ? '' : showQuestion(x!)
       case 'bars':
       case 'shade':
       case 'subCut':
       case 'subShade':
+        return showQuestion(x!)
+      case 'place':
         return placeQuestion(x!)
       case 'name':
         return 'What number is at the dot?'
@@ -176,6 +205,8 @@
         return `Use ‹ › to cut the next ${step.level === 0 ? 'tenth' : 'hundredth'} into ${subWord(step.level)}.`
       case 'subShade':
         return `Tap a strip to shade the ${subWord(step.level)} up to it.`
+      case 'place':
+        return 'Tap the line where the shading stops.'
       case 'name':
         return num?.form === 'decimal' || num?.form === 'whole'
           ? 'Type it the way the question writes it.'
@@ -254,6 +285,7 @@
     boxes = { ...EMPTY_BOXES }
     picked = []
     chosen = null
+    placed = false
     starts[i] = clone(build)
   }
 
@@ -319,6 +351,7 @@
     boxes = { ...EMPTY_BOXES }
     picked = []
     chosen = null
+    placed = false
     play('whoosh', { volume: 0.35 })
   }
 
@@ -442,6 +475,26 @@
     rightChime()
     advance(700)
   }
+
+  // ——— Place ———
+  /** A tap on the line: the right spot makes the dot hop there from 0, then on to Name. */
+  async function onPlace(value: number) {
+    if (busy || placed || step.kind !== 'place' || !num) return
+    if (Math.abs(value - placeValue(num, build)) > 1e-9) return miss()
+    placed = true
+    busy = true
+    play('pop')
+    const run = epoch
+    const hops = placeStops.length - 1
+    await wait(reduceMotion ? 200 : Math.min(2600, hops * Math.max(90, 220 - hops * 12)) + 250)
+    if (run !== epoch) return
+    rightChime()
+    busy = false
+    advance(500)
+  }
+
+  /** Place's third hint: the tick right under the end of the shading. */
+  const pulseTick = $derived(!!hint?.pulse && step.kind === 'place' && num ? placeValue(num, build) : null)
 
   // ——— Name ———
   function checkName() {
@@ -578,6 +631,7 @@
       tapStrip: (k) => onStrip(k),
       subCut,
       tapSub: (k) => onSubStrip(k),
+      tapPlace: (v) => void onPlace(v),
       setName: (b) => (boxes = { ...b }),
       pickLabel,
       pickSign,
@@ -620,6 +674,7 @@
     shade: 'Shade!',
     subCut: 'Check!',
     subShade: 'Shade!',
+    place: 'Place!',
     name: 'Done!',
     compare: 'Check!',
     answer: 'Next!',
@@ -627,7 +682,7 @@
   const goLabel = $derived(step.kind === 'question' && at > 0 ? 'Go!' : LABELS[step.kind])
   const goHidden = $derived(
     (step.kind === 'answer' && !showAnswer) ||
-      (watch ? autoplaying : step.kind === 'compare' && (picked.length < 2 || !chosen)),
+      (watch ? autoplaying : step.kind === 'place' || (step.kind === 'compare' && (picked.length < 2 || !chosen))),
   )
 
   /** The progress dots: one for each number, then one for each comparison. */
@@ -781,6 +836,9 @@
             stops={dot.stops}
             dotAt={dot.at}
             {focus}
+            line={!['bars', 'shade', 'subCut', 'subShade'].includes(step.kind)}
+            onPlace={step.kind === 'place' && !watch && !busy ? onPlace : undefined}
+            {pulseTick}
             onLabel={step.kind === 'compare' && !watch && !busy ? pickLabel : undefined}
             picked={new Set(step.kind === 'compare' ? picked : [])}
             {pulseLabels}
