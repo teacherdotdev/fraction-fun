@@ -897,6 +897,7 @@
 
   .label {
     position: absolute;
+    z-index: 1;
     transform: translateX(-50%);
     margin: 0;
     padding: 4px 10px;
@@ -939,8 +940,10 @@
     }
   }
 
+  /* Behind every chip, so a label pushed down a row never has a line across the one above. */
   .leader {
     position: absolute;
+    z-index: 0;
     width: 0;
     border-left: 2px dotted #2b2b3a55;
   }

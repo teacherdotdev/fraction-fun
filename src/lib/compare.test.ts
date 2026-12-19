@@ -34,7 +34,7 @@ import {
   storeComparePlan,
   type ComparePlan,
 } from './comparePlan'
-import { compareHint, compareQuestion, compareStepsFor, nameBoxes, placeValue, playCompareStep, showQuestion, stepKey, placeQuestion, type CompareStep, type ComparePlayer } from './compareSteps'
+import { compareHint, compareQuestion, compareStepsFor, decimalPart, nameBoxes, placeValue, runningDecimal, shadedBeat, showPrompt, playCompareStep, showQuestion, stepKey, placeQuestion, type CompareStep, type ComparePlayer } from './compareSteps'
 import { decodeStudent, encodeStudent, fromStored, newActivity, studentProblems, toStored, type CompareActivity, type DivisionActivity } from './activity'
 import { seeded } from './random'
 
@@ -246,6 +246,37 @@ describe('the steps', () => {
     expect(compareHint(problem(['0.35']), { kind: 'subShade', n: 0, level: 0 }, 2)?.text).toBe(
       'The second digit after the point is 5 → shade 5 hundredths.',
     )
+  })
+
+  it('builds a decimal place by place, naming the number so far and lighting its digit', () => {
+    const text = (segs: { text: string }[]) => segs.map((x) => x.text).join('')
+    const lit = (segs: { text: string; lit?: boolean }[]) => segs.filter((x) => x.lit).map((x) => x.text).join('')
+    const b = (bars: number[], shade = 0, subs: Build['subs'] = []): Build => ({ bars, shade, subs })
+    const n095 = num('0.95')
+    expect(text(showPrompt(n095, { kind: 'bars', n: 0 }, b([1])))).toBe('Cut into tenths to show 0.9.')
+    expect(lit(showPrompt(n095, { kind: 'bars', n: 0 }, b([1])))).toBe('9')
+    expect(text(showPrompt(n095, { kind: 'shade', n: 0 }, b([10])))).toBe('Shade 9 tenths: 0.9.')
+    expect(text(showPrompt(n095, { kind: 'subCut', n: 0, level: 0 }, b([10], 9)))).toBe('Cut this tenth into hundredths.')
+    expect(text(showPrompt(n095, { kind: 'subShade', n: 0, level: 0 }, b([10], 9, [{ denominator: 10, shade: 0 }])))).toBe('Shade 5 hundredths: 0.95.')
+    expect(lit(showPrompt(n095, { kind: 'subShade', n: 0, level: 0 }, b([10], 9, [{ denominator: 10, shade: 0 }])))).toBe('5')
+    const n235 = num('2.35')
+    expect(text(showPrompt(n235, { kind: 'bars', n: 0 }, b([1])))).toBe('Show 2.35. Start with 2 wholes.')
+    expect(lit(showPrompt(n235, { kind: 'bars', n: 0 }, b([1])))).toBe('2')
+    expect(text(showPrompt(n235, { kind: 'bars', n: 0 }, b([1, 1])))).toBe('Add a whole and cut it into tenths to show 2.3.')
+    expect(text(showPrompt(n235, { kind: 'bars', n: 0 }, b([1, 1, 1])))).toBe('Cut the last whole into tenths to show 2.3.')
+    expect(text(showPrompt(n235, { kind: 'shade', n: 0 }, b([1, 1, 10])))).toBe('Shade 2 wholes and 3 tenths: 2.3.')
+    const n0305 = num('-0.305')
+    expect(text(showPrompt(n0305, { kind: 'subShade', n: 0, level: 0 }, b([10], 3, [{ denominator: 10, shade: 0 }])))).toBe('Shade 0 hundredths: −0.30.')
+    expect(text(showPrompt(n0305, { kind: 'subShade', n: 0, level: 1 }, b([10], 3)))).toBe('Shade 5 thousandths: −0.305.')
+    expect(runningDecimal(num('2.35'), 1)).toBe('2.3')
+    expect(decimalPart(num('1/2'), { kind: 'shade', n: 0 }, b([2]))).toBeNull()
+    expect(text(showPrompt(num('1/2'), { kind: 'shade', n: 0 }, b([2])))).toBe('Show 1/2.')
+    expect(shadedBeat(n095, { kind: 'shade', n: 0 })).toBe('0.9 shaded!')
+    expect(shadedBeat(n095, { kind: 'subShade', n: 0, level: 0 })).toBe('0.95 shaded!')
+    expect(shadedBeat(num('3/4'), { kind: 'shade', n: 0 })).toBeNull()
+    const p = problem(['0.95', '0.305'])
+    expect(compareHint(p, { kind: 'shade', n: 0 }, 1)?.text).toBe('0.95 has 9 tenths. Shade 9 of them.')
+    expect(compareHint(p, { kind: 'subShade', n: 1, level: 0 }, 1)?.text).toBe('0.305 has 0 hundredths. Leave them all unshaded.')
   })
 
   it('plays every step in Watch mode up to its button', async () => {

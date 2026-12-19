@@ -61,6 +61,93 @@ export function stepKey(s: CompareStep): string {
 /** "Show 2/3." while it's built on the wholes. */
 export const showQuestion = (num: Num) => `Show ${formatNumber(num)}.`
 
+// ——— a decimal, place by place ———
+// A decimal is built one place at a time: its wholes, then tenths, then hundredths and
+// thousandths. Each step names the number so far ("0.9", then "0.95") and lights up just
+// the digit it builds, in the island and in the prompt.
+
+/** The part of a decimal a step builds: its whole-number part, or a digit after the point (0 is tenths). */
+export type DecimalPart = 'whole' | number
+
+/** Text with some of it lit up: a prompt or a number, piece by piece. */
+export type Segment = { text: string; lit?: boolean }
+
+/** The part a step builds, for a decimal; null for any other number or step. */
+export function decimalPart(num: Num, step: CompareStep, build: Build): DecimalPart | null {
+  if (num.form !== 'decimal') return null
+  if (step.kind === 'bars') return num.whole > 0 && build.bars.length < num.whole ? 'whole' : 0
+  if (step.kind === 'shade') return 0
+  if (step.kind === 'subCut' || step.kind === 'subShade') return step.level + 1
+  return null
+}
+
+/** A decimal up to `places` places, as built so far: 0.9, then 0.95. */
+export function runningDecimal(num: Num, places: number): string {
+  return `${num.negative ? '−' : ''}${num.whole}.${digits(num).slice(0, places).join('')}`
+}
+
+/** A decimal's text (without its minus) in pieces, with one part lit. */
+export function decimalSegments(text: string, part: DecimalPart): Segment[] {
+  const dot = text.indexOf('.')
+  const whole = dot < 0 ? text : text.slice(0, dot)
+  const tail = dot < 0 ? '' : text.slice(dot + 1)
+  if (part === 'whole') return [{ text: whole, lit: true }, ...(dot < 0 ? [] : [{ text: `.${tail}` }])]
+  const out: Segment[] = [{ text: `${whole}.${tail.slice(0, part)}` }, { text: tail[part] ?? '', lit: true }]
+  if (tail.length > part + 1) out.push({ text: tail.slice(part + 1) })
+  return out
+}
+
+/** A number in a prompt, with the part being built lit when there is one. */
+function numberSegments(text: string, part: DecimalPart | null): Segment[] {
+  if (part === null) return [{ text }]
+  const minus = text.startsWith('−') ? '−' : ''
+  return [...(minus ? [{ text: minus }] : []), ...decimalSegments(text.slice(minus.length), part)]
+}
+
+/**
+ * The big prompt while a number is built on the wholes, in pieces: "Show 1/2.", or for a
+ * decimal, the place being built and the number so far, its new digit lit: "Show 2.35.
+ * Start with 2 wholes.", "Cut into tenths to show 0.9.", "Shade 5 hundredths: 0.95."
+ */
+export function showPrompt(num: Num, step: CompareStep, build: Build): Segment[] {
+  const written = formatNumber(num)
+  const part = decimalPart(num, step, build)
+  if (part === null) return [{ text: `Show ${written}.` }]
+  const d = digits(num)
+  if (part === 'whole') return [{ text: 'Show ' }, ...numberSegments(written, 'whole'), { text: `. Start with ${plural(num.whole, 'whole')}.` }]
+  if (step.kind === 'bars') {
+    const how = !num.whole
+      ? 'Cut into tenths'
+      : build.bars.length <= num.whole
+        ? 'Add a whole and cut it into tenths'
+        : 'Cut the last whole into tenths'
+    return [{ text: `${how} to show ` }, ...numberSegments(runningDecimal(num, 1), 0), { text: '.' }]
+  }
+  if (step.kind === 'shade') {
+    const tenths = `${d[0]} ${stripWord(10, d[0])}`
+    const what = num.whole ? `${plural(num.whole, 'whole')} and ${tenths}` : tenths
+    return [{ text: `Shade ${what}: ` }, ...numberSegments(runningDecimal(num, 1), 0), { text: '.' }]
+  }
+  if (step.kind === 'subCut') return [{ text: `Cut this ${step.level === 0 ? 'tenth' : 'hundredth'} into ${subWord(step.level)}.` }]
+  if (step.kind === 'subShade') {
+    const k = d[step.level + 1]
+    return [
+      { text: `Shade ${k} ${subWord(step.level, k)}: ` },
+      ...numberSegments(runningDecimal(num, step.level + 2), step.level + 1),
+      { text: '.' },
+    ]
+  }
+  return [{ text: `Show ${written}.` }]
+}
+
+/** After a decimal's place is shaded right: "0.9 shaded!" */
+export function shadedBeat(num: Num, step: CompareStep): string | null {
+  if (num.form !== 'decimal') return null
+  if (step.kind === 'shade') return `${runningDecimal(num, 1)} shaded!`
+  if (step.kind === 'subShade') return `${runningDecimal(num, step.level + 2)} shaded!`
+  return null
+}
+
 /** "Place 2/3 on the number line." */
 export const placeQuestion = (num: Num) => `Place ${formatNumber(num)} on the number line.`
 
@@ -134,7 +221,9 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
       if (num.form === 'decimal') {
         const tenths = digits(num)[0]
         return say([
-          `Shade from 0 up to the tenths of ${written}.`,
+          num.whole
+            ? `${written} has ${plural(num.whole, 'whole')} and ${tenths} ${stripWord(10, tenths)}. Shade them from 0.`
+            : `${written} has ${tenths} ${stripWord(10, tenths)}. ${tenths ? `Shade ${tenths} of them.` : 'Leave them all unshaded.'}`,
           `${written} → ${plural(num.whole, 'whole')} and ${tenths} ${stripWord(10, tenths)}.`,
         ])
       }
@@ -152,9 +241,8 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
     }
     case 'subShade': {
       const d = digits(num)[step.level + 1]
-      const word = subWord(step.level)
       return say([
-        `How many ${word} does ${written} have?`,
+        `${written} has ${d} ${subWord(step.level, d)}. ${d ? `Shade ${d} of them.` : 'Leave them all unshaded.'}`,
         `The ${step.level === 0 ? 'second' : 'third'} digit after the point is ${d} → shade ${d} ${subWord(step.level, d)}.`,
       ])
     }

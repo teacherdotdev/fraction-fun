@@ -41,9 +41,13 @@
   import {
     compareHint,
     compareQuestion,
+    decimalPart,
     placeQuestion,
     placeValue,
+    shadedBeat,
+    showPrompt,
     showQuestion,
+    type Segment,
     compareStepsFor,
     playCompareStep,
     stepKey,
@@ -95,6 +99,8 @@
   /** Compare: the numbers tapped so far, and the sign picked. */
   let picked = $state<number[]>([])
   let chosen = $state<Sign | null>(null)
+  /** A decimal's place shaded right: "0.9 shaded!" in the prompt, for a beat before the next place. */
+  let beat = $state<string | null>(null)
   /** Place: true once the right spot is tapped, and the dot hops there. */
   let placed = $state(false)
 
@@ -192,6 +198,14 @@
     }
   }
 
+  /** The big prompt in pieces: a decimal's digit being built is lit. */
+  const promptSegments = $derived.by((): Segment[] => {
+    if (beat) return [{ text: beat }]
+    if (num && ['bars', 'shade', 'subCut', 'subShade'].includes(step.kind)) return showPrompt(num, step, build)
+    return [{ text: promptFor(step) }]
+  })
+  const promptText = $derived(promptSegments.map((seg) => seg.text).join(''))
+
   const instruction = $derived.by(() => {
     if (watch) return ''
     switch (step.kind) {
@@ -220,6 +234,11 @@
 
   // ——— the island: the whole problem ———
   const islandWords = problem.pairs.length ? 'Place and compare these numbers' : 'Place these numbers'
+  const islandPart = $derived.by(() => {
+    if (n === null || !num || beat) return null
+    const part = decimalPart(num, step, build)
+    return part === null ? null : { n, part }
+  })
   const islandLit = $derived(
     step.kind === 'compare' ? [...problem.pairs[step.c]] : n !== null && !(step.kind === 'question' && n === 0) ? [n] : [],
   )
@@ -267,7 +286,9 @@
   })
 
   const pair = $derived(step.kind === 'compare' ? problem.pairs[step.c] : null)
-  const rightSign = $derived(pair ? signFor(NUMS[pair[0]], NUMS[pair[1]]) : null)
+  /** The right sign for the numbers in the order the student tapped them (the question's order until then). */
+  const order = $derived(picked.length === 2 ? picked : pair)
+  const rightSign = $derived(order ? signFor(NUMS[order[0]], NUMS[order[1]]) : null)
   const pulseSign = $derived(!!hint?.pulse && step.kind === 'compare' ? rightSign : null)
   const pulseLabels = $derived(
     new Set(hint?.pulse && pair ? pair.filter((i) => !picked.includes(i)) : []),
@@ -286,6 +307,7 @@
     picked = []
     chosen = null
     placed = false
+    beat = null
     starts[i] = clone(build)
   }
 
@@ -352,6 +374,7 @@
     picked = []
     chosen = null
     placed = false
+    beat = null
     play('whoosh', { volume: 0.35 })
   }
 
@@ -441,7 +464,13 @@
   function checkShade() {
     if (!num || !shadeRight(num, build)) return miss()
     rightChime()
-    advance(700)
+    placeShaded()
+  }
+
+  /** On to the next step; for a decimal, after a beat saying which place is done ("0.9 shaded!"). */
+  function placeShaded() {
+    beat = num ? shadedBeat(num, step) : null
+    advance(beat ? 1400 : 700)
   }
 
   function subCut(delta: number) {
@@ -473,7 +502,7 @@
   function checkSubShade() {
     if (step.kind !== 'subShade' || !num || !subShadeRight(num, build, step.level)) return miss()
     rightChime()
-    advance(700)
+    placeShaded()
   }
 
   // ——— Place ———
@@ -559,6 +588,8 @@
     if (busy || !pair) return
     if (picked.includes(i)) {
       picked = picked.filter((x) => x !== i)
+      // The order changes, so the sign is picked again.
+      chosen = null
       play('click', { volume: 0.5 })
       return
     }
@@ -772,7 +803,7 @@
 {/snippet}
 
 <main class="app" class:started={at > 0}>
-  <CompareIsland words={islandWords} numbers={NUMS} mode={islandMode} lit={islandLit} done={islandDone} />
+  <CompareIsland words={islandWords} numbers={NUMS} mode={islandMode} lit={islandLit} done={islandDone} part={islandPart} />
   <Confetti bind:this={confetti} />
 
   <button class="mute" onclick={toggleMute} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
@@ -810,8 +841,10 @@
     </div>
 
     <section class="prompt" aria-live="polite">
-      {#key at}
-        <h2 class:blank={!promptFor(step)} in:fly={{ y: 24, duration: 400, delay: 150 }}>{promptFor(step) || ' '}</h2>
+      {#key `${at}:${beat ?? ''}`}
+        <h2 class:blank={!promptText} class:beat={!!beat} in:fly={{ y: 24, duration: 400, delay: beat ? 0 : 150 }} aria-label={promptText || undefined}>
+          {#if promptText}{#each promptSegments as seg, k (k)}<span class:digit-lit={seg.lit}>{seg.text}</span>{/each}{:else}&nbsp;{/if}
+        </h2>
       {/key}
     </section>
 
@@ -899,14 +932,15 @@
     {:else if step.kind === 'compare' && pair}
       <div class="slot compare">
         <div class="sentence" aria-live="polite">
-          <span class="slot-number" class:filled={picked.includes(pair[0])}>
-            {#if picked.includes(pair[0])}<span in:scale={{ start: 0.5, duration: 250 }}>{formatNumber(NUMS[pair[0]])}</span>{/if}
+          <!-- The numbers go in as they're tapped: the first on the left. -->
+          <span class="slot-number" class:filled={picked.length > 0}>
+            {#if picked.length > 0}{#key picked[0]}<span in:scale={{ start: 0.5, duration: 250 }}>{formatNumber(NUMS[picked[0]])}</span>{/key}{/if}
           </span>
           <span class="slot-sign" class:filled={!!chosen}>
             {#if chosen}<span in:scale={{ start: 0.5, duration: 200 }}>{shownSign(chosen)}</span>{/if}
           </span>
-          <span class="slot-number" class:filled={picked.includes(pair[1])}>
-            {#if picked.includes(pair[1])}<span in:scale={{ start: 0.5, duration: 250 }}>{formatNumber(NUMS[pair[1]])}</span>{/if}
+          <span class="slot-number" class:filled={picked.length > 1}>
+            {#if picked.length > 1}{#key picked[1]}<span in:scale={{ start: 0.5, duration: 250 }}>{formatNumber(NUMS[picked[1]])}</span>{/key}{/if}
           </span>
         </div>
         <div class="signs" class:off={picked.length < 2}>
@@ -1099,6 +1133,17 @@
   .prompt h2 {
     margin: 0;
     font: 700 clamp(22px, 3.2vw, 38px) / 1.2 var(--font);
+  }
+
+  /* A decimal's digit being built, lit as in the island. */
+  .prompt .digit-lit {
+    padding: 0 0.08em;
+    border-radius: 0.15em;
+    background: #ffd23f;
+  }
+
+  .prompt h2.beat {
+    color: var(--go);
   }
 
   .prompt h2.blank {

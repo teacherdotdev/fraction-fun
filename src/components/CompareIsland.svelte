@@ -6,6 +6,7 @@
   // Fractions are stacked, as on paper.
   import { onMount } from 'svelte'
   import { formatNumber, type Num } from '../lib/compare'
+  import { decimalSegments, type DecimalPart } from '../lib/compareSteps'
   import type { IslandMode } from './Island.svelte'
 
   type Props = {
@@ -15,11 +16,13 @@
     mode: IslandMode
     /** The numbers lit up: the one being built, or the two being compared. */
     lit?: number[]
+    /** A decimal built place by place: just this part of number `n` is lit (its wholes, or one digit). */
+    part?: { n: number; part: DecimalPart } | null
     /** The numbers already placed. */
     done?: number[]
   }
 
-  let { words, numbers, mode, lit = [], done = [] }: Props = $props()
+  let { words, numbers, mode, lit = [], done = [], part = null }: Props = $props()
 
   let width = $state(innerWidth)
   let height = $state(innerHeight)
@@ -65,9 +68,11 @@
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
-{#snippet number(n: Num)}
+{#snippet number(n: Num, only: DecimalPart | null)}
   {#if n.negative}<span class="minus">−</span>{/if}
-  {#if n.form === 'decimal' || n.form === 'whole'}
+  {#if n.form === 'decimal' && only !== null}
+    <span>{#each decimalSegments(formatNumber(n).replace('−', ''), only) as seg, k (k)}<span class:digit-lit={seg.lit}>{seg.text}</span>{/each}</span>
+  {:else if n.form === 'decimal' || n.form === 'whole'}
     <span>{formatNumber(n).replace('−', '')}</span>
   {:else}
     {#if n.form === 'mixed'}<span>{n.whole}</span>{/if}
@@ -87,8 +92,8 @@
   {/if}
   <span class="numbers" aria-hidden="true">
     {#each numbers as n, i (i)}
-      <span class="number" class:lit={lit.includes(i)} class:done={done.includes(i) && !lit.includes(i)} style={`--i: ${i + 1}`}>
-        {@render number(n)}
+      <span class="number" class:lit={lit.includes(i) && part?.n !== i} class:done={done.includes(i) && !lit.includes(i)} style={`--i: ${i + 1}`}>
+        {@render number(n, part?.n === i ? part.part : null)}
       </span>{#if i < numbers.length - 1}<span class="comma">,</span>{/if}
     {/each}
   </span>
@@ -204,6 +209,17 @@
 
   .comma:has(+ .lit) {
     margin-right: 0.45em;
+  }
+
+  /* A decimal built place by place: just the digit being built. */
+  .digit-lit {
+    display: inline-block;
+    padding: 0 0.04em;
+    border-radius: 0.15em;
+    background: #ffd23f;
+    box-shadow:
+      0.06em 0 0 #ffd23f,
+      -0.06em 0 0 #ffd23f;
   }
 
   /* Placed already: muted, with a small tick. */
