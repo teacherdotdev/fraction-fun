@@ -200,6 +200,26 @@
   /** Bar `b`'s ends as values on the line: [0, 1] for the first, [−1, 0] going left. */
   const barEnds = (b: number) => (sign > 0 ? [b, b + 1] : [-(b + 1), -b])
 
+  /** The row of wholes' outline from x1 to x2, its corners rounded only at an end that's on screen. */
+  function rowOutline(x1: number, x2: number, roundLeft: boolean, roundRight: boolean) {
+    const y1 = layout.barsTop
+    const y2 = layout.barsTop + layout.barH
+    const l = roundLeft ? Math.min(6, (x2 - x1) / 2) : 0
+    const r = roundRight ? Math.min(6, (x2 - x1) / 2) : 0
+    return [
+      `M${x1 + l},${y1}`,
+      `H${x2 - r}`,
+      r ? `A${r},${r} 0 0 1 ${x2},${y1 + r}` : '',
+      `V${y2 - r}`,
+      r ? `A${r},${r} 0 0 1 ${x2 - r},${y2}` : '',
+      `H${x1 + l}`,
+      l ? `A${l},${l} 0 0 1 ${x1},${y2 - l}` : '',
+      `V${y1 + l}`,
+      l ? `A${l},${l} 0 0 1 ${x1 + l},${y1}` : '',
+      'Z',
+    ].join(' ')
+  }
+
   /** Strip `s` of a bar cut into `d`, as values: the first strip is the one by 0. */
   function stripEnds(b: number, s: number, d: number): [number, number] {
     const near = b + s / d
@@ -470,22 +490,25 @@
               {/each}
             {/each}
 
-            <!-- The outlines on top: each bar's, and the sub's strip edges bold. -->
-            {#each bars as _, b (b)}
-              {@const [a, c] = barEnds(b)}
-              {#if visible(a, c)}
-                {@const x1 = sx(a)}
-                {@const x2 = sx(c)}
-                <rect
-                  class="outline"
-                  x={Math.max(-40, x1)}
-                  y={layout.barsTop}
-                  width={Math.max(0, Math.min(width + 40, x2) - Math.max(-40, x1))}
-                  height={layout.barH}
-                  rx={x1 >= -40 && x2 <= width + 40 ? 6 : 0}
-                />
+            <!-- The outlines on top. The wholes sit flush, as Dividing fractions' bars do: one
+                 outline round the row, rounded only at its ends, and one bold line where two
+                 wholes meet; then the sub's strip edges bold. -->
+            {#if bars.length}
+              {@const ends = [barEnds(0), barEnds(bars.length - 1)].flat()}
+              {@const lo = Math.min(...ends)}
+              {@const hi = Math.max(...ends)}
+              {#if visible(lo, hi)}
+                {@const x1 = sx(lo)}
+                {@const x2 = sx(hi)}
+                <path class="outline" d={rowOutline(Math.max(-40, x1), Math.min(width + 40, x2), x1 >= -40, x2 <= width + 40)} />
               {/if}
-            {/each}
+              {#each bars.slice(1) as _, j (j)}
+                {@const v = sign * (j + 1)}
+                {#if sx(v) > -10 && sx(v) < width + 10}
+                  <line class="outline join" x1={sx(v)} x2={sx(v)} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+                {/if}
+              {/each}
+            {/if}
             {#each subs as s (s.level)}
               {#if s.strips.length}
                 {@const a = s.strips[0].ends[0]}
