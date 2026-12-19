@@ -542,7 +542,7 @@
                 {/if}
               {/each}
             {/if}
-            {#each subs as s (s.level)}
+            {#each subs.filter((x) => x.level === sub?.level) as s (s.level)}
               {#if s.strips.length}
                 {@const a = s.strips[0].ends[0]}
                 {@const c = s.strips[s.strips.length - 1].ends[1]}
@@ -565,6 +565,7 @@
                 {#if sx(v) > -10 && sx(v) < width + 10}
                   <line
                     class="tick cut"
+                    data-v={v}
                     x1={sx(v)}
                     x2={sx(v)}
                     y1={layout.lineY - 7}
@@ -583,7 +584,7 @@
       <line class="line" x1={clip(sx(from) - 14)} x2={clip(sx(to) + 14)} y1={layout.lineY} y2={layout.lineY} />
       {#each wholeTicks as v (v)}
         {#if sx(v) > -20 && sx(v) < width + 20}
-          <line class="tick whole" class:zero={v === 0} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} />
+          <line class="tick whole" class:zero={v === 0} data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} />
           {#if !spanEnds}
             <text class="tick-label" class:zero={v === 0} x={sx(v)} y={layout.lineY + 28}>{wholeText(v)}</text>
           {/if}
@@ -591,7 +592,7 @@
       {/each}
       {#if spanEnds}
         {#each spanEnds as v, i (i)}
-          <line class="tick whole" x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} />
+          <line class="tick whole" data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} />
           <text class="tick-label" x={sx(v)} y={layout.lineY + 28}>{Number.isInteger(Math.round(v * 1000) / 1000) ? wholeText(Math.round(v)) : decimalText(v)}</text>
         {/each}
       {/if}

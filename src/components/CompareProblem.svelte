@@ -214,11 +214,15 @@
           ? 'Add wholes going left from 0, then use ‹ › to cut the last one into strips.'
           : 'Add wholes, then use ‹ › to cut the last one into strips.'
       case 'shade':
-        return num?.form === 'decimal' ? 'Shade the tenths: tap a strip to shade from 0 up to it.' : 'Tap a strip to shade from 0 up to it.'
+        if (num?.form !== 'decimal') return 'Tap a strip to shade from 0 up to it.'
+        if (!num.whole && !digits(num)[0]) return 'There are no tenths to shade: leave them all white and press Shade!'
+        return 'Tap a strip to shade from 0 up to it.'
       case 'subCut':
         return `Use ‹ › to cut the next ${step.level === 0 ? 'tenth' : 'hundredth'} into ${subWord(step.level)}.`
       case 'subShade':
-        return `Tap a strip to shade the ${subWord(step.level)} up to it.`
+        return num && !digits(num)[step.level + 1]
+          ? `There are no ${subWord(step.level)} to shade: leave them all white and press Shade!`
+          : `Tap a strip to shade the ${subWord(step.level)} up to it.`
       case 'place':
         return 'Tap the line where the shading stops.'
       case 'name':
@@ -235,7 +239,7 @@
   // ——— the island: the whole problem ———
   const islandWords = problem.pairs.length ? 'Place and compare these numbers' : 'Place these numbers'
   const islandPart = $derived.by(() => {
-    if (n === null || !num || beat) return null
+    if (n === null || !num) return null
     const part = decimalPart(num, step, build)
     return part === null ? null : { n, part }
   })
@@ -843,7 +847,7 @@
     <section class="prompt" aria-live="polite">
       {#key `${at}:${beat ?? ''}`}
         <h2 class:blank={!promptText} class:beat={!!beat} in:fly={{ y: 24, duration: 400, delay: beat ? 0 : 150 }} aria-label={promptText || undefined}>
-          {#if promptText}{#each promptSegments as seg, k (k)}<span class:digit-lit={seg.lit}>{seg.text}</span>{/each}{:else}&nbsp;{/if}
+          {#if promptText}<span>{#each promptSegments as seg, k (k)}<span class:digit-lit={seg.lit}>{seg.text}</span>{/each}</span>{:else}&nbsp;{/if}
         </h2>
       {/key}
     </section>
