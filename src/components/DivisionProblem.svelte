@@ -124,9 +124,9 @@
   function promptFor(s: DivisionStep): string {
     return {
       question: '',
-      dividendBars: `Build ${written} with bars.`,
+      dividendBars: `Build ${written} with wholes.`,
       dividendShade: `Shade ${written}.`,
-      divisorBars: `Cut every bar into strips for ${divisorText}.`,
+      divisorBars: `Cut every whole into strips for ${divisorText}.`,
       divisorShade: `Shade ${written} again.`,
       group: groupQuestion(problem),
       leftoverCut: `Cut one group of ${divisorText} into its strips.`,
@@ -140,16 +140,16 @@
       ? ''
       : {
           question: '',
-          dividendBars: 'Add bars, then use ‹ › to cut each one into strips.',
-          dividendShade: 'Tap or drag the strips. Tap a bar that isn’t cut to shade all of it.',
-          divisorBars: 'Use ‹ › to cut every bar at once.',
+          dividendBars: 'Add wholes, then use ‹ › to cut each one into strips.',
+          dividendShade: 'Tap or drag the strips. Tap a whole that isn’t cut to shade all of it.',
+          divisorBars: 'Use ‹ › to cut every whole at once.',
           divisorShade: 'Tap or drag the strips to shade.',
           group:
             SIZE === 1
               ? 'Tap a shaded strip, then press the bracket to make a group. Tap a group’s bracket to take it away.'
               : `Tap the first and last strip of a group of ${SIZE} (or drag), then press the bracket. Tap a group’s bracket to take it away.`,
-          leftoverCut: 'Use ‹ › to cut the group bar.',
-          leftoverShade: 'Tap or drag the group bar’s strips to shade what’s left over.',
+          leftoverCut: 'Use ‹ › to cut the group under the leftover.',
+          leftoverShade: 'Tap or drag the group’s strips to shade what’s left over.',
           answer: '',
         }[step],
   )
@@ -830,16 +830,16 @@
       {#if watch}
         <div class="picked" aria-live="polite">
           {#key n}<span class="number">{n}</span>{/key}
-          <span class="label">{n === 1 ? 'bar' : 'bars'}</span>
+          <span class="label">{n === 1 ? 'whole' : 'wholes'}</span>
         </div>
       {:else}
         <div class="slot bars">
           <button type="button" class="pill" onclick={removeBar} disabled={n <= 1}>Remove</button>
           <div class="value" aria-live="polite">
             {#key n}<span class="number">{n}</span>{/key}
-            <span class="label">{n === 1 ? 'bar' : 'bars'}</span>
+            <span class="label">{n === 1 ? 'whole' : 'wholes'}</span>
           </div>
-          <button type="button" class="pill add" class:pulse={pulseBars} onclick={addBar}>Add a bar</button>
+          <button type="button" class="pill add" class:pulse={pulseBars} onclick={addBar}>Add a whole</button>
         </div>
       {/if}
     {:else if step === 'dividendShade'}
@@ -876,9 +876,9 @@
         {@const way = cutPulse.get(0) ?? null}
         <div class="slot">
           <div class="cutter">
-            <button type="button" class:pulse={way === 'down'} aria-label="Fewer strips in the group bar" disabled={den <= 1} onclick={() => cutGroupBar(-1)}>‹</button>
+            <button type="button" class:pulse={way === 'down'} aria-label="Fewer strips in the group" disabled={den <= 1} onclick={() => cutGroupBar(-1)}>‹</button>
             <span class="name" aria-live="polite">{word}</span>
-            <button type="button" class:pulse={way === 'up'} aria-label="More strips in the group bar" onclick={() => cutGroupBar(1)}>›</button>
+            <button type="button" class:pulse={way === 'up'} aria-label="More strips in the group" onclick={() => cutGroupBar(1)}>›</button>
           </div>
         </div>
       {/if}
@@ -895,9 +895,9 @@
         <!-- The same ‹ word › as under each dividend bar, larger: one for the whole row. -->
         <div class="slot">
           <div class="cutter">
-            <button type="button" class:pulse={way === 'down'} aria-label="Fewer strips in every bar" disabled={den <= 1} onclick={() => cut(0, -1)}>‹</button>
+            <button type="button" class:pulse={way === 'down'} aria-label="Fewer strips in every whole" disabled={den <= 1} onclick={() => cut(0, -1)}>‹</button>
             <span class="name" aria-live="polite">{word}</span>
-            <button type="button" class:pulse={way === 'up'} aria-label="More strips in every bar" onclick={() => cut(0, 1)}>›</button>
+            <button type="button" class:pulse={way === 'up'} aria-label="More strips in every whole" onclick={() => cut(0, 1)}>›</button>
           </div>
         </div>
       {/if}

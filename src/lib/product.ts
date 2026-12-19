@@ -79,10 +79,10 @@ function factorIssue(text: string): Omit<ProductIssue, 'side'> | null {
   if (!f) return { message: `“${text.trim()}” isn’t a fraction, mixed number or whole number. Write it like 2/3, 2 1/3 or 3.` }
   const { whole, numerator, denominator } = f
   if (!isInt(denominator) || denominator < MIN_DENOMINATOR || denominator > MAX_DENOMINATOR) {
-    return { message: `The denominator must be from ${MIN_DENOMINATOR} to ${MAX_DENOMINATOR}, so a card has at most ${MAX_DENOMINATOR} strips.` }
+    return { message: `The denominator must be from ${MIN_DENOMINATOR} to ${MAX_DENOMINATOR}, so a square has at most ${MAX_DENOMINATOR} strips.` }
   }
   if (whole > MAX_WHOLE_CARDS) {
-    return { message: `A mixed or whole number can be at most ${MAX_WHOLE_CARDS} and a bit, so its cards still fit on the screen.` }
+    return { message: `A mixed or whole number can be at most ${MAX_WHOLE_CARDS} and a bit, so its squares still fit on the screen.` }
   }
   if (whole === 0) {
     if (numerator < 1) return { message: 'The numerator must be 1 or more.' }
@@ -92,7 +92,7 @@ function factorIssue(text: string): Omit<ProductIssue, 'side'> | null {
       const mixed = formatFactor({ whole: extra, numerator: left, denominator: left ? denominator : 1 })
       return extra <= MAX_WHOLE_CARDS
         ? { message: `${numerator}/${denominator} is more than one whole: write it as a mixed number.`, suggestion: mixed }
-        : { message: `${numerator}/${denominator} is more than ${MAX_WHOLE_CARDS + 1} wholes, too many cards to fit.` }
+        : { message: `${numerator}/${denominator} is more than ${MAX_WHOLE_CARDS + 1} wholes, too many squares to fit.` }
     }
     return null
   }

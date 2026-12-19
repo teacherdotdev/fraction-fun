@@ -11,7 +11,7 @@
       Fraction Fun is fraction practice that teachers make as activities and share with students as
       links. In <strong>Fraction of a whole</strong>, students find a fraction of a number by cutting a
       donut, a pizza or another food into equal groups and sharing out its toppings. In
-      <strong>Multiplying fractions</strong>, they shade cards, slide a see-through overlay onto them and
+      <strong>Multiplying fractions</strong>, they shade squares, slide a see-through overlay onto them and
       count the cells, as with a set of fraction cards and transparencies.
     </p>
     <p>

@@ -1,17 +1,17 @@
 # Fraction Fun
 
-Fraction practice that a teacher makes as activities and shares with students as links. The first kind, **Fraction of a whole**, finds a fraction of a whole number by cutting a round food (a donut, a pizza, a cookie, a cake, a watermelon or a cheese) into equal groups and sharing toppings onto it.
+Fraction practice that a teacher makes as activities and shares with students as links. The first kind, **Fraction of a whole**, finds a fraction of a total by cutting a round food (a donut, a pizza, a cookie, a cake, a watermelon or a cheese) into equal groups and sharing toppings onto it.
 
 ## Language
 
 ### The site
 
 **Kind**:
-What sort of fraction practice an activity is, chosen from the New activity menu. Each kind has its own problems, problem settings and student screens. There are three: **Fraction of a whole**, **Multiplying fractions** and **Dividing fractions**.
+What sort of fraction practice an activity is, chosen from the New activity menu. Each kind has its own problems, problem settings and student screens. There are four: **Fraction of a whole**, **Multiplying fractions**, **Dividing fractions** and **Comparing numbers**.
 _Avoid_: Activity type, type, game, mode
 
 **Fraction of a whole**:
-The kind where a student finds _n_/_d_ of a whole number by cutting an item into groups and sharing its toppings. Everything under **The problem**, **On screen** and **Steps** below belongs to it.
+The kind where a student finds _n_/_d_ of a total by cutting an item into groups and sharing its toppings. Everything under **The problem**, **On screen** and **Steps** below belongs to it.
 _Avoid_: Fraction Fun (that's the whole site), fraction of a number
 
 **Activity**:
@@ -27,22 +27,28 @@ An activity's problems, worked one after another in order, with "Problem 3 of 5"
 _Avoid_: Practice set (Digit Drills' word, which keeps a score), quiz, round
 
 **Problem settings**:
-The editor's settings that make an activity's problems: for Fraction of a whole, a **Denominator** range, a **Whole** range, **Unit fractions only** and **How many** (5 to start with); for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**. Any problem can also be typed by hand. Problems made from the settings are always in simplest form.
+The editor's settings that make an activity's problems: for Fraction of a whole, a **Denominator** range, a **Total** range, **Unit fractions only** and **How many** (5 to start with); for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**; for Comparing numbers, **Numbers** (Fractions, Mixed numbers, Whole numbers, Decimals), a **Denominator** range, a **Decimal places** range (1 to 3), **Numbers per problem** (2 to 4, or 1 to 4 with **Compare numbers** off), **Compare numbers**, **Numbers between** (−10 to 10, 0 to 3 to start with) and **Include equal pairs**. Any problem can also be typed by hand. Problems made from the settings are always in simplest form.
 _Avoid_: Generator, filters
 
 **Randomize per student**:
 The switch that gives each student a fresh set of the same size, made from the activity's problem settings every time they open the link, instead of the teacher's own problems.
 _Avoid_: Shuffle, different problems for each student
 
+### Models
+
+**Whole**:
+One unit of a model, standing for 1: drawn as a **bar** in Dividing fractions and Comparing numbers, and as a **square** in Multiplying fractions. Students see "whole" in every kind ("Add a whole", "How many wholes?"). A mixed number is its wholes, shaded all the way, then one more whole for its fraction part.
+_Avoid_: Card, block, one
+
 ### The problem
 
 **Problem**:
-One "What is _n_/_d_ of _whole_?" question, worked through all six steps. An activity's problem set holds several.
+One "What is _n_/_d_ of _total_?" question, worked through all six steps. An activity's problem set holds several.
 _Avoid_: Question (that's the first step), exercise, level
 
-**Whole**:
-The number we're finding a fraction of; it's how many toppings get shared.
-_Avoid_: Total, amount, number
+**Total**:
+The number we're finding a fraction of (the 12 in "3/4 of 12"); it's how many toppings get shared. Students never see the word; their question reads "What is 3/4 of 12?".
+_Avoid_: Whole (that's one unit of a model), amount, number
 
 **Denominator**:
 How many equal groups the item is cut into.
@@ -194,47 +200,43 @@ The scaffolds are:
 ### Multiplying fractions
 
 **Multiplying fractions**:
-The kind where a student multiplies two fractions on an area model: one factor is shown as **cards**, the other as an **overlay** laid over each card, and the product is read off the **cells**. One factor may be a mixed number or a whole number; the other is a fraction up to 1.
+The kind where a student multiplies two fractions on an area model: one factor is shown as **squares**, the other as an **overlay** laid over each square, and the product is read off the **cells**. One factor may be a mixed number or a whole number; the other is a fraction up to 1.
 _Avoid_: Area model (that's the method), fraction times a fraction
 
-**Card**:
-A solid square cut into horizontal strips, showing one of the card factor. A fraction is one card with its numerator's strips shaded; a mixed number is its **whole cards** side by side, then one card for its fraction part. The cards always show the mixed number, whichever side of the × it's written on.
-_Avoid_: Tile, base, board
+**Square**:
+How a **whole** is drawn in Multiplying fractions: a solid square cut into horizontal strips, showing one of the square factor. A fraction is one square with its numerator's strips shaded; a mixed number is its wholes side by side, each shaded all the way, then one square for its fraction part. A plain 1 is the fraction 1/1. The squares always show the mixed number, whichever side of the × it's written on.
+_Avoid_: Card, tile, base, board
 
 **Overlay**:
-The other factor, always a fraction up to 1: a see-through square cut into vertical strips, with its numerator's strips shaded, that slides onto every card.
-_Avoid_: Transparency, sheet, top card
+The other factor, always a fraction up to 1: a see-through square cut into vertical strips, with its numerator's strips shaded, that slides onto every square.
+_Avoid_: Transparency, sheet, top card, card
 
 **Strip**:
-One equal band of a card, an overlay or a bar.
+One equal band of a square, an overlay or a bar.
 _Avoid_: Group (that's Fraction of a whole), slice, part, section, piece, row, column
 
 **Cell**:
-One square of the grid that shows once the overlay is on a card. The cells of one card make the product's denominator.
+One square of the grid that shows once the overlay is on a square. The cells of one square make the product's denominator.
 _Avoid_: Box, square, piece
 
 **Overlap**:
-The cells shaded on both a card and its overlay, shown in the card colour and overlay colour mixed, as a see-through sheet mixes them. The overlap across every card makes the product's numerator, so a mixed number's product can be more than one whole.
+The cells shaded on both a square and its overlay, shown in the square colour and overlay colour mixed, as a see-through sheet mixes them. The overlap across every square makes the product's numerator, so a mixed number's product can be more than one whole.
 _Avoid_: Intersection, green part
 
-**Card colour**, **Overlay colour**:
+**Square colour**, **Overlay colour**:
 The two shades a teacher picks for an activity, blue and yellow to start with, to match the set their class uses. The overlap's shade comes from mixing them and is never picked.
 _Avoid_: Theme
 
 **Count all**:
-The step where the student says how many cells make one card, the product's denominator: by typing it, or by marking cells (tapping or dragging, as in **Count overlap**), which fills in how many are marked.
+The step where the student says how many cells make one whole, the product's denominator: by typing it, or by marking cells (tapping or dragging, as in **Count overlap**), which fills in how many are marked.
 _Avoid_: Count total, row count
 
 **Count overlap**:
-The step where the student selects every overlap cell, across every card, by tapping cells one at a time or dragging over a rectangle of them; only overlap cells can be selected. How many are selected is the product's numerator.
+The step where the student selects every overlap cell, across every square, by tapping cells one at a time or dragging over a rectangle of them; only overlap cells can be selected. How many are selected is the product's numerator.
 _Avoid_: Row count, skip counting
 
-**Whole card**:
-A card standing for one in a mixed number or whole number, which the student shades all the way (2 1/3 has two). A plain 1 is the fraction 1/1, not a whole card. Never just "whole", which in Fraction of a whole is the number being shared.
-_Avoid_: Whole, one, full card
-
 **Multiplying fractions steps**:
-In order: **Question**, **Cards** (mixed and whole numbers only), **Card strips**, **Card shade**, **Overlay strips**, **Overlay shade**, **Slide**, **Count all**, **Count overlap**, **Answer**.
+In order: **Question**, **Wholes** (mixed and whole numbers only), **Square strips**, **Square shade**, **Overlay strips**, **Overlay shade**, **Slide**, **Count all**, **Count overlap**, **Answer**.
 _Avoid_: Chop, keep (Fraction of a whole's food words)
 
 ### Dividing fractions
@@ -248,11 +250,11 @@ In 2 ÷ 3/4 = 2 2/3: what's divided (2, a whole number, fraction or mixed number
 _Avoid_: Top, bottom, answer (for quotient in page copy)
 
 **Bar**:
-One whole in the bar model, cut into equal strips. The dividend is a row of bars laid end to end.
-_Avoid_: Block, tape, rectangle, whole (on its own)
+How a **whole** is drawn in Dividing fractions and Comparing numbers, cut into equal strips. The student adds them with **Add a whole**; a number is a row of bars laid end to end. Students see "whole", never "bar".
+_Avoid_: Block, tape, rectangle
 
 **Strip label**:
-The faint fraction inside each strip saying what one strip of that bar is worth (1/4 in a bar cut into fourths).
+The faint fraction inside each strip saying what one strip of that bar is worth (1/4 in a bar cut into fourths). A teacher turns them on or off for each activity: on to start with in Dividing fractions, off in Comparing numbers.
 _Avoid_: Cell label
 
 **Leftover**:
@@ -267,7 +269,7 @@ _Avoid_: Measuring bar, whole (it's one group, not one whole)
 In order: **Question**, **Dividend bars**, **Dividend shade**, **Divisor bars**, **Divisor shade**, **Group**, **Leftover cut** and **Leftover shade** (only when there is a leftover), **Answer**.
 
 **Bar colour**:
-The shade a teacher picks for a Dividing fractions activity's bars, blue to start with, from the same colours as the card and overlay colours.
+The shade a teacher picks for a Dividing fractions activity's bars, blue to start with, from the same colours as the square and overlay colours.
 _Avoid_: Theme
 
 **Divisor group**:
@@ -284,3 +286,44 @@ Every divisor is a unit fraction (÷ 1/3, ÷ 1/4), so every quotient is a whole 
 **No leftovers**:
 The Dividing fractions setting where any divisor can come up but every quotient is a whole number (2 ÷ 2/3 = 3), so there are never **Leftover cut** and **Leftover shade** steps.
 _Avoid_: No remainder, zero remainder
+
+### Comparing numbers
+
+**Comparing numbers**:
+The kind where a student builds fractions, mixed numbers, whole numbers and decimals on the bar model, plots each one on a shared number line, then compares them two at a time with <, = or >.
+_Avoid_: Comparing fractions (decimals are in it too), ordering
+
+**Number line**:
+The line under the bars that every number in a problem is plotted on. It always shows 0, and runs from the whole just below the problem's smallest number to the whole just above its largest; numbers are from −10 to 10. It's the same line for the whole problem and never rescales, so a plotted number never moves. One bar is exactly one whole of it.
+_Avoid_: Axis, scale
+
+**Tick**:
+A mark on the number line. Every whole has a labelled one; cutting a bar adds ticks under its strips, and they fade with the bar once its number is named.
+_Avoid_: Notch, mark (on its own)
+
+**Dot**:
+The point that shows how far the shading reaches. It **hops** along the line one strip at a time as strips are shaded (an uncut whole is one hop), and back as they're unshaded. Shading always fills from the start, so the dot is always at the end of a run.
+_Avoid_: Ball, marker, point
+
+**Negative number**:
+A number below 0, built leftward from 0: each whole added goes to the left, the last one is cut for the fraction part, and shading fills from 0 outward, so the dot hops left. Its bars are the same colour as a positive number's; the direction and the minus sign tell them apart.
+_Avoid_: Minus number
+
+**Name**:
+The step where the student types the number they built, in a box under its dot, in the form it's written (0.5 for 0.5, not 1/2). Once named, it stays under its dot as the number's label.
+_Avoid_: Label (that's what it becomes), answer
+
+**Comparison**:
+One pair of a problem's plotted numbers, asked as "Compare 1/4 and 2/3!". The student taps both numbers on the line, then picks <, = or > for "1/4 ◻ 2/3", in the order the question wrote them. A problem compares each number with the next to start with; a teacher can choose every pair, or which pairs.
+_Avoid_: Question (that's the first step), pair (in page copy)
+
+**Compare numbers** (Comparing numbers setting):
+The switch, on to start with, that gives each problem its comparisons. Off, a problem ends once its last number is named: the student only builds and plots, and a problem can hold a single number.
+_Avoid_: Comparison stage, compare mode
+
+**Zoom**:
+The camera moving in on one part of the bars so its strips are big enough to tap: on a tenth while it's cut into hundredths, on a hundredth for thousandths, and on a whole whose strips would be too thin on a small screen. It pulls back out for **Name**.
+_Avoid_: Magnify, close-up
+
+**Comparing numbers steps**:
+For each number in turn: **Question** ("Where is 2/3?"), **Bars**, **Shade**, then for a decimal **Hundredths cut**, **Hundredths shade**, **Thousandths cut** and **Thousandths shade** as it needs them, each zooming into the strip it cuts, then **Name**. Then one **Compare** step for each comparison (none when **Compare numbers** is off), and **Answer**.

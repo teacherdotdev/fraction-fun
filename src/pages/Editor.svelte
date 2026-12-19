@@ -385,19 +385,19 @@
                 `How many equal groups, ${DENOMINATOR_LIMITS[0]} to ${DENOMINATOR_LIMITS[1]}.`,
               )}
               {@render rangeRow(
-                'Whole',
+                'Total',
                 (from, to) => setRange('wholes', from, to),
                 fa.plan.wholes,
                 WHOLE_LIMITS,
-                `What’s shared, up to ${WHOLE_LIMITS[1]}. Only wholes that split evenly are used.`,
+                `What’s shared, up to ${WHOLE_LIMITS[1]}. Only totals that split evenly are used.`,
               )}
             {:else if pa}
               {@render rangeRow(
-                'Card denominator',
+                'Square denominator',
                 (from, to) => setProductRange('cardDenominators', from, to),
                 pa.plan.cardDenominators,
                 PRODUCT_DENOMINATOR_LIMITS,
-                `How many strips the cards are cut into, ${PRODUCT_DENOMINATOR_LIMITS[0]} to ${PRODUCT_DENOMINATOR_LIMITS[1]}.`,
+                `How many strips the squares are cut into, ${PRODUCT_DENOMINATOR_LIMITS[0]} to ${PRODUCT_DENOMINATOR_LIMITS[1]}.`,
               )}
               {@render rangeRow(
                 'Overlay denominator',
@@ -412,7 +412,7 @@
                 (from, to) => setDivisionRange('wholes', from, to),
                 da.plan.wholes,
                 DIVIDEND_WHOLE_LIMITS,
-                `How many whole bars the dividend has, ${DIVIDEND_WHOLE_LIMITS[0]} to ${DIVIDEND_WHOLE_LIMITS[1]}. 0 makes fractions, with Fraction part on.`,
+                `How many wholes the dividend has, ${DIVIDEND_WHOLE_LIMITS[0]} to ${DIVIDEND_WHOLE_LIMITS[1]}. 0 makes fractions, with Fraction part on.`,
               )}
               <label class="switch-row">
                 <input
@@ -433,7 +433,7 @@
                 (from, to) => setDivisionRange('divisorDenominators', from, to),
                 da.plan.divisorDenominators,
                 DIVISOR_DENOMINATOR_LIMITS,
-                `How many strips each bar is cut into for the divisor, ${DIVISOR_DENOMINATOR_LIMITS[0]} to ${DIVISOR_DENOMINATOR_LIMITS[1]}.`,
+                `How many strips each whole is cut into for the divisor, ${DIVISOR_DENOMINATOR_LIMITS[0]} to ${DIVISOR_DENOMINATOR_LIMITS[1]}.`,
               )}
             {/if}
             <label class="switch-row">
@@ -497,17 +497,17 @@
                 <span class="switch" aria-hidden="true"></span>
                 <span class="switch-text">
                   <strong>Mixed numbers</strong>
-                  The cards are a mixed number, like 2 ⅓: whole cards and one more for its fraction. Card denominator 1
+                  The squares are a mixed number, like 2 ⅓: wholes and one more square for its fraction. Square denominator 1
                   makes whole numbers, like 3.
                 </span>
               </label>
               {#if pa.plan.mixed}
                 {@render rangeRow(
-                  'Whole cards',
+                  'Wholes',
                   (from, to) => setProductRange('wholeCards', from, to),
                   pa.plan.wholeCards,
                   WHOLE_CARD_LIMITS,
-                  `How many fully shaded cards come before the fraction, ${WHOLE_CARD_LIMITS[0]} to ${WHOLE_CARD_LIMITS[1]}.`,
+                  `How many fully shaded wholes come before the fraction, ${WHOLE_CARD_LIMITS[0]} to ${WHOLE_CARD_LIMITS[1]}.`,
                 )}
               {/if}
             {/if}
@@ -550,7 +550,7 @@
         </fieldset>
         {:else if pa}
           {@const mix = shades(pa.colours)}
-          {#each [['card', 'Card colour'], ['overlay', 'Overlay colour']] as const as [which, name] (which)}
+          {#each [['card', 'Square colour'], ['overlay', 'Overlay colour']] as const as [which, name] (which)}
             <fieldset class="group choice">
               <legend>{name}</legend>
               <div class="swatches">
@@ -575,7 +575,7 @@
               <AreaSquare rows={3} shadedRows={[0, 1]} columns={4} shadedColumns={[0, 1, 2]} overlaid shades={mix} />
             </span>
             <p class="help">
-              <span class="key" style={`background: ${mix.card}`}></span> Card
+              <span class="key" style={`background: ${mix.card}`}></span> Square
               <span class="key" style={`background: ${mix.overlay}`}></span> Overlay
               <span class="key" style={`background: ${mix.overlap}`}></span> Overlap, the two mixed. Pick the colours your
               class’s set uses.
@@ -683,7 +683,7 @@
                   {@render field(i, problem, 'denominator', 'Denominator', issues)}
                 </span>
                 <span>of</span>
-                {@render field(i, problem, 'whole', 'Whole', issues)}
+                {@render field(i, problem, 'whole', 'Total', issues)}
                 <span>?</span>
               </span>
               <span class="answer">

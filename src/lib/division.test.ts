@@ -146,7 +146,7 @@ describe('steps', () => {
     expect(dividendBarsWrong(p, [bar(1)])).toBe('count')
     expect(dividendBarsWrong(p, [bar(1), bar(3)])).toBe('fraction')
     expect(dividendBarsWrong(p, [bar(5), bar(4)])).toBeNull()
-    expect(divisionHint(p, 'dividendBars', 1, [bar(1), bar(3)])?.text).toMatch(/last bar/)
+    expect(divisionHint(p, 'dividendBars', 1, [bar(1), bar(3)])?.text).toMatch(/last whole/)
   })
 
   it('checks every divisor bar is cut into the divisor’s strips', () => {

@@ -339,7 +339,7 @@
       class:dim={dimBar(row, i)}
       style={`left: ${at.left}px; top: ${at.y}px; width: ${at.width}px; height: ${at.h}px; border-radius: ${corners(at)}; --colour: ${colour}`}
       role="group"
-      aria-label={`Bar ${i + 1}: ${b.denominator === 1 ? 'one whole' : `${b.denominator} ${stripsName(b.denominator)}`}, ${b.shaded.size} shaded`}
+      aria-label={`Whole ${i + 1}: ${b.denominator === 1 ? 'one whole' : `${b.denominator} ${stripsName(b.denominator)}`}, ${b.shaded.size} shaded`}
     >
       {#each range(b.denominator) as s (s)}
         {@const flat = i * b.denominator + s}
@@ -366,7 +366,7 @@
         <button
           type="button"
           class:pulse={cutPulse.get(i) === 'down'}
-          aria-label={`Bar ${i + 1}: fewer strips`}
+          aria-label={`Whole ${i + 1}: fewer strips`}
           disabled={!onCut}
           onclick={() => onCut?.(i, -1)}>‹</button
         >
@@ -376,7 +376,7 @@
         <button
           type="button"
           class:pulse={cutPulse.get(i) === 'up'}
-          aria-label={`Bar ${i + 1}: more strips`}
+          aria-label={`Whole ${i + 1}: more strips`}
           disabled={!onCut}
           onclick={() => onCut?.(i, 1)}>›</button
         >
@@ -442,7 +442,7 @@
               class:open-end={!piece.last}
               style={`left: ${piece.x}px; top: ${piece.y}px; width: ${piece.w}px; height: ${piece.h}px; --colour: ${colour}`}
               role="group"
-              aria-label={n === 0 ? `Group bar: ${den === 1 ? 'one group' : `${den} ${stripsName(den)}`}, ${groupBar.bar.shaded.size} shaded` : undefined}
+              aria-label={n === 0 ? `Group: ${den === 1 ? 'one group' : `${den} ${stripsName(den)}`}, ${groupBar.bar.shaded.size} shaded` : undefined}
             >
               <div class="group-inner" style={`left: ${-piece.from * stripW}px; width: ${gw}px`}>
                 {#each range(den) as k (k)}
