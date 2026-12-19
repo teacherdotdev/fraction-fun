@@ -39,7 +39,7 @@
   import { PRODUCT_DENOMINATOR_LIMITS, WHOLE_CARD_LIMITS, type ProductPlan } from '../lib/productPlan'
   import { divisionIssues, parseDivisionRow, quotientFactor } from '../lib/division'
   import { DIVIDEND_WHOLE_LIMITS, DIVISOR_DENOMINATOR_LIMITS } from '../lib/divisionPlan'
-  import { comparisonText, compareIssues, MAX_NUMBERS, pairsFor, parseCompareRow, type CompareRow, type Form, type Pairs } from '../lib/compare'
+  import { compareIssues, MAX_NUMBERS, orderText, parseCompareRow, rowNumbers, splitNumbers, type CompareRow, type Form } from '../lib/compare'
   import {
     BETWEEN_LIMITS,
     COMPARE_DENOMINATOR_LIMITS,
@@ -217,61 +217,40 @@
     save()
   }
 
+  // Each row's list exactly as typed, so the box doesn't rewrite itself under the cursor;
+  // a row made or loaded shows its numbers joined with ", ".
+  const typed = new WeakMap<CompareRow, string>()
+  function rowText(row: CompareRow) {
+    // Read the numbers every time, so a suggestion taken (or a new set) redraws the box.
+    const joined = rowNumbers(row).join(', ')
+    return typed.get(row) ?? joined
+  }
+
+  function setRowText(row: number, text: string) {
+    if (!ca) return
+    const r = ca.problems[row]
+    r.numbers = splitNumbers(text)
+    typed.set(r, text)
+    ca.edited = true
+    save()
+  }
+
+  /** A suggestion taken: the number replaced, and the list written out fresh. */
   function setNumber(row: number, at: number, text: string) {
     if (!ca) return
-    ca.problems[row].numbers[at] = text
-    ca.edited = true
-    save()
-  }
-
-  function addNumber(row: number) {
-    if (!ca || ca.problems[row].numbers.length >= MAX_NUMBERS) return
-    ca.problems[row].numbers.push('')
-    ca.edited = true
-    save()
-  }
-
-  function removeNumber(row: number, at: number) {
-    if (!ca) return
     const r = ca.problems[row]
-    r.numbers.splice(at, 1)
-    // Chosen pairs keep pointing at the same numbers.
-    if (Array.isArray(r.pairs)) {
-      r.pairs = r.pairs.filter(([a, b]) => a !== at && b !== at).map(([a, b]) => [a > at ? a - 1 : a, b > at ? b - 1 : b] as [number, number])
-    }
+    r.numbers = rowNumbers(r).map((t, k) => (k === at ? text : t))
+    typed.delete(r)
     ca.edited = true
     save()
   }
 
-  function setPairs(row: number, choice: string) {
-    if (!ca) return
-    const r = ca.problems[row]
-    r.pairs = choice === 'all' ? 'all' : choice === 'choose' ? pairsFor(r.pairs, r.numbers.length) : 'next'
-    ca.edited = true
-    save()
-  }
-
-  function togglePair(row: number, pair: [number, number], on: boolean) {
-    if (!ca) return
-    const r = ca.problems[row]
-    const now = pairsFor(r.pairs, r.numbers.length).filter(([a, b]) => a !== pair[0] || b !== pair[1])
-    r.pairs = on ? [...now, pair].sort((x, y) => x[0] - y[0] || x[1] - y[1]) : now
-    ca.edited = true
-    save()
-  }
-
-  const allPairs = (count: number) => pairsFor('all', count)
-  const pairsChoice = (pairs: Pairs) => (pairs === 'next' ? 'next' : pairs === 'all' ? 'all' : 'choose')
-
-  /** The row's comparisons written out: "1/4 < 2/3 · 2/3 > 0.5". */
-  function comparisons(row: CompareRow): string {
+  /** The row's answer key: its numbers in order, "0.2 < 1/2 < 1.17". */
+  function answerKey(row: CompareRow): string {
     if (!ca) return ''
     const p = parseCompareRow(row, ca.compare)
-    if (!p) return ''
-    return p.pairs.map(([i, j]) => comparisonText(p.numbers[i], p.numbers[j])).join(' · ')
+    return p ? orderText(p.numbers) : ''
   }
-
-  const pairName = (row: CompareRow, [i, j]: [number, number]) => `${row.numbers[i] || '?'} and ${row.numbers[j] || '?'}`.replace(/-/g, '−')
 
   function setMixed(on: boolean) {
     if (!pa) return
@@ -405,6 +384,15 @@
     }
   }
 </script>
+
+<!-- What each Numbers chip allows, written small: ½ stacked, 1½, 3, 0.5. -->
+{#snippet formGlyph(form: Form)}
+  <span class="glyph" aria-hidden="true">
+    {#if form === 'whole'}3{:else if form === 'decimal'}0.5{:else}
+      {#if form === 'mixed'}<span class="glyph-whole">1</span>{/if}<span class="glyph-frac"><span>1</span><span>2</span></span>
+    {/if}
+  </span>
+{/snippet}
 
 {#snippet rangeRow(name: string, set: (from: number, to: number) => void, range: Range, limits: Range, help: string)}
   <div class="range-row" role="group" aria-label={name}>
@@ -555,6 +543,7 @@
                   {#each FORMS as form (form)}
                     <label class="form-box" class:on={ca.plan.forms[form]}>
                       <input type="checkbox" checked={ca.plan.forms[form]} onchange={(event) => setForm(form, event.currentTarget.checked)} />
+                      {@render formGlyph(form)}
                       {FORM_LABELS[form]}
                     </label>
                   {/each}
@@ -1000,40 +989,22 @@
           {:else if ca}
             {#each ca.problems as row, i (i)}
               {@const issues = compareIssues(row, ca.compare)}
-              {@const fewest = fewestNumbers(ca.compare)}
-              <li class="row" class:faulty={issues.length > 0}>
+              <li class="row compare-row" class:faulty={issues.length > 0}>
                 <span class="n" aria-hidden="true">{i + 1}</span>
-                <span class="sentence numbers" role="group" aria-label={`Problem ${i + 1}`}>
-                  {#each row.numbers as text, k (k)}
-                    {@const bad = issues.some((issue) => issue.index === k)}
-                    <span class="number-box">
-                      <input
-                        class="num factor"
-                        class:invalid={bad}
-                        type="text"
-                        autocomplete="off"
-                        spellcheck="false"
-                        placeholder={['1/4', '2/3', '0.5', '1 1/2'][k]}
-                        aria-label={`Problem ${i + 1}: number ${k + 1}`}
-                        aria-invalid={bad ? 'true' : undefined}
-                        value={text}
-                        oninput={(event) => setNumber(i, k, event.currentTarget.value)}
-                      />
-                      {#if row.numbers.length > fewest}
-                        <button type="button" class="drop" aria-label={`Take number ${k + 1} out of problem ${i + 1}`} onclick={() => removeNumber(i, k)}>
-                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
-                        </button>
-                      {/if}
-                    </span>
-                  {/each}
-                  {#if row.numbers.length < MAX_NUMBERS}
-                    <button type="button" class="more" aria-label={`Add a number to problem ${i + 1}`} onclick={() => addNumber(i)}>
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-                    </button>
-                  {/if}
-                </span>
+                <input
+                  class="list"
+                  class:invalid={issues.length > 0}
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="1/2, 1.17, 0.2"
+                  aria-label={`Problem ${i + 1}: numbers, separated by commas`}
+                  aria-invalid={issues.length ? 'true' : undefined}
+                  value={rowText(row)}
+                  oninput={(event) => setRowText(i, event.currentTarget.value)}
+                />
                 <span class="answer">
-                  {#if !issues.length && ca.compare}<strong>{comparisons(row)}</strong>{/if}
+                  {#if !issues.length && ca.compare}<strong>{answerKey(row)}</strong>{/if}
                 </span>
                 <button
                   type="button"
@@ -1044,31 +1015,6 @@
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
                 </button>
-                {#if ca.compare && row.numbers.length > 2}
-                  <div class="pairs">
-                    <label class="pairs-pick">
-                      Compare
-                      <select value={pairsChoice(row.pairs)} onchange={(event) => setPairs(i, event.currentTarget.value)}>
-                        <option value="next">Each with the next</option>
-                        <option value="all">Every pair</option>
-                        <option value="choose">Choose pairs</option>
-                      </select>
-                    </label>
-                    {#if Array.isArray(row.pairs)}
-                      {@const chosen = pairsFor(row.pairs, row.numbers.length)}
-                      {#each allPairs(row.numbers.length) as pair (pair.join())}
-                        <label class="pair">
-                          <input
-                            type="checkbox"
-                            checked={chosen.some(([a, b]) => a === pair[0] && b === pair[1])}
-                            onchange={(event) => togglePair(i, pair, event.currentTarget.checked)}
-                          />
-                          {pairName(row, pair)}
-                        </label>
-                      {/each}
-                    {/if}
-                  </div>
-                {/if}
                 {#if issues.length}
                   <div class="issues" role="alert">
                     {#each issues as issue, n (n)}
@@ -1764,101 +1710,32 @@
     color: var(--go);
   }
 
-  .numbers {
-    flex-wrap: wrap;
-  }
-
-  .number-box {
-    position: relative;
-    display: inline-flex;
-  }
-
-  .number-box .drop {
-    position: absolute;
-    top: -8px;
-    right: -8px;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 1px 4px #2b2b3a33;
-    color: var(--ink-soft);
-    cursor: pointer;
-    opacity: 0;
-    display: grid;
-    place-items: center;
-  }
-
-  .number-box:hover .drop,
-  .number-box:focus-within .drop,
-  .drop:focus-visible {
-    opacity: 1;
-  }
-
-  @media (hover: none) {
-    .number-box .drop {
-      opacity: 1;
-    }
-  }
-
-  .drop svg,
-  .more svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.6;
-    stroke-linecap: round;
-  }
-
-  .more {
-    width: 32px;
-    height: 32px;
-    border: 2px dashed #2b2b3a33;
-    border-radius: 8px;
-    background: none;
-    color: var(--go);
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-  }
-
-  .more:hover {
-    border-color: var(--go);
-  }
-
-  .pairs {
-    grid-column: 2 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 14px;
-    color: var(--ink-soft);
-    font: 400 14px/1.3 var(--font-text);
-  }
-
-  .pairs-pick {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .pairs select {
-    padding: 4px 8px;
-    border: 2px solid #2b2b3a1f;
-    border-radius: 8px;
+  /* Comparing numbers: one comma-separated list per problem, the answer key beside it. */
+  .list {
+    width: 100%;
+    min-width: 0;
+    height: 42px;
+    padding: 0 12px;
+    border: 2px dashed #2b2b3a40;
+    border-radius: 12px;
     background: #fff;
     color: var(--ink);
-    font: inherit;
+    font: 600 17px/1 var(--font);
   }
 
-  .pair {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    color: var(--ink);
+  /* The answer keys in one column, so the lists line up. */
+  .compare-row {
+    grid-template-columns: 32px minmax(0, 1fr) 14em 36px;
+  }
+
+  .compare-row .answer {
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .list.invalid {
+    border-style: solid;
+    border-color: #d9363e;
   }
 
   .forms {
@@ -1884,6 +1761,42 @@
     border-radius: 999px;
     font: 600 15px/1.2 var(--font);
     cursor: pointer;
+  }
+
+  .glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-width: 24px;
+    height: 26px;
+    color: var(--ink-soft);
+    font: 700 14px/1 var(--font-text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .glyph-whole {
+    font-size: 15px;
+  }
+
+  .glyph-frac {
+    display: inline-grid;
+    justify-items: center;
+    font-size: 11px;
+    line-height: 1;
+  }
+
+  .glyph-frac span:first-child {
+    padding: 0 1px 1px;
+    border-bottom: 1.5px solid currentColor;
+  }
+
+  .glyph-frac span:last-child {
+    padding-top: 1px;
+  }
+
+  .form-box.on .glyph {
+    color: var(--go);
   }
 
   .form-box.on {
@@ -1992,6 +1905,21 @@
     .sentence {
       font-size: 16px;
       gap: 6px;
+    }
+
+    .compare-row {
+      grid-template-columns: minmax(0, 1fr) 32px;
+    }
+
+    .compare-row .answer {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      white-space: normal;
+      line-height: 1.3;
+    }
+
+    .compare-row .answer:empty {
+      display: none;
     }
 
     .modes {

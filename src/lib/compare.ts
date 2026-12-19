@@ -1,6 +1,6 @@
 // Comparing numbers: a problem is 1 to 4 numbers, as the teacher wrote them (fractions,
-// mixed numbers, whole numbers and decimals up to thousandths, all from −10 to 10), and
-// which pairs of them to compare. Each number is built on bars over one shared number
+// mixed numbers, whole numbers and decimals up to thousandths, all from −10 to 10).
+// Each time a student opens it, random pairs that cover every number are compared. Each number is built on bars over one shared number
 // line, plotted with a dot, named, and then compared with others using <, = or >.
 
 export const MIN_VALUE = -10
@@ -26,11 +26,11 @@ export type Num = {
   places: number
 }
 
-/** Which pairs a problem compares: each with the next, every pair, or the teacher's own. */
-export type Pairs = 'next' | 'all' | [number, number][]
-
-/** A problem row as typed in the editor or carried in a link. */
-export type CompareRow = { numbers: string[]; pairs: Pairs }
+/**
+ * A problem row as typed in the editor (one comma-separated list) or carried in a link: its
+ * numbers as written.
+ */
+export type CompareRow = { numbers: string[] }
 
 /** A problem that makes sense: its numbers, and the pairs it compares (none when Compare numbers is off). */
 export type Comparing = { numbers: Num[]; pairs: [number, number][] }
@@ -163,39 +163,58 @@ export function numberIssue(text: string): NumberIssue | null {
 /** Why a row can't be used. Empty exactly when it parses to a valid problem. */
 export function compareIssues(row: CompareRow, compare: boolean): { index: number | null; message: string; suggestion?: string }[] {
   const out: { index: number | null; message: string; suggestion?: string }[] = []
-  row.numbers.forEach((text, index) => {
+  rowNumbers(row).forEach((text, index) => {
     const issue = numberIssue(text)
     if (issue) out.push({ index, ...issue })
   })
   if (out.length) return out
-  const nums = row.numbers.map((t) => parseNumber(t)!)
+  const nums = rowNumbers(row).map((t) => parseNumber(t)!)
   const min = compare ? 2 : 1
   if (nums.length < min) out.push({ index: null, message: compare ? 'Compare at least 2 numbers.' : 'Give at least one number.' })
   if (nums.length > MAX_NUMBERS) out.push({ index: null, message: `A problem has at most ${MAX_NUMBERS} numbers.` })
   nums.forEach((n, i) => {
     if (nums.slice(0, i).some((m) => sameWritten(m, n))) out.push({ index: i, message: `${formatNumber(n)} is in this problem already.` })
   })
-  if (compare && Array.isArray(row.pairs) && nums.length > 2 && !pairsFor(row.pairs, nums.length).length) {
-    out.push({ index: null, message: 'Choose at least one pair to compare.' })
-  }
   return out
 }
 
-/** The pairs a row compares, each as [earlier, later], in order. */
-export function pairsFor(pairs: Pairs, count: number): [number, number][] {
+/** A row's numbers without blanks or padding: "1/2, 1.17,, 0.2" is three numbers. */
+export const rowNumbers = (row: CompareRow) => row.numbers.map((t) => t.trim()).filter((t) => t !== '')
+
+/** A comma-separated list as a row's numbers: "1/2, 1.17, 0.2". */
+export const splitNumbers = (text: string) => rowNumbers({ numbers: text.split(',') })
+
+/**
+ * The fewest pairs that compare every number at least once, chosen at random: 2 numbers
+ * make 1 pair, 3 make 2 pairs sharing a number, 4 make 2 pairs with no number in common.
+ * Each pair is [earlier, later] as the numbers are written, in order of the earlier one.
+ */
+export function coveringPairs(count: number, random: () => number = Math.random): [number, number][] {
   if (count < 2) return []
-  if (count === 2) return [[0, 1]]
-  if (pairs === 'next') return Array.from({ length: count - 1 }, (_, i) => [i, i + 1] as [number, number])
-  const every: [number, number][] = []
-  for (let i = 0; i < count; i++) for (let j = i + 1; j < count; j++) every.push([i, j])
-  if (pairs === 'all') return every
-  return every.filter(([i, j]) => pairs.some(([a, b]) => (a === i && b === j) || (a === j && b === i)))
+  const order = Array.from({ length: count }, (_, i) => i)
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[order[i], order[j]] = [order[j], order[i]]
+  }
+  const picked: [number, number][] = []
+  for (let i = 0; i + 1 < count; i += 2) picked.push([order[i], order[i + 1]])
+  // An odd one out is compared with one of the others.
+  if (count % 2) picked.push([order[count - 1], order[Math.floor(random() * (count - 1))]])
+  return picked
+    .map(([a, b]) => (a < b ? [a, b] : [b, a]) as [number, number])
+    .sort((p, q) => p[0] - q[0] || p[1] - q[1])
 }
 
-export function parseCompareRow(row: CompareRow, compare: boolean): Comparing | null {
+export function parseCompareRow(row: CompareRow, compare: boolean, random: () => number = Math.random): Comparing | null {
   if (compareIssues(row, compare).length) return null
-  const numbers = row.numbers.map((t) => parseNumber(t)!)
-  return { numbers, pairs: compare ? pairsFor(row.pairs, numbers.length) : [] }
+  const numbers = rowNumbers(row).map((t) => parseNumber(t)!)
+  return { numbers, pairs: compare ? coveringPairs(numbers.length, random) : [] }
+}
+
+/** The numbers in order as an answer key: "0.2 < 1/2 < 1.17", or "0.5 = 1/2 < 0.95". */
+export function orderText(numbers: Num[]): string {
+  const sorted = [...numbers].sort(compareNums)
+  return sorted.map((n, i) => (i ? `${signFor(sorted[i - 1], n)} ${formatNumber(n)}` : formatNumber(n))).join(' ')
 }
 
 // ——— the number line ———

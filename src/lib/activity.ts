@@ -12,7 +12,7 @@ import { DEFAULT_PLAN, MAX_PROBLEMS, parsePlan, makeProblems, planFits, storePla
 import { isValidProblem, modeFromParams, problemFromParams, type Mode, type Problem } from './problem'
 import { DEFAULT_COLOURS, isColour, parseRow, type Colour, type Colours, type Product, type ProductRow } from './product'
 import { parseDivisionRow, type Division, type DivisionRow } from './division'
-import { parseCompareRow, type CompareRow, type Comparing, type Pairs } from './compare'
+import { parseCompareRow, rowNumbers, type CompareRow, type Comparing } from './compare'
 import {
   comparePlanFits,
   DEFAULT_COMPARE_PLAN,
@@ -88,13 +88,13 @@ export type DivisionActivity = Shared & {
 /** A Comparing numbers activity. */
 export type CompareActivity = Shared & {
   kind: 'comparing'
-  /** Each problem's numbers as written ("2/3", "-1 1/2", "0.25") and its pairs; a row may not parse yet while it's typed. */
+  /** Each problem's numbers as written ("2/3", "-1 1/2", "0.25"); a row may not parse yet while it's typed. */
   problems: CompareRow[]
   /** The bars' shade. */
   colour: Colour
   /** Strip labels: off to start with. */
   labels: boolean
-  /** Compare numbers: each problem's comparisons. On to start with; off, students only build and plot. */
+  /** Compare numbers: random pairs covering each problem's numbers. On to start with; off, students only build and plot. */
   compare: boolean
   plan: ComparePlan
 }
@@ -210,7 +210,7 @@ export function remakeProblems(activity: Activity, count: number, random: () => 
 export function addProblems(activity: Activity, count: number, random: () => number = Math.random) {
   if (activity.kind === 'comparing') {
     const made = makeCompareRows(activity.plan, count, random, fewestNumbers(activity.compare))
-    activity.problems.push(...(made.length ? made : [{ numbers: ['', ''], pairs: 'next' as Pairs }]))
+    activity.problems.push(...(made.length ? made : [{ numbers: [''] }]))
   } else if (activity.kind === 'dividing') {
     const made = makeDivisionRows(activity.plan, count, random)
     activity.problems.push(...(made.length ? made : [{ a: '', b: '' }]))
@@ -237,7 +237,7 @@ export function studentProblems(
 ): Problem[] | Product[] | Division[] | Comparing[] {
   const size = activity.problems.length || SET_SIZE
   if (activity.kind === 'comparing') {
-    const parse = (row: CompareRow) => parseCompareRow(row, activity.compare)
+    const parse = (row: CompareRow) => parseCompareRow(row, activity.compare, random)
     const own = activity.problems.map(parse).filter((p): p is Comparing => p !== null)
     if (!activity.perStudent) return own
     const fresh = makeCompareRows(activity.plan, size, random, fewestNumbers(activity.compare))
@@ -278,8 +278,8 @@ export type StoredActivity = {
    * The problems. Fraction of a whole: [numerator, denominator, whole], null for a number
    * not typed yet. Multiplying fractions: the two factors as written, ["2 1/3", "3/4"].
    * Dividing fractions: the dividend and divisor as written, ["1 1/2", "3/4"].
-   * Comparing numbers: the numbers as written, then the pairs when they aren't each with
-   * the next: [["1/4", "2/3", "0.5"], "a"] for every pair, or [[...], [[0, 2]]] for chosen ones.
+   * Comparing numbers: the numbers as written, [["1/4", "2/3", "0.5"]]. Older links may
+   * carry the pairs to compare after them; those are ignored, as pairs are now random.
    */
   p: unknown[][]
   /** Fraction of a whole's item, or "mixed"; a donut when it's missing. */
@@ -310,7 +310,7 @@ export function toStored(activity: Activity): StoredActivity {
   const letter = KIND_LETTERS[activity.kind]
   if (letter) stored.t = letter
   if (activity.kind === 'comparing') {
-    stored.p = activity.problems.map(({ numbers, pairs }) => (pairs === 'next' ? [numbers] : [numbers, pairs === 'all' ? 'a' : pairs]))
+    stored.p = activity.problems.map((row) => [rowNumbers(row)])
     stored.g = storeComparePlan(activity.plan)
     if (activity.colour !== DEFAULT_BAR_COLOUR) stored.c = [activity.colour]
     if (activity.labels !== DEFAULT_LABELS.comparing) stored.s = activity.labels ? 1 : 0
@@ -359,9 +359,8 @@ export function fromStored(data: unknown, { forStudent = false } = {}): Activity
   if (kindName === 'comparing') {
     const compare = d.q !== 0
     const problems: CompareRow[] = rows
-      .map(([numbers, pairs]) => ({
+      .map(([numbers]) => ({
         numbers: (Array.isArray(numbers) ? numbers : []).map((n) => (typeof n === 'string' ? n : '')).slice(0, 4),
-        pairs: readPairs(pairs),
       }))
       .filter((row) => !forStudent || parseCompareRow(row, compare) !== null)
       .slice(0, MAX_PROBLEMS)
@@ -428,15 +427,6 @@ export function fromStored(data: unknown, { forStudent = false } = {}): Activity
     item,
     plan: d.g ? parsePlan(d.g) : { ...DEFAULT_PLAN },
   }
-}
-
-/** A Comparing numbers row's pairs read back: "a" for every pair, a list of chosen pairs, or each with the next. */
-function readPairs(value: unknown): Pairs {
-  if (value === 'a') return 'all'
-  if (!Array.isArray(value)) return 'next'
-  return value
-    .filter((pair): pair is [number, number] => Array.isArray(pair) && pair.length === 2 && pair.every((i) => Number.isInteger(i) && i >= 0 && i < 4))
-    .map(([a, b]) => [a, b] as [number, number])
 }
 
 /** The student link's copy: the plan only when each student gets their own problems. */

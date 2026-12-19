@@ -27,7 +27,7 @@ An activity's problems, worked one after another in order, with "Problem 3 of 5"
 _Avoid_: Practice set (Digit Drills' word, which keeps a score), quiz, round
 
 **Problem settings**:
-The editor's settings that make an activity's problems: for Fraction of a whole, a **Denominator** range, a **Total** range, **Unit fractions only** and **How many** (5 to start with); for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**; for Comparing numbers, **Numbers** (Fractions, Mixed numbers, Whole numbers, Decimals), a **Denominator** range, a **Decimal places** range (1 to 3), **Numbers per problem** (2 to 4, or 1 to 4 with **Compare numbers** off), **Compare numbers**, **Numbers between** (−10 to 10, 0 to 3 to start with) and **Include equal pairs**. Any problem can also be typed by hand. Problems made from the settings are always in simplest form.
+The editor's settings that make an activity's problems: for Fraction of a whole, a **Denominator** range, a **Total** range, **Unit fractions only** and **How many** (5 to start with); for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**; for Comparing numbers, **Numbers** (Fractions, Mixed numbers, Whole numbers, Decimals), a **Denominator** range, a **Decimal places** range (1 to 3), **Numbers per problem** (2 to 4, or 1 to 4 with **Compare numbers** off), **Compare numbers**, **Numbers between** (−10 to 10, 0 to 3 to start with) and **Include equal pairs**. Any problem can also be typed by hand; a Comparing numbers problem is typed as one comma-separated list ("1/2, 1.17, 0.2"), shown beside its **answer key**, the numbers in order ("0.2 < 1/2 < 1.17", with = for equal ones). Problems made from the settings are always in simplest form.
 _Avoid_: Generator, filters
 
 **Randomize per student**:
@@ -314,7 +314,7 @@ The step where the student types the number they built, in a box under its dot, 
 _Avoid_: Label (that's what it becomes), answer
 
 **Comparison**:
-One pair of a problem's plotted numbers, asked as "Compare 1/4 and 2/3!". The student taps both numbers on the line, then picks <, = or > for "1/4 ◻ 2/3", in the order the question wrote them. A problem compares each number with the next to start with; a teacher can choose every pair, or which pairs.
+One pair of a problem's plotted numbers, asked as "Compare 1/4 and 2/3!". The student taps both numbers on the line, then picks <, = or > for "1/4 ◻ 2/3", in the order the question wrote them. There's no choosing pairs: each time a student opens the link (and in Watch), a problem's pairs are picked at random, the fewest that compare every number at least once: 2 numbers make 1 pair, 3 make 2 pairs sharing a number, 4 make 2 pairs with no number in common. Older links that chose pairs still open; their pairs are ignored.
 _Avoid_: Question (that's the first step), pair (in page copy)
 
 **Compare numbers** (Comparing numbers setting):

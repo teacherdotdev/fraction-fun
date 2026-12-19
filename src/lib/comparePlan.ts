@@ -1,7 +1,7 @@
 // Comparing numbers' problem settings, and making a problem set from them. Every number
 // made is in simplest form, isn't 0, and lies in the Numbers between range; numbers in
 // one problem are never written the same, and only equal in value with Include equal
-// pairs on (1/2 and 0.5), side by side so they're compared.
+// pairs on (1/2 and 0.5).
 
 import { fitRange, type Range } from './plan'
 import {
@@ -226,7 +226,7 @@ export function makeCompareRows(plan: ComparePlan, count: number, random: () => 
     for (let tries = 0; tries < 10 && rows.some((r) => r.numbers.join() === numbers.join()); tries++) {
       numbers = makeNumbers(plan, size, random).map(plainNumber)
     }
-    rows.push({ numbers, pairs: 'next' })
+    rows.push({ numbers })
   }
   return rows
 }
