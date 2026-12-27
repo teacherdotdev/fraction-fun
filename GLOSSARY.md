@@ -250,7 +250,7 @@ In 2 ÷ 3/4 = 2 2/3: what's divided (2, a whole number, fraction or mixed number
 _Avoid_: Top, bottom, answer (for quotient in page copy)
 
 **Bar**:
-How a **whole** is drawn in Dividing fractions and Comparing numbers, cut into equal strips. The student adds them with the **Add** button (just "Add": the count under the number already says "whole" or "wholes"), in Dividing fractions and Comparing numbers alike; a number is a row of bars laid end to end. Students see "whole", never "bar".
+How a **whole** is drawn in Dividing fractions and Comparing numbers, cut into equal strips. The student adds them with the **Add** button in Dividing fractions (just "Add": the count under the number already says "whole" or "wholes"), and with the **+ spots** in Comparing numbers; a number is a row of bars laid end to end. Students see "whole", never "bar".
 _Avoid_: Block, tape, rectangle
 
 **Strip label**:
@@ -297,6 +297,10 @@ _Avoid_: Comparing fractions (decimals are in it too), ordering
 The line under the bars that every number in a problem is plotted on. While a number's wholes are cut and shaded, only the part under them shows, from 0 to the wholes built so far, growing as wholes are added; from **Place** on it's shown in full. It always shows 0, and runs from the whole just below the problem's smallest number to the whole just above its largest; numbers are from −10 to 10. It's the same line for the whole problem and, in full, never rescales, so a plotted number never moves. One bar is exactly one whole of it.
 _Avoid_: Axis, scale
 
+**+ spot**:
+One of the two dashed outlines at Bars, left and right of the wholes, that adds a whole on its side of 0: left is negative, right is positive. Bars starts with no wholes, just the two spots either side of a dashed line at 0. Wholes can go on both sides, but a number's are all on one: Check! hints "Is −2.4 more than 0 or less than 0?" when any is on the wrong side. A whole's **×**, at its upper right, takes it away; it shows on hover (on a touch screen, on the whole last tapped or added). The count of wholes, both sides together, is under the line. Keys: ← and → add on their own side, − takes back the last.
+_Avoid_: Ghost, placeholder, Add button (that's Dividing fractions')
+
 **Tick**:
 A mark on the number line. Every whole has a labelled one. At **Place** the bars' cut lines drop onto the line as ticks (a decimal's finer ticks too, zoomed in as its cut steps were), and they fade with the bars once the number is named.
 _Avoid_: Notch, mark (on its own)
@@ -306,7 +310,7 @@ The point that shows where a number is. It appears at 0 at **Place**, and when t
 _Avoid_: Ball, marker, point
 
 **Negative number**:
-A number below 0, built leftward from 0: each whole added goes to the left, the last one is cut for the fraction part, and shading fills from 0 outward, so at Place the dot hops left. Its bars are the same colour as a positive number's; the direction and the minus sign tell them apart.
+A number below 0, built leftward from 0: its wholes are added with the + spot left of 0, the last one is cut for the fraction part, and shading fills from 0 outward, so at Place the dot hops left. Its bars are the same colour as a positive number's; the direction and the minus sign tell them apart.
 _Avoid_: Minus number
 
 **Place**:
@@ -330,7 +334,7 @@ The camera moving in on one part of the bars so its strips are big enough to tap
 _Avoid_: Magnify, close-up
 
 **Comparing numbers steps**:
-For each number in turn: **Question**, **Bars**, **Shade**, then for a decimal **Hundredths cut**, **Hundredths shade**, **Thousandths cut** and **Thousandths shade** as it needs them, each zooming into the strip it cuts, then **Place** and **Name**. While the wholes are worked, the number line under them runs only from 0 to the wholes built so far (0 to 2 for two wholes, −2 to 0 for a negative number), with no dots; at Place it runs out to the whole problem's range and the cuts drop onto it as ticks.
+For each number in turn: **Question**, **Bars**, **Shade**, then for a decimal **Hundredths cut**, **Hundredths shade**, **Thousandths cut** and **Thousandths shade** as it needs them, each zooming into the strip it cuts, then **Place** and **Name**. While the wholes are worked, the number line under them covers only the wholes built so far (0 to 2 for two wholes, −2 to 0 for two left of 0), with no dots; at Place it runs out to the whole problem's range and the cuts drop onto it as ticks.
 
 A **decimal** is built place by place: its wholes, then tenths (Bars and Shade), then hundredths, then thousandths. Each step's prompt names the number so far and lights up just the digit it builds, in the prompt and the island: "Show 2.35. Start with 2 wholes." (the 2 lit), "Cut into tenths to show 0.9.", "Shade 9 tenths: 0.9.", "Cut this tenth into hundredths.", "Shade 5 hundredths: 0.95." After each place is shaded right there's a beat, "0.9 shaded!", before the camera zooms into the next strip. A 0 digit keeps its steps: 0.305 is "Shade 0 hundredths: 0.30.", right with nothing shaded. Hints go digit by digit too ("0.95 has 9 tenths. Shade 9 of them."). Then one **Compare** step for each comparison (none when **Compare numbers** is off), and **Answer**.
 

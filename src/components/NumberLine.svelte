@@ -3,7 +3,7 @@
   export type Plotted = { n: number; value: number; text: string }
 
   /** Where the camera looks: the whole line, the last bar, or a sub's strip (from 0, unsigned). */
-  export type Focus = { kind: 'line' } | { kind: 'last'; minWhole: number } | { kind: 'span'; from: number; size: number }
+  export type Focus = { kind: 'line' } | { kind: 'wholes' } | { kind: 'last'; minWhole: number } | { kind: 'span'; from: number; size: number }
 </script>
 
 <script lang="ts">
@@ -28,7 +28,7 @@
     /** The number being built, or null between numbers. */
     current: { n: number; negative: boolean; build: Build } | null
     /** Bars: ‹ › over each bar. */
-    onCut?: (bar: number, delta: number) => void
+    onCut?: (side: number, bar: number, delta: number) => void
     cutPulse?: Map<number, 'down' | 'up'>
     /** Shade: a tap (or drag) on a strip, counted outward from 0. */
     onStrip?: (flat: number, how: 'tap' | 'drag', on: boolean) => void
@@ -43,6 +43,12 @@
     stops: number[]
     dotAt: number
     focus: Focus
+    /** Bars: a dashed + spot either side of the wholes, and × on each whole. Sides are 1, right of 0, and −1, left. */
+    adding?: boolean
+    onAdd?: (side: number) => void
+    onRemove?: (side: number, bar: number) => void
+    pulseAdd?: number | null
+    pulseRemove?: number | null
     /** While the wholes are cut and shaded: the line only runs from 0 to the wholes built, with no dots or labels. */
     building?: boolean
     /** Place: a tap on the line, snapped to the nearest tick in reach. */
@@ -76,6 +82,11 @@
     stops,
     dotAt,
     focus,
+    adding = false,
+    onAdd,
+    onRemove,
+    pulseAdd = null,
+    pulseRemove = null,
     building = false,
     onPlace,
     pulseTick = null,
@@ -114,6 +125,11 @@
     }
     if (!current) return home
     const bars = current.build.bars
+    if (focus.kind === 'wholes') {
+      // Every whole, either side of 0, fills the room between the two + spots.
+      const count = ends.to - ends.from
+      return { k: Math.max(1, (width - 2 * (spots.edge + spots.w + spots.gap)) / Math.max(1, count)), cx: (ends.from + ends.to) / 2 }
+    }
     if (focus.kind === 'last' && building) {
       // Just the wholes built so far, filling the view; or the last one, centered, when
       // that would leave its strips too thin.
@@ -154,7 +170,8 @@
       return
     }
     const began = performance.now()
-    const ms = 850
+    // Quicker while adding wholes, so the next can go straight on.
+    const ms = untrack(() => adding) ? 350 : 850
     cancelAnimationFrame(frame)
     const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
     const step = (now: number) => {
@@ -217,7 +234,7 @@
 
   // ——— the number being built ———
   /** Bar `b`'s ends as values on the line: [0, 1] for the first, [−1, 0] going left. */
-  const barEnds = (b: number) => (sign > 0 ? [b, b + 1] : [-(b + 1), -b])
+  const barEnds = (b: number, side = sign) => (side > 0 ? [b, b + 1] : [-(b + 1), -b])
 
   /** The row of wholes' outline from x1 to x2, its corners rounded only at an end that's on screen. */
   function rowOutline(x1: number, x2: number, roundLeft: boolean, roundRight: boolean) {
@@ -240,13 +257,15 @@
   }
 
   /** Strip `s` of a bar cut into `d`, as values: the first strip is the one by 0. */
-  function stripEnds(b: number, s: number, d: number): [number, number] {
+  function stripEnds(b: number, s: number, d: number, side = sign): [number, number] {
     const near = b + s / d
     const far = b + (s + 1) / d
-    return sign > 0 ? [near, far] : [-far, -near]
+    return side > 0 ? [near, far] : [-far, -near]
   }
 
   const bars = $derived(current?.build.bars ?? [])
+  /** Wholes put on the wrong side of 0, while adding. */
+  const others = $derived(current?.build.other ?? [])
   const flatStart = $derived(bars.reduce<number[]>((out, d, i) => [...out, (out[i - 1] ?? 0) + (bars[i - 1] ?? 0)], []))
 
   /** The sub's strips, as values, with which are shaded. */
@@ -287,12 +306,67 @@
     return null
   })
 
+  // ——— adding wholes: + spots, ‹ › and × ———
+  type Whole = { side: number; b: number; d: number }
+  const wholes: Whole[] = $derived([
+    ...bars.map((d, b) => ({ side: sign, b, d })),
+    ...others.map((d, b) => ({ side: -sign, b, d })),
+  ])
+  /** The + spots sit at the view's edges, so they stay put as wholes are added. */
+  const spots = $derived(
+    width < 600 ? { edge: 4, w: 52, gap: 18 } : { edge: MARGIN, w: Math.min(200, width * 0.16), gap: 22 },
+  )
+  /** Wide enough for every whole to have its own ‹ ›; else only the one pointed at or used last. */
+  const roomy = $derived(cam.k >= 170)
+  /** The whole under the mouse, and the last one tapped, cut or added. */
+  let hovered = $state<{ side: number; b: number } | null>(null)
+  let chosen = $state<{ side: number; b: number } | null>(null)
+  const same = (a: { side: number; b: number } | null, w: { side: number; b: number }) => a?.side === w.side && a.b === w.b
+  const active = $derived(
+    wholes.find((w) => same(hovered, w)) ?? wholes.find((w) => same(chosen, w)) ?? wholes[bars.length - 1] ?? wholes[wholes.length - 1],
+  )
+  const sideName = (w: { side: number; b: number }) => `Whole ${w.b + 1}${w.side < 0 ? ' left of 0' : ''}`
+
+  /** The whole at a point, counting the row of buttons over it. */
+  function wholeAt(event: PointerEvent): { side: number; b: number } | null | 'keep' {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const y = event.clientY - rect.top
+    if (y < layout.barsTop - STEPPER || y > layout.barsTop + layout.barH + 6) return null
+    // One ‹ › reaches over its neighbours: moving to it keeps its own whole.
+    if (y < layout.barsTop && !roomy) return 'keep'
+    const v = cam.cx + (event.clientX - rect.left - width / 2) / cam.k
+    if (v <= ends.from || v >= ends.to) return null
+    return { side: v < 0 ? -1 : 1, b: Math.floor(Math.abs(v)) }
+  }
+  function point(event: PointerEvent) {
+    if (!onRemove) return
+    const at = wholeAt(event)
+    if (at === 'keep') return
+    if (event.pointerType === 'mouse') hovered = at
+    else if (event.type === 'pointerdown' && at) chosen = at
+  }
+
+  function add(side: number) {
+    chosen = { side, b: side === sign ? bars.length : others.length }
+    onAdd?.(side)
+  }
+  function cutWhole(w: Whole, delta: number) {
+    chosen = { side: w.side, b: w.b }
+    onCut?.(w.side, w.b, delta)
+  }
+  function remove(w: Whole) {
+    hovered = null
+    chosen = w.b > 0 ? { side: w.side, b: w.b - 1 } : null
+    onRemove?.(w.side, w.b)
+  }
+
   // ——— ticks and their labels ———
   /** The line's ends: the whole problem's, or, while building, 0 and the wholes built so far. */
   const ends = $derived.by(() => {
     if (!building || !current) return { from, to }
     const n = current.build.bars.length
-    return sign > 0 ? { from: 0, to: n } : { from: -n, to: 0 }
+    const m = current.build.other?.length ?? 0
+    return sign > 0 ? { from: -m, to: n } : { from: -n, to: m }
   })
   const wholeTicks = $derived(range(ends.to - ends.from + 1).map((i) => ends.from + i))
 
@@ -448,7 +522,15 @@
   const drop = $derived(layout.lineY - (layout.barsTop + layout.barH / 2))
 </script>
 
-<div class="stage" bind:clientWidth={width} bind:clientHeight={height}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="stage"
+  bind:clientWidth={width}
+  bind:clientHeight={height}
+  onpointermove={point}
+  onpointerdown={point}
+  onpointerleave={() => (hovered = null)}
+>
   {#if width && height}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <svg
@@ -462,6 +544,16 @@
       onpointerup={up}
       onpointercancel={up}
     >
+      {#if adding}
+        <line
+          class="zero-line"
+          x1={sx(0)}
+          x2={sx(0)}
+          y1={layout.barsTop - STEPPER}
+          y2={layout.lineY}
+          transition:fade={{ duration: 200 }}
+        />
+      {/if}
       {#if current}
         {#key current.n}
           <g class="build" in:fade={{ duration: 400, delay: 150 }} out:fade={{ duration: 450 }}>
@@ -505,6 +597,25 @@
                 </g>
               {/if}
             {/each}
+
+            {#if others.length}
+              {@const far = -sign * others.length}
+              {@const x1 = sx(Math.min(0, far))}
+              {@const x2 = sx(Math.max(0, far))}
+              <rect class="bar-fill" x={x1} y={layout.barsTop} width={x2 - x1} height={layout.barH} />
+              {#each others as d, b (b)}
+                {#each range(d) as s (s)}
+                  {#if s > 0}
+                    {@const x = sx(-sign * (b + s / d))}
+                    <line class="strip-line" x1={x} x2={x} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+                  {/if}
+                {/each}
+                {#if b > 0}
+                  <line class="outline join" x1={sx(-sign * b)} x2={sx(-sign * b)} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+                {/if}
+              {/each}
+              <path class="outline" d={rowOutline(x1, x2, true, true)} />
+            {/if}
 
             {#each subs as s (s.level)}
               {#each s.strips as strip (strip.k)}
@@ -629,19 +740,52 @@
 
     <!-- ‹ › over each bar while building it. -->
     {#if onCut && current}
-      {#each bars as d, b (b)}
-        {@const [a, c] = barEnds(b)}
-        {@const x1 = sx(a)}
-        {@const x2 = sx(c)}
-        {@const mid = (x1 + x2) / 2}
-        <!-- Only for a bar whose middle is in view, so two never crowd one edge. -->
-        {#if mid > 60 && mid < width - 60}
-          <div class="stepper" style={`left: ${mid}px; top: ${layout.barsTop - STEPPER + 4}px`}>
-            <button type="button" class:pulse={cutPulse.get(b) === 'down'} aria-label={`Whole ${b + 1}: fewer strips`} disabled={d <= 1} onclick={() => onCut?.(b, -1)}>‹</button>
-            <span class="name">{d === 1 ? "whole" : stripWord(d)}</span>
-            <button type="button" class:pulse={cutPulse.get(b) === 'up'} aria-label={`Whole ${b + 1}: more strips`} onclick={() => onCut?.(b, 1)}>›</button>
+      {#each wholes as w (`${w.side}:${w.b}`)}
+        {#if roomy || w === active}
+          {@const mid = sx(w.side * (w.b + 0.5))}
+          {@const pulse = w.side === sign ? cutPulse.get(w.b) : undefined}
+          <div class="stepper" style={`left: ${Math.max(76, Math.min(width - 76, mid))}px; top: ${layout.barsTop - STEPPER + 4}px`}>
+            <button type="button" class:pulse={pulse === 'down'} aria-label={`${sideName(w)}: fewer strips`} disabled={w.d <= 1} onclick={() => cutWhole(w, -1)}>‹</button>
+            <span class="name">{w.d === 1 ? 'whole' : stripWord(w.d)}</span>
+            <button type="button" class:pulse={pulse === 'up'} aria-label={`${sideName(w)}: more strips`} onclick={() => cutWhole(w, 1)}>›</button>
           </div>
         {/if}
+      {/each}
+    {/if}
+
+    {#if adding && current}
+      <!-- × at a whole's upper right: on the one pointed at, or on a touch screen the one used last. -->
+      {#if onRemove}
+        {#each wholes as w (`${w.side}:${w.b}`)}
+          {@const x1 = sx(w.side > 0 ? w.b : -w.b - 1)}
+          {@const beside = cam.k >= 250}
+          {@const pulse = pulseRemove === w.side && w.b === (w.side === sign ? bars : others).length - 1}
+          <button
+            type="button"
+            class="remove"
+            class:shown={same(hovered, w) || pulse}
+            class:last={w === active && !hovered}
+            class:pulse
+            aria-label={`Remove ${sideName(w).toLowerCase()}`}
+            style={`left: ${beside ? x1 + cam.k - 16 : Math.max(x1 + cam.k / 2, x1 + cam.k - 19)}px; top: ${beside ? layout.barsTop - 24 : layout.barsTop + 19}px`}
+            onclick={() => remove(w)}
+          >
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 2 10 10M10 2 2 10" /></svg>
+          </button>
+        {/each}
+      {/if}
+
+      {#each [-1, 1] as side (side)}
+        <button
+          type="button"
+          class="spot"
+          class:pulse={pulseAdd === side}
+          aria-label={side < 0 ? 'Add a whole left of 0' : 'Add a whole right of 0'}
+          disabled={!onAdd}
+          style={`${side < 0 ? 'left' : 'right'}: ${spots.edge}px; width: ${wholes.length ? spots.w : width / 2 - spots.edge - spots.gap}px; top: ${layout.barsTop}px; height: ${layout.barH}px`}
+          onclick={() => add(side)}
+          transition:fade={{ duration: 200 }}>+</button
+        >
       {/each}
     {/if}
 
@@ -855,6 +999,101 @@
     fill: var(--go);
   }
 
+  .zero-line {
+    stroke: var(--ink);
+    stroke-width: 2;
+    stroke-dasharray: 6 7;
+    stroke-linecap: round;
+    opacity: 0.45;
+  }
+
+  /* Where the next whole goes, on either side of 0. */
+  .spot {
+    position: absolute;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    padding: 0 0 4px;
+    border: 3px dashed #2b2b3a66;
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 700 36px/1 var(--font);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      width 0.3s,
+      border-color 0.15s,
+      color 0.15s;
+  }
+
+  .spot:disabled {
+    cursor: default;
+  }
+
+  @media (hover: hover) {
+    .spot:not(:disabled):hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+  }
+
+  .remove {
+    position: absolute;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--ink);
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    pointer-events: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .remove svg {
+    position: static;
+    stroke: #fff;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+  }
+
+  .remove:hover {
+    background: #d9363e;
+  }
+
+  .remove.shown,
+  .remove:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* No hovering on a touch screen: the whole used last shows its ×. */
+  @media (hover: none) {
+    .remove.last {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
+  .spot.pulse,
+  .remove.pulse {
+    animation: spot-pulse 1s ease-in-out infinite;
+  }
+
+  @keyframes spot-pulse {
+    50% {
+      box-shadow: 0 0 0 6px #ffd23f;
+    }
+  }
+
   .stepper {
     position: absolute;
     transform: translateX(-50%);
@@ -977,8 +1216,14 @@
     .label,
     .label.pulse,
     .strip.pulse,
-    .stepper button.pulse {
+    .stepper button.pulse,
+    .spot.pulse,
+    .remove.pulse {
       animation: none;
+    }
+
+    .spot {
+      transition: none;
     }
   }
 </style>

@@ -116,11 +116,12 @@ export function showPrompt(num: Num, step: CompareStep, build: Build): Segment[]
   const d = digits(num)
   if (part === 'whole') return [{ text: 'Show ' }, ...numberSegments(written, 'whole'), { text: `. Start with ${plural(num.whole, 'whole')}.` }]
   if (step.kind === 'bars') {
-    const how = !num.whole
-      ? 'Cut into tenths'
-      : build.bars.length <= num.whole
+    const how =
+      build.bars.length <= num.whole
         ? 'Add a whole and cut it into tenths'
-        : 'Cut the last whole into tenths'
+        : num.whole
+          ? 'Cut the last whole into tenths'
+          : 'Cut into tenths'
     return [{ text: `${how} to show ` }, ...numberSegments(runningDecimal(num, 1), 0), { text: '.' }]
   }
   if (step.kind === 'shade') {
@@ -198,7 +199,13 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
   const part = num.form === 'decimal' ? `0.${digits(num).join('')}` : `${num.numerator}/${num.denominator}`
   switch (step.kind) {
     case 'bars': {
-      const wrong = ctx.build ? barsWrong(num, ctx.build.bars) : 'count'
+      const wrong = ctx.build ? barsWrong(num, ctx.build.bars, ctx.build.other) : 'count'
+      if (wrong === 'side') {
+        return say([
+          `Is ${written} more than 0 or less than 0?`,
+          `${written} is ${num.negative ? 'less' : 'more'} than 0 → its wholes go to the ${num.negative ? 'left' : 'right'} of 0.`,
+        ])
+      }
       if (wrong === 'fraction') {
         return num.form === 'decimal'
           ? say([`${written} has tenths. What is the last whole cut into?`, `Cut the last whole into tenths.`])
@@ -212,7 +219,9 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
       return say([
         `How many wholes does ${written} need${way}?`,
         num.numerator
-          ? `${written} is ${plural(num.whole, 'whole')}${num.whole ? ' and one more' : ''} for ${part} → ${plural(count, 'whole')}.`
+          ? num.whole
+            ? `${written} is ${plural(num.whole, 'whole')} and one more for ${part} → ${plural(count, 'whole')}.`
+            : `${written} is part of one whole → add 1 whole${way}.`
           : `${written} is ${plural(num.whole, 'whole')}.`,
       ])
     }
@@ -275,6 +284,7 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
 /** What Watch mode needs from the problem on screen. */
 export type ComparePlayer = {
   build(): Build
+  /** Bars: a whole more on the number's own side of 0. */
   addWhole(): void
   removeWhole(): void
   cut(bar: number, delta: number): void

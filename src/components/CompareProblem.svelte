@@ -80,7 +80,7 @@
   const LINE = lineRange(NUMS)
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const range = (n: number) => Array.from({ length: n }, (_, i) => i)
-  const clone = (b: Build): Build => ({ bars: [...b.bars], shade: b.shade, subs: b.subs.map((s) => ({ ...s })) })
+  const clone = (b: Build): Build => ({ bars: [...b.bars], other: [...(b.other ?? [])], shade: b.shade, subs: b.subs.map((s) => ({ ...s })) })
   const EMPTY_BOXES = { whole: '', numerator: '', denominator: '', single: '' }
 
   let at = $state(0)
@@ -158,7 +158,7 @@
   })
 
   const focus: Focus = $derived.by(() => {
-    if (step.kind === 'bars') return { kind: 'last', minWhole: 150 }
+    if (step.kind === 'bars') return { kind: 'wholes' }
     if (step.kind === 'shade') return { kind: 'last', minWhole: 26 * Math.max(...build.bars) }
     if (step.kind === 'subCut' || step.kind === 'subShade') {
       const span = subSpan(build, step.level)
@@ -210,9 +210,7 @@
     if (watch) return ''
     switch (step.kind) {
       case 'bars':
-        return num?.negative
-          ? 'Add wholes going left from 0, then use ‹ › to cut the last one into strips.'
-          : 'Add wholes, then use ‹ › to cut the last one into strips.'
+        return 'Tap + to add wholes on either side of 0, then use ‹\u00a0› to cut the last one into strips.'
       case 'shade':
         if (num?.form !== 'decimal') return 'Tap a strip to shade from 0 up to it.'
         if (!num.whole && !digits(num)[0]) return 'There are no tenths to shade: leave them all white and press Shade!'
@@ -252,12 +250,19 @@
 
   // ——— third hints point the way ———
   const need = $derived(num ? barCount(num) : 0)
-  const pulseAdd = $derived(!!hint?.pulse && step.kind === 'bars' && build.bars.length < need)
-  const pulseRemove = $derived(!!hint?.pulse && step.kind === 'bars' && build.bars.length > need)
+  /** The side of 0 whose + to press, when that's what's next. */
+  const pulseAdd = $derived(
+    hint?.pulse && step.kind === 'bars' && !build.other?.length && build.bars.length < need ? sign : null,
+  )
+  /** The side of 0 whose outermost whole should go. */
+  const pulseRemove = $derived.by(() => {
+    if (!hint?.pulse || step.kind !== 'bars') return null
+    return build.other?.length ? -sign : build.bars.length > need ? sign : null
+  })
 
   const cutPulse = $derived.by(() => {
     const out = new Map<number, 'down' | 'up'>()
-    if (!hint?.pulse || step.kind !== 'bars' || !num || build.bars.length !== need) return out
+    if (!hint?.pulse || step.kind !== 'bars' || !num || build.other?.length || build.bars.length !== need) return out
     const cut = cutFor(num)
     build.bars.forEach((d, b) => {
       const last = b === need - 1 && num.numerator > 0
@@ -409,39 +414,52 @@
   }
 
   // ——— Bars ———
-  /** The most wholes there's room for: as far as the line goes that way. */
-  const room = $derived(sign > 0 ? Math.max(1, LINE.to) : Math.max(1, -LINE.from))
+  /** The most wholes on either side of 0: the same both ways, so it doesn't say which side is right. */
+  const ROOM = Math.max(3, LINE.to, -LINE.from)
+  /** The side of 0 last added to or taken from, for the − key. */
+  let lastSide = 1
+
+  /** The wholes on one side of 0 (1 right, −1 left), and the build with them changed. */
+  const wholesOn = (side: number) => (side === sign ? build.bars : (build.other ?? []))
+  const withWholes = (side: number, wholes: number[]): Build =>
+    side === sign ? { ...build, bars: wholes } : { ...build, other: wholes }
 
   function start() {
     unlockAudio()
     advance(0, at === 0 ? 'intro' : 'whoosh')
   }
 
-  function addWhole() {
+  function addWhole(side: number = sign) {
     if (busy || step.kind !== 'bars') return
-    if (build.bars.length >= room) return play('limit')
-    build = { ...build, bars: [...build.bars, 1] }
-    stepUp(build.bars.length - 1)
+    const wholes = wholesOn(side)
+    if (wholes.length >= ROOM) return play('limit')
+    lastSide = side
+    build = withWholes(side, [...wholes, 1])
+    stepUp(wholes.length)
   }
 
-  function removeWhole() {
+  /** Takes a whole away, the outermost unless told which; the ones past it close up toward 0. */
+  function removeWhole(side: number = sign, bar = wholesOn(side).length - 1) {
     if (busy || step.kind !== 'bars') return
-    if (build.bars.length <= 1) return play('limit')
-    build = { ...build, bars: build.bars.slice(0, -1) }
-    stepDown(build.bars.length - 1)
+    const wholes = wholesOn(side)
+    if (!wholes.length) return play('limit')
+    lastSide = side
+    build = withWholes(side, wholes.filter((_, i) => i !== bar))
+    stepDown(wholes.length - 1)
   }
 
-  function cut(bar: number, delta: number) {
+  function cut(side: number, bar: number, delta: number) {
     if (busy || step.kind !== 'bars') return
-    const next = build.bars[bar] + delta
+    const wholes = wholesOn(side)
+    const next = wholes[bar] + delta
     if (next < 1 || next > MAX_DENOMINATOR) return play('limit')
-    build = { ...build, bars: build.bars.map((d, i) => (i === bar ? next : d)) }
+    build = withWholes(side, wholes.map((d, i) => (i === bar ? next : d)))
     if (delta > 0) stepUp(next - 1)
     else stepDown(next - 1)
   }
 
   function checkBars() {
-    if (!num || barsWrong(num, build.bars)) return miss()
+    if (!num || barsWrong(num, build.bars, build.other)) return miss()
     rulerTicks(build.bars.reduce((sum, d) => sum + d, 0) - 1)
     advance(600)
   }
@@ -660,9 +678,9 @@
     if (step.kind === 'question') unlockAudio()
     void playCompareStep(step, problem, {
       build: () => build,
-      addWhole,
-      removeWhole,
-      cut,
+      addWhole: () => addWhole(),
+      removeWhole: () => removeWhole(),
+      cut: (bar, delta) => cut(sign, bar, delta),
       tapStrip: (k) => onStrip(k),
       subCut,
       tapSub: (k) => onSubStrip(k),
@@ -686,7 +704,12 @@
     if (more || less) {
       event.preventDefault()
       if (watch) return
-      if (step.kind === 'bars') (more ? addWhole : removeWhole)()
+      if (step.kind === 'bars') {
+        // ← and → add on their own side of 0; − takes back the last whole.
+        if (event.key === 'ArrowLeft') addWhole(-1)
+        else if (more) addWhole(1)
+        else removeWhole(wholesOn(lastSide).length ? lastSide : -lastSide)
+      }
       else if (step.kind === 'shade') onStrip(more ? build.shade : build.shade - 1)
       else if (step.kind === 'subCut') subCut(more ? 1 : -1)
       else if (step.kind === 'subShade') onSubStrip(more ? build.subs[step.level].shade : build.subs[step.level].shade - 1)
@@ -864,6 +887,11 @@
             {current}
             onCut={step.kind === 'bars' && !watch && !busy ? cut : step.kind === 'bars' ? () => {} : undefined}
             {cutPulse}
+            adding={step.kind === 'bars'}
+            onAdd={step.kind === 'bars' && !watch && !busy ? addWhole : undefined}
+            onRemove={step.kind === 'bars' && !watch && !busy ? removeWhole : undefined}
+            {pulseAdd}
+            {pulseRemove}
             onStrip={step.kind === 'shade' && !watch && !busy ? onStrip : undefined}
             sub={step.kind === 'subCut' || step.kind === 'subShade' ? { level: step.level, cutting: step.kind === 'subCut' } : null}
             onSubCut={step.kind === 'subCut' && !watch && !busy ? subCut : step.kind === 'subCut' ? () => {} : undefined}
@@ -911,22 +939,11 @@
       <p class="instruction">{instruction || ' '}</p>
     {/if}
     {#if step.kind === 'bars'}
-      {@const count = build.bars.length}
-      {#if watch}
-        <div class="picked" aria-live="polite">
-          {#key count}<span class="number">{count}</span>{/key}
-          <span class="label">{count === 1 ? 'whole' : 'wholes'}</span>
-        </div>
-      {:else}
-        <div class="slot bars">
-          <button type="button" class="pill" class:pulse={pulseRemove} onclick={removeWhole} disabled={count <= 1}>Remove</button>
-          <div class="value" aria-live="polite">
-            {#key count}<span class="number">{count}</span>{/key}
-            <span class="label">{count === 1 ? 'whole' : 'wholes'}</span>
-          </div>
-          <button type="button" class="pill add" class:pulse={pulseAdd} onclick={addWhole}>Add</button>
-        </div>
-      {/if}
+      {@const count = build.bars.length + (build.other?.length ?? 0)}
+      <div class="picked" aria-live="polite">
+        {#key count}<span class="number">{count}</span>{/key}
+        <span class="label">{count === 1 ? 'whole' : 'wholes'}</span>
+      </div>
     {:else if step.kind === 'subShade'}
       {@const k = build.subs[step.level]?.shade ?? 0}
       <div class="picked" aria-live="polite">
@@ -1337,43 +1354,6 @@
     place-items: center;
   }
 
-  .slot.bars {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-  }
-
-  .pill {
-    padding: 12px 20px;
-    border: none;
-    border-radius: 999px;
-    background: var(--ink);
-    color: #fff;
-    font: 700 20px/1 var(--font);
-    box-shadow: 0 5px 0 #00000033;
-    cursor: pointer;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .pill.add {
-    background: var(--accent);
-  }
-
-  .pill:active {
-    transform: translateY(3px);
-    box-shadow: 0 2px 0 #00000033;
-  }
-
-  .pill:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
-
-  .pill.pulse {
-    animation: pill-pulse 1s ease-in-out infinite;
-  }
-
   @keyframes pill-pulse {
     50% {
       transform: scale(1.1);
@@ -1381,19 +1361,10 @@
     }
   }
 
-  .value {
-    display: grid;
-    justify-items: center;
-    min-width: 64px;
-    line-height: 1;
-  }
-
-  .value .number,
   .picked .number {
     font: 700 56px/1 var(--font);
   }
 
-  .value .label,
   .picked .label {
     font: 600 18px/1.2 var(--font);
     color: var(--ink-soft);
@@ -1432,20 +1403,9 @@
       height: 84px;
     }
 
-    .value .number,
     .picked .number {
       font-size: 46px;
     }
-
-    .slot.bars {
-      gap: 10px;
-    }
-
-    .pill {
-      padding: 10px 14px;
-      font-size: 17px;
-    }
-
   }
 
   /* Short screens, such as a Chromebook with its browser bars (about 650px tall): everything round the stage tightens so the bars keep most of the height. */
@@ -1486,11 +1446,9 @@
       height: 78px;
     }
 
-    .value .number,
     .picked .number {
       font-size: 44px;
     }
-
   }
 
   @media (max-height: 720px) and (max-width: 560px) {
@@ -1501,11 +1459,11 @@
 
   @media (prefers-reduced-motion: reduce) {
     .go.big,
-    .wobble,
-    .pill.pulse {
+    .wobble {
       animation: none;
     }
   }
+
   /* A new number's question: the line waits, faded, under the island. */
   .stage.asking {
     opacity: 0.25;

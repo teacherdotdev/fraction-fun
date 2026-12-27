@@ -237,15 +237,17 @@ export function lineRange(numbers: Num[]): { from: number; to: number } {
  * for a negative number), each cut into that many strips; `shade` is how many strips
  * are shaded, counted outward from 0 across the bars. For a decimal's hundredths and
  * thousandths, `subs` cuts the strip just past the shading again, and the next sub's
- * strip just past its own shading.
+ * strip just past its own shading. `other` are wholes put on the wrong side of 0 for
+ * this number, outward from 0 too: only while adding wholes, as none can be there to go on.
  */
 export type Build = {
   bars: number[]
+  other?: number[]
   shade: number
   subs: { denominator: number; shade: number }[]
 }
 
-export const emptyBuild = (): Build => ({ bars: [1], shade: 0, subs: [] })
+export const emptyBuild = (): Build => ({ bars: [], shade: 0, subs: [] })
 
 /** How many bars a number takes: one per whole, and one for its fraction or decimal part. */
 export const barCount = (n: Num) => n.whole + (n.numerator > 0 ? 1 : 0)
@@ -308,7 +310,8 @@ export function subSpan(build: Build, level: number): { from: number; size: numb
 // ——— checks ———
 
 /** Why the bars aren't right yet, or null when they are. */
-export function barsWrong(n: Num, bars: number[]): 'count' | 'fraction' | 'wholes' | null {
+export function barsWrong(n: Num, bars: number[], other: number[] = []): 'side' | 'count' | 'fraction' | 'wholes' | null {
+  if (other.length) return 'side'
   if (bars.length !== barCount(n)) return 'count'
   const cut = cutFor(n)
   const wholes = n.numerator ? bars.slice(0, -1) : bars

@@ -172,6 +172,9 @@ describe('building a number on bars', () => {
     expect(barsWrong(num('3'), [1, 1, 2])).toBe('wholes')
     expect(barsWrong(num('1.25'), [1, 10])).toBeNull()
     expect(barsWrong(num('1.25'), [1, 4])).toBe('fraction')
+    // Any whole on the wrong side of 0 comes first.
+    expect(barsWrong(num('1.25'), [1, 10], [1])).toBe('side')
+    expect(barsWrong(num('1.25'), [1, 10], [])).toBeNull()
   })
 
   it('shades from 0 outward: wholes, then the fraction (or the tenths)', () => {
@@ -241,6 +244,10 @@ describe('the steps', () => {
     expect(compareHint(p, { kind: 'compare', c: 0 }, 2)?.text).toBe('2 1/3 is further right than 0.5, so it’s bigger.')
     expect(compareHint(problem(['1/2', '0.5']), { kind: 'compare', c: 0 }, 2)?.text).toMatch(/same place/)
     expect(compareHint(problem(['-1 1/2']), { kind: 'bars', n: 0 }, 1)?.text).toBe('How many wholes does −1 1/2 need to the left of 0?')
+    expect(compareHint(problem(['2/3']), { kind: 'bars', n: 0 }, 2, { build: emptyBuild() })?.text).toBe('2/3 is part of one whole → add 1 whole.')
+    const wrongSide = { build: { bars: [], other: [1], shade: 0, subs: [] } }
+    expect(compareHint(problem(['-1 1/2']), { kind: 'bars', n: 0 }, 1, wrongSide)?.text).toBe('Is −1 1/2 more than 0 or less than 0?')
+    expect(compareHint(problem(['-1 1/2']), { kind: 'bars', n: 0 }, 2, wrongSide)?.text).toBe('−1 1/2 is less than 0 → its wholes go to the left of 0.')
     expect(compareHint(p, { kind: 'place', n: 0 }, 1)).toEqual({ text: 'Where does the shading stop?', pulse: false })
     expect(compareHint(p, { kind: 'place', n: 0 }, 3)?.pulse).toBe(true)
     expect(compareHint(problem(['0.35']), { kind: 'subShade', n: 0, level: 0 }, 2)?.text).toBe(
@@ -253,6 +260,7 @@ describe('the steps', () => {
     const lit = (segs: { text: string; lit?: boolean }[]) => segs.filter((x) => x.lit).map((x) => x.text).join('')
     const b = (bars: number[], shade = 0, subs: Build['subs'] = []): Build => ({ bars, shade, subs })
     const n095 = num('0.95')
+    expect(text(showPrompt(n095, { kind: 'bars', n: 0 }, b([])))).toBe('Add a whole and cut it into tenths to show 0.9.')
     expect(text(showPrompt(n095, { kind: 'bars', n: 0 }, b([1])))).toBe('Cut into tenths to show 0.9.')
     expect(lit(showPrompt(n095, { kind: 'bars', n: 0 }, b([1])))).toBe('9')
     expect(text(showPrompt(n095, { kind: 'shade', n: 0 }, b([10])))).toBe('Shade 9 tenths: 0.9.')
