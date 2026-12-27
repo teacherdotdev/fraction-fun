@@ -9,7 +9,6 @@ import {
   digits,
   extraDecimalLevels,
   formatNumber,
-  reach,
   signFor,
   stripsToShade,
   stripWord,
@@ -22,8 +21,8 @@ import {
 
 /**
  * One step of a problem. Each number has its own Question, Bars, Shade, decimal cuts
- * and shades as it needs them, then Place (the number line runs out to its full length and the student taps
- * where the shading stops) and Name; then a Compare step for each comparison, and the Answer.
+ * and shades as it needs them, then Name (its dot was placed by the shading);
+ * then a Compare step for each comparison, and the Answer.
  */
 export type CompareStep =
   | { kind: 'question'; n: number }
@@ -31,7 +30,6 @@ export type CompareStep =
   | { kind: 'shade'; n: number }
   | { kind: 'subCut'; n: number; level: number }
   | { kind: 'subShade'; n: number; level: number }
-  | { kind: 'place'; n: number }
   | { kind: 'name'; n: number }
   | { kind: 'compare'; c: number }
   | { kind: 'answer' }
@@ -43,7 +41,7 @@ export function compareStepsFor(p: Comparing): CompareStep[] {
     for (let level = 0; level < extraDecimalLevels(num); level++) {
       out.push({ kind: 'subCut', n, level }, { kind: 'subShade', n, level })
     }
-    out.push({ kind: 'place', n }, { kind: 'name', n })
+    out.push({ kind: 'name', n })
   })
   p.pairs.forEach((_, c) => out.push({ kind: 'compare', c }))
   out.push({ kind: 'answer' })
@@ -149,12 +147,6 @@ export function shadedBeat(num: Num, step: CompareStep): string | null {
   return null
 }
 
-/** "Place 2/3 on the number line." */
-export const placeQuestion = (num: Num) => `Place ${formatNumber(num)} on the number line.`
-
-/** Where the shading of a build stops, as a value on the line (left of 0 for a negative number). */
-export const placeValue = (num: Num, build: Build) => (num.negative ? -1 : 1) * reach(build)
-
 /** "Compare 1/4 and 2/3!" */
 export const compareQuestion = (p: Comparing, c: number) =>
   `Compare ${formatNumber(p.numbers[p.pairs[c][0]])} and ${formatNumber(p.numbers[p.pairs[c][1]])}!`
@@ -255,16 +247,6 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
         `The ${step.level === 0 ? 'second' : 'third'} digit after the point is ${d} → shade ${d} ${subWord(step.level, d)}.`,
       ])
     }
-    case 'place':
-      return {
-        text:
-          level === 1
-            ? 'Where does the shading stop?'
-            : level === 2
-              ? 'Look straight down from the end of the shading to the line.'
-              : 'Tap the tick right under the end of the shading.',
-        pulse: level >= 3,
-      }
     case 'name':
       return say([
         'What number did you build? Write it like the question does.',
@@ -295,8 +277,6 @@ export type ComparePlayer = {
   subCut(delta: number): void
   /** Hundredths and thousandths shade: a tap on one of the sub's strips. */
   tapSub(strip: number): void
-  /** Place: a tap on the number line at this value. */
-  tapPlace(value: number): void
   /** Name: fills the boxes. */
   setName(boxes: { whole: string; numerator: string; denominator: string; single: string }): void
   /** Compare: a tap on a number's label. */
@@ -359,7 +339,7 @@ export async function playCompareStep(step: CompareStep, p: Comparing, player: C
       const num = p.numbers[step.n]
       await player.wait(300)
       const goal = stripsToShade(num, player.build().bars)
-      // One strip at a time, so the dot hops along.
+      // One strip at a time, so the dot moves along with it.
       for (let n = 0; player.build().shade !== goal; n += 1) {
         if (!player.current()) return
         const at = player.build().shade
@@ -389,16 +369,9 @@ export async function playCompareStep(step: CompareStep, p: Comparing, player: C
       }
       return done(450)
     }
-    case 'place': {
-      // The line runs out to its full length first. A right tap moves on by itself.
-      await player.wait(1100)
-      if (!player.current()) return
-      player.tapPlace(placeValue(p.numbers[step.n], player.build()))
-      return
-    }
     case 'name': {
-      // The camera pulls back out first.
-      await player.wait(700)
+      // The camera pulls back out and the other points come in first; then it's asked.
+      await player.wait(1700)
       if (!player.current()) return
       player.setName(nameBoxes(p.numbers[step.n]))
       return done(700)

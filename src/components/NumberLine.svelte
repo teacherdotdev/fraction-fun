@@ -10,8 +10,8 @@
   // Comparing numbers' stage: one number line for the whole problem, with the wholes of
   // the number being built laid out over it from 0 (leftward for a negative number).
   // While the wholes are cut and shaded the line only runs from 0 to the wholes built so
-  // far, with a tick under every cut; at Place it runs out to its full length, and a right tap where the shading
-  // stops makes the dot hop there one strip at a time. Named numbers keep their dot and
+  // far, with a tick under every cut; at Name it runs out to its full length. From Shade on, a line down from the
+  // end of the shading meets it at the dot. Named numbers keep their dot and
   // label. The camera can zoom into the last whole (strips too thin to tap on a phone) or
   // into a tenth or hundredth being cut again; it draws everything in screen pixels, so
   // outlines stay crisp at any zoom.
@@ -39,9 +39,8 @@
     onSubStrip?: (strip: number, how: 'tap' | 'drag', on: boolean) => void
     /** A strip to pulse on the third hint: flat across bars, or a sub's strip. */
     pulseStrip?: { sub: boolean; strip: number } | null
-    /** Every place the dot can stop, in order, and where it is now: it hops between them. */
-    stops: number[]
-    dotAt: number
+    /** The end of the shading, as a value: the dot, with a line down through the wholes to it. */
+    dot?: number | null
     focus: Focus
     /** Bars: a dashed + spot either side of the wholes, and × on each whole. Sides are 1, right of 0, and −1, left. */
     adding?: boolean
@@ -53,10 +52,6 @@
     pulseRemove?: number | null
     /** While the wholes are cut and shaded: the line only runs from 0 to the wholes built, with no dots or labels. */
     building?: boolean
-    /** Place: a tap on the line, snapped to the nearest tick in reach. */
-    onPlace?: (value: number) => void
-    /** Place's third hint: the tick to tap. */
-    pulseTick?: number | null
     /** Compare: labels the student can tap, and the ones picked. */
     onLabel?: (n: number) => void
     picked?: Set<number>
@@ -81,8 +76,7 @@
     subPulse = null,
     onSubStrip,
     pulseStrip = null,
-    stops,
-    dotAt,
+    dot = null,
     focus,
     adding = false,
     bothSides = true,
@@ -91,8 +85,6 @@
     pulseAdd = null,
     pulseRemove = null,
     building = false,
-    onPlace,
-    pulseTick = null,
     onLabel,
     picked = new Set(),
     pulseLabels = new Set(),
@@ -121,44 +113,23 @@
   /** The thinnest strip, in pixels, worth keeping the wholes' size for at Shade. */
   const TAPPABLE = 17
   /** The space the + spots leave for the wholes, and so how big `count` of them are. */
-  const addingRoom = $derived.by(() => {
-    const right = spots.edge + spots.w + spots.gap
-    const left = bothSides ? right : Math.max(spots.edge, 20)
-    return { left, k: (count: number) => Math.max(1, (width - left - right) / Math.max(1, count)) }
-  })
+  const addingK = (count: number) => Math.max(1, (width - 2 * (spots.edge + spots.w + spots.gap)) / Math.max(1, count))
 
   const target = $derived.by(() => {
     if (!width) return home
-    const view = (k: number, cx: number) => {
-      // Never show past the line's ends more than a margin.
-      const half = width / 2 / k
-      const lo = from - MARGIN / k
-      const hi = to + MARGIN / k
-      const c = hi - lo <= 2 * half ? (from + to) / 2 : Math.min(hi - half, Math.max(lo + half, cx))
-      return { k, cx: c }
-    }
     if (!current) return home
     const bars = current.build.bars
     if (focus.kind === 'wholes') {
-      // Every whole, either side of 0, fills the room between the two + spots.
-      // With no + on the left, they start from the view's left edge.
-      const count = ends.to - ends.from
-      const k = addingRoom.k(count)
-      if (!count && bothSides) return { k, cx: 0 }
-      return { k, cx: ends.from + (width / 2 - addingRoom.left) / k }
-    }
-    if (focus.kind === 'last' && building) {
-      // The same size as while they were added, now in the middle; or the last one, zoomed
-      // in on, when its strips would be too thin to tap.
-      const k = addingRoom.k(bars.length)
-      if (k >= TAPPABLE * Math.max(...bars)) return { k, cx: (sign * bars.length) / 2 }
-      return { k: Math.min(focus.minWhole, width - 2 * MARGIN), cx: sign * (bars.length - 0.5) }
+      // Every whole, either side of 0, fills the room between the two + spots. The left
+      // one's room is kept even when it isn't there, so the wholes are in the middle.
+      return { k: addingK(ends.to - ends.from), cx: (ends.from + ends.to) / 2 }
     }
     if (focus.kind === 'last') {
-      if (home.k >= focus.minWhole) return home
-      const k = Math.min(focus.minWhole, width - 2 * MARGIN)
-      const mid = sign * (bars.length - 0.5)
-      return view(k, mid)
+      // The same size as while they were added, now in the middle; or the last one, zoomed
+      // in on, when its strips would be too thin to tap.
+      const k = addingK(bars.length)
+      if (k >= TAPPABLE * Math.max(...bars)) return { k, cx: (sign * bars.length) / 2 }
+      return { k: Math.min(focus.minWhole, width - 2 * MARGIN), cx: sign * (bars.length - 0.5) }
     }
     if (focus.kind === 'span') {
       const k = (width * 0.62) / focus.size
@@ -232,7 +203,7 @@
       item.row = row
       items.push(item)
     }
-    if (nameBox && current) place({ n: -1, x: sx(stops[dotAt] ?? 0), w: nameWidth, row: 0, box: true }, 0)
+    if (nameBox && dot !== null) place({ n: -1, x: sx(dot), w: nameWidth, row: 0, box: true }, 0)
     for (const p of [...plotted].sort((a, b) => a.value - b.value)) {
       place({ n: p.n, x: sx(p.value), w: 16 + 11 * p.text.length, row: 0, box: false })
     }
@@ -333,7 +304,7 @@
     ...bars.map((d, b) => ({ side: sign, b, d })),
     ...others.map((d, b) => ({ side: -sign, b, d })),
   ])
-  /** The + spots sit at the view's edges, so they stay put as wholes are added. */
+  /** The + spots sit in the margins either side of the wholes, always the same size, so they stay put as wholes are added. */
   const spots = $derived(
     width < 600 ? { edge: 4, w: 52, gap: 18 } : { edge: MARGIN, w: Math.min(200, width * 0.16), gap: 22 },
   )
@@ -418,58 +389,6 @@
   }
   const wholeText = (v: number) => (v < 0 ? `−${-v}` : String(v))
 
-  // ——— the dot ———
-  /** Where the dot is drawn, and how high in its hop. */
-  let dot = $state({ x: 0, lift: 0 })
-  let hopFrame = 0
-  let shownAt = -1
-  let shownStops = ''
-
-  $effect(() => {
-    const list = stops
-    const at = dotAt
-    // The same stops come back as a new list whenever the shading changes; only new
-    // places (a new number or level) make the dot jump straight there.
-    const key = list.join(',')
-    if (key !== shownStops || shownAt < 0 || reduceMotion) {
-      shownStops = key
-      shownAt = at
-      cancelAnimationFrame(hopFrame)
-      dot = { x: list[at] ?? 0, lift: 0 }
-      return
-    }
-    if (at === shownAt) return
-    const path: number[] = []
-    const dir = at > shownAt ? 1 : -1
-    for (let i = shownAt + dir; i !== at + dir; i += dir) path.push(i)
-    let fromX = untrack(() => dot.x)
-    let index = 0
-    const per = Math.max(90, 220 - path.length * 12)
-    let began = performance.now()
-    cancelAnimationFrame(hopFrame)
-    const step = (now: number) => {
-      const t = Math.min(1, (now - began) / per)
-      const toX = list[path[index]] ?? 0
-      dot = { x: fromX + (toX - fromX) * t, lift: Math.sin(Math.PI * t) }
-      if (t >= 1) {
-        shownAt = path[index]
-        fromX = toX
-        index++
-        began = now
-        if (index >= path.length) {
-          dot = { x: toX, lift: 0 }
-          return
-        }
-      }
-      hopFrame = requestAnimationFrame(step)
-    }
-    hopFrame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(hopFrame)
-  })
-
-  /** A hop's height: half a strip on screen, never more than 28px. */
-  const hopHeight = $derived(Math.min(28, Math.max(10, ((stops[1] ?? 0) - (stops[0] ?? 0)) * cam.k * 0.4)))
-
   // ——— tapping and dragging ———
   let svg: SVGSVGElement | undefined = $state()
   let drag: { pointer: number; on: boolean; sub: boolean; last: number } | null = null
@@ -495,27 +414,7 @@
   const shadedFlat = (flat: number) => (current ? flat < current.build.shade : false)
   const shadedSub = (k: number) => (current && sub ? k < (current.build.subs[sub.level]?.shade ?? 0) : false)
 
-  /** Place: the tick nearest a tap on the line, if one is close enough; else where it landed. */
-  function placeAt(clientX: number, clientY: number): number | null {
-    if (!svg) return null
-    const rect = svg.getBoundingClientRect()
-    const x = clientX - rect.left
-    const y = clientY - rect.top
-    if (y < layout.lineY - 34 || y > layout.lineY + 44) return null
-    const ticks = [...wholeTicks, ...cutTicks, ...(spanEnds ?? [])].filter((v) => sx(v) > -10 && sx(v) < width + 10)
-    let best: number | null = null
-    for (const v of ticks) if (best === null || Math.abs(sx(v) - x) < Math.abs(sx(best) - x)) best = v
-    if (best !== null && Math.abs(sx(best) - x) <= 22) return best
-    return cam.cx + (x - width / 2) / cam.k
-  }
-
   function down(event: PointerEvent) {
-    if (onPlace) {
-      const v = placeAt(event.clientX, event.clientY)
-      if (v === null) return
-      event.preventDefault()
-      return onPlace(v)
-    }
     const at = hit(event.clientX, event.clientY)
     if (!at) return
     if (at.sub ? !onSubStrip : !onStrip) return
@@ -541,7 +440,7 @@
   }
 
   const labelSize = (w: number, h: number) => Math.min(15, w * 0.36, h * 0.3)
-  const picking = $derived(!!onStrip || !!onSubStrip || !!onPlace)
+  const picking = $derived(!!onStrip || !!onSubStrip)
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -744,14 +643,13 @@
         {/if}
       {/each}
 
-      {#if pulseTick !== null && sx(pulseTick) > -10 && sx(pulseTick) < width + 10}
-        <line class="tick pulse" x1={sx(pulseTick)} x2={sx(pulseTick)} y1={layout.lineY - 14} y2={layout.lineY + 14} />
-      {/if}
-
-      {#if current}
-        <circle class="dot current" cx={sx(dot.x)} cy={layout.lineY - dot.lift * hopHeight} r="10" />
-      {/if}
       </g>
+
+      <!-- The end of the shading carried down to the line: where they cross is the number. -->
+      {#if current && dot !== null}
+        <line class="guide" x1={sx(dot)} x2={sx(dot)} y1={layout.barsTop - 16} y2={layout.lineY + 14} />
+        <circle class="dot current" cx={sx(dot)} cy={layout.lineY} r="10" />
+      {/if}
     </svg>
 
     <!-- ‹ › over each bar while building it. -->
@@ -798,7 +696,7 @@
           class:pulse={pulseAdd === side}
           aria-label={side < 0 ? 'Add a whole left of 0' : 'Add a whole right of 0'}
           disabled={!onAdd}
-          style={`${side < 0 ? 'left' : 'right'}: ${spots.edge}px; width: ${wholes.length ? spots.w : bothSides ? width / 2 - spots.edge - spots.gap : width - spots.edge - spots.gap - Math.max(spots.edge, 20)}px; top: ${layout.barsTop}px; height: ${layout.barH}px`}
+          style={`${side < 0 ? 'left' : 'right'}: ${spots.edge}px; width: ${spots.w}px; top: ${layout.barsTop}px; height: ${layout.barH}px`}
           onclick={() => add(side)}
           transition:fade={{ duration: reduceMotion ? 0 : SPOTS_FADE }}>+</button
         >
@@ -862,7 +760,7 @@
     overflow: visible;
   }
 
-  /* The dots and labels come in at Place. */
+  /* The named numbers' dots and labels come back at Name. */
   .dots,
   .labels {
     transition:
@@ -885,19 +783,6 @@
 
   .labels > :global(*) {
     pointer-events: auto;
-  }
-
-  .tick.pulse {
-    stroke: #ffd23f;
-    stroke-width: 6;
-    stroke-linecap: round;
-    animation: tick-pulse 1s ease-in-out infinite;
-  }
-
-  @keyframes tick-pulse {
-    50% {
-      opacity: 0.35;
-    }
   }
 
   svg.picking {
@@ -1001,6 +886,13 @@
     stroke-width: 3;
   }
 
+  .guide {
+    stroke: var(--accent);
+    stroke-width: 3;
+    stroke-linecap: round;
+    pointer-events: none;
+  }
+
   .dot.current {
     fill: var(--accent);
     filter: drop-shadow(0 2px 3px #2b2b3a40);
@@ -1039,7 +931,6 @@
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     transition:
-      width 0.3s,
       border-color 0.15s,
       color 0.15s;
   }
@@ -1065,7 +956,7 @@
     padding: 0;
     border: none;
     border-radius: 50%;
-    background: var(--ink);
+    background: #d9363e;
     transform: translate(-50%, -50%);
     opacity: 0;
     pointer-events: none;
@@ -1082,7 +973,7 @@
   }
 
   .remove:hover {
-    background: #d9363e;
+    background: #b3262d;
   }
 
   .remove.shown,
