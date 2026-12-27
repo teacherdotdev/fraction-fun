@@ -543,6 +543,13 @@
             {:else if ca}
               <section class="forms" aria-labelledby="numbers-heading">
                 <h3 id="numbers-heading">Numbers</h3>
+                {@render rangeRow(
+                  'Numbers between',
+                  (from, to) => setCompareRange('between', from, to),
+                  ca.plan.between,
+                  BETWEEN_LIMITS,
+                  'Every number is in this range, −10 to 10. Below 0 makes negative numbers.',
+                )}
                 {#each FORMS as form (form)}
                   {@const on = ca.plan.forms[form]}
                   <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
@@ -580,13 +587,6 @@
                 {/each}
               </section>
               <h3>Every problem</h3>
-              {@render rangeRow(
-                'Numbers between',
-                (from, to) => setCompareRange('between', from, to),
-                ca.plan.between,
-                BETWEEN_LIMITS,
-                'Every number is in this range, −10 to 10. Below 0 makes negative numbers.',
-              )}
               <div class="range-row">
                 <label class="range-name" for="numbers-per-problem">Numbers per problem</label>
                 <span class="range-boxes">
