@@ -111,10 +111,21 @@
   const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 
   // ——— the camera ———
+  /** How long the + spots take to fade, in ms. */
+  const SPOTS_FADE = 250
   /** Pixels per whole and the value in the middle of the view. */
   const home = $derived({ k: Math.max(1, (width - 2 * MARGIN) / Math.max(1, to - from)), cx: (from + to) / 2 })
 
   const sign = $derived(current?.negative ? -1 : 1)
+
+  /** The thinnest strip, in pixels, worth keeping the wholes' size for at Shade. */
+  const TAPPABLE = 17
+  /** The space the + spots leave for the wholes, and so how big `count` of them are. */
+  const addingRoom = $derived.by(() => {
+    const right = spots.edge + spots.w + spots.gap
+    const left = bothSides ? right : Math.max(spots.edge, 20)
+    return { left, k: (count: number) => Math.max(1, (width - left - right) / Math.max(1, count)) }
+  })
 
   const target = $derived.by(() => {
     if (!width) return home
@@ -132,19 +143,16 @@
       // Every whole, either side of 0, fills the room between the two + spots.
       // With no + on the left, they start from the view's left edge.
       const count = ends.to - ends.from
-      const right = spots.edge + spots.w + spots.gap
-      const left = bothSides ? right : Math.max(spots.edge, 20)
-      const k = Math.max(1, (width - left - right) / Math.max(1, count))
+      const k = addingRoom.k(count)
       if (!count && bothSides) return { k, cx: 0 }
-      return { k, cx: ends.from + (width / 2 - left) / k }
+      return { k, cx: ends.from + (width / 2 - addingRoom.left) / k }
     }
     if (focus.kind === 'last' && building) {
-      // Just the wholes built so far, filling the view; or the last one, centered, when
-      // that would leave its strips too thin.
-      const room = width - 2 * MARGIN
-      const fit = room / bars.length
-      if (fit >= focus.minWhole) return { k: fit, cx: (sign * bars.length) / 2 }
-      return { k: Math.min(focus.minWhole, room), cx: sign * (bars.length - 0.5) }
+      // The same size as while they were added, now in the middle; or the last one, zoomed
+      // in on, when its strips would be too thin to tap.
+      const k = addingRoom.k(bars.length)
+      if (k >= TAPPABLE * Math.max(...bars)) return { k, cx: (sign * bars.length) / 2 }
+      return { k: Math.min(focus.minWhole, width - 2 * MARGIN), cx: sign * (bars.length - 0.5) }
     }
     if (focus.kind === 'last') {
       if (home.k >= focus.minWhole) return home
@@ -162,10 +170,14 @@
   let cam = $state({ k: 1, cx: 0 })
   let camReady = false
   let frame = 0
+  let wasAdding = false
 
   $effect(() => {
     const goal = target
     if (!width) return
+    const nowAdding = untrack(() => adding)
+    const leaving = wasAdding && !nowAdding
+    wasAdding = nowAdding
     if (!camReady || reduceMotion) {
       camReady = true
       cam = { ...goal }
@@ -177,13 +189,14 @@
       cam = { ...goal }
       return
     }
-    const began = performance.now()
-    // Quicker while adding wholes, so the next can go straight on.
-    const ms = untrack(() => adding) ? 350 : 850
+    // Quicker while adding wholes, so the next can go straight on. After the last, the +
+    // spots fade out first, then the wholes move to the middle.
+    const began = performance.now() + (leaving ? SPOTS_FADE : 0)
+    const ms = nowAdding ? 350 : 850
     cancelAnimationFrame(frame)
     const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
     const step = (now: number) => {
-      const t = Math.min(1, (now - began) / ms)
+      const t = Math.max(0, Math.min(1, (now - began) / ms))
       const e = ease(t)
       // Zoom in log space, so it feels even; the middle follows the screen, not the value.
       const k = Math.exp(Math.log(start.k) + (Math.log(goal.k) - Math.log(start.k)) * e)
@@ -787,7 +800,7 @@
           disabled={!onAdd}
           style={`${side < 0 ? 'left' : 'right'}: ${spots.edge}px; width: ${wholes.length ? spots.w : bothSides ? width / 2 - spots.edge - spots.gap : width - spots.edge - spots.gap - Math.max(spots.edge, 20)}px; top: ${layout.barsTop}px; height: ${layout.barH}px`}
           onclick={() => add(side)}
-          transition:fade={{ duration: 200 }}>+</button
+          transition:fade={{ duration: reduceMotion ? 0 : SPOTS_FADE }}>+</button
         >
       {/each}
     {/if}

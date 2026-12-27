@@ -330,7 +330,7 @@ The switch, on to start with, that gives each problem its comparisons. Off, a pr
 _Avoid_: Comparison stage, compare mode
 
 **Zoom**:
-The camera moving in on one part of the bars so its strips are big enough to tap: on a tenth while it's cut into hundredths, on a hundredth for thousandths, and on a whole whose strips would be too thin on a small screen. **Place** stays as close in as the last shading was, so the tick to tap is there to see. It pulls back out for **Name**. What's being worked on is always in the middle of the screen: the wholes while they're built and shaded, filling the view (or the last one, when they're too many to fit), then the strip zoomed in on. At Place, when the number line runs out to its full length, they move to their spot on it.
+The camera moving in on one part of the bars so its strips are big enough to tap: on a tenth while it's cut into hundredths, on a hundredth for thousandths, and on a whole whose strips would be too thin on a small screen. **Place** stays as close in as the last shading was, so the tick to tap is there to see. It pulls back out for **Name**. What's being worked on is always in the middle of the screen: the wholes while they're built and shaded (from Bars to Shade they stay the same size: the + spots fade, then the wholes move to the middle; only strips too thin to tap zoom in on the last whole), then the strip zoomed in on. At Place, when the number line runs out to its full length, they move to their spot on it.
 _Avoid_: Magnify, close-up
 
 **Comparing numbers steps**:

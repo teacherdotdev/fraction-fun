@@ -1396,6 +1396,11 @@
       padding-bottom: 18px;
     }
 
+    /* Always two lines tall, so a shorter instruction doesn't move the wholes. */
+    .instruction {
+      min-height: 2.6em;
+    }
+
     .slot.compare {
       --sentence-h: 38px;
       --sign-h: 40px;
