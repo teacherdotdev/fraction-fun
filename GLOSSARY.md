@@ -27,7 +27,7 @@ An activity's problems, worked one after another in order, with "Problem 3 of 5"
 _Avoid_: Practice set (Digit Drills' word, which keeps a score), quiz, round
 
 **Problem settings**:
-The editor's settings that make an activity's problems: for Fraction of a whole, a **Denominator** range, a **Total** range, **Unit fractions only** and **How many** (5 to start with); for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**; for Comparing numbers, **Numbers** (Fractions, Mixed numbers, Whole numbers, Decimals), a **Denominator** range, a **Decimal places** range (1 to 3), **Numbers per problem** (2 to 4, or 1 to 4 with **Compare numbers** off), **Compare numbers**, **Numbers between** (−10 to 10, 0 to 3 to start with) and **Include equal pairs**. Any problem can also be typed by hand; a Comparing numbers problem is typed as one comma-separated list ("1/2, 1.17, 0.2"), shown beside its **answer key**, the numbers in order ("0.2 < 1/2 < 1.17", with = for equal ones). Problems made from the settings are always in simplest form.
+The editor's settings that make an activity's problems: for Fraction of a whole, a **Denominator** range, a **Total** range, **Unit fractions only** and **How many** (5 to start with); for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**; for Comparing numbers, **Numbers** (Fractions, Mixed numbers, Whole numbers, Decimals; turning one on opens its own settings under it: a **Denominator** range each for Fractions and Mixed numbers, a **Decimal places** range of 1 to 3 for Decimals, none for Whole numbers), then, for every problem, **Numbers per problem** (2 to 4, or 1 to 4 with **Compare numbers** off), **Compare numbers**, **Numbers between** (−10 to 10, 0 to 3 to start with) and **Include equal pairs**. Any problem can also be typed by hand; a Comparing numbers problem is typed as one comma-separated list ("1/2, 1.17, 0.2"), shown beside its **answer key**, the numbers in order ("0.2 < 1/2 < 1.17", with = for equal ones). Problems made from the settings are always in simplest form.
 _Avoid_: Generator, filters
 
 **Randomize per student**:
@@ -326,7 +326,7 @@ The switch, on to start with, that gives each problem its comparisons. Off, a pr
 _Avoid_: Comparison stage, compare mode
 
 **Zoom**:
-The camera moving in on one part of the bars so its strips are big enough to tap: on a tenth while it's cut into hundredths, on a hundredth for thousandths, and on a whole whose strips would be too thin on a small screen. **Place** stays as close in as the last shading was, so the tick to tap is there to see. It pulls back out for **Name**.
+The camera moving in on one part of the bars so its strips are big enough to tap: on a tenth while it's cut into hundredths, on a hundredth for thousandths, and on a whole whose strips would be too thin on a small screen. **Place** stays as close in as the last shading was, so the tick to tap is there to see. It pulls back out for **Name**. What's being worked on is always in the middle of the screen: the wholes while they're built and shaded (or the last one, when they don't all fit), then the strip zoomed in on. When the number line slides in at Place, they slide to their spot on it.
 _Avoid_: Magnify, close-up
 
 **Comparing numbers steps**:

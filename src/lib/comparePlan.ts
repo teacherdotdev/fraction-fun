@@ -21,8 +21,10 @@ import {
 export type ComparePlan = {
   /** Which forms of number come up. */
   forms: Record<Form, boolean>
-  /** A fraction's or mixed number's denominator: 2 to 12. */
+  /** A fraction's denominator: 2 to 12. */
   denominators: Range
+  /** A mixed number's denominator: 2 to 12. */
+  mixedDenominators: Range
   /** A decimal's places: 1 to 3. */
   places: Range
   /** Numbers per problem: 2 to 4, or 1 to 4 with Compare numbers off. */
@@ -36,6 +38,7 @@ export type ComparePlan = {
 export const DEFAULT_COMPARE_PLAN: ComparePlan = {
   forms: { fraction: true, mixed: false, whole: false, decimal: true },
   denominators: [2, 10],
+  mixedDenominators: [2, 10],
   places: [1, 2],
   count: 3,
   between: [0, 3],
@@ -60,9 +63,12 @@ export function parseComparePlan(data: unknown): ComparePlan {
     ? (Object.fromEntries(FORMS.map((f) => [f, letters.includes(FORM_LETTERS[f])])) as Record<Form, boolean>)
     : { ...DEFAULT_COMPARE_PLAN.forms }
   const count = Number(d.c)
+  const denominators = range(d.d, DEFAULT_COMPARE_PLAN.denominators, COMPARE_DENOMINATOR_LIMITS)
   return {
     forms,
-    denominators: range(d.d, DEFAULT_COMPARE_PLAN.denominators, COMPARE_DENOMINATOR_LIMITS),
+    denominators,
+    // Older activities had one range for fractions and mixed numbers.
+    mixedDenominators: range(d.m, denominators, COMPARE_DENOMINATOR_LIMITS),
     places: range(d.p, DEFAULT_COMPARE_PLAN.places, PLACES_LIMITS),
     count: Number.isInteger(count) && count >= 1 && count <= MAX_NUMBERS ? count : DEFAULT_COMPARE_PLAN.count,
     between: range(d.b, DEFAULT_COMPARE_PLAN.between, BETWEEN_LIMITS),
@@ -75,6 +81,7 @@ export function storeComparePlan(plan: ComparePlan): Record<string, unknown> {
   return {
     n: FORMS.filter((f) => plan.forms[f]).map((f) => FORM_LETTERS[f]).join(''),
     d: plan.denominators,
+    m: plan.mixedDenominators,
     p: plan.places,
     c: plan.count,
     b: plan.between,
@@ -96,7 +103,7 @@ function signs([lo, hi]: Range): boolean[] {
 /** Every fraction, mixed number or whole number the plan allows, in simplest form. */
 function listed(plan: ComparePlan, form: Form): Num[] {
   const out: Num[] = []
-  const [dLo, dHi] = plan.denominators
+  const [dLo, dHi] = form === 'mixed' ? plan.mixedDenominators : plan.denominators
   for (const negative of signs(plan.between)) {
     if (form === 'whole') {
       for (let w = 1; w <= 10; w++) out.push({ form, negative, whole: w, numerator: 0, denominator: 1, places: 0 })

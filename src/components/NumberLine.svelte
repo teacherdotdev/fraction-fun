@@ -114,6 +114,14 @@
     }
     if (!current) return home
     const bars = current.build.bars
+    if (focus.kind === 'last' && !line) {
+      // No number line to line up with yet: the wholes sit in the middle, or the last one
+      // does when they don't all fit.
+      const room = width - 2 * MARGIN
+      const k = Math.min(Math.max(home.k, focus.minWhole), room)
+      const all = bars.length * k <= room + 0.5
+      return { k, cx: sign * (all ? bars.length / 2 : bars.length - 0.5) }
+    }
     if (focus.kind === 'last') {
       if (home.k >= focus.minWhole) return home
       const k = Math.min(focus.minWhole, width - 2 * MARGIN)
@@ -122,7 +130,7 @@
     }
     if (focus.kind === 'span') {
       const k = (width * 0.62) / focus.size
-      return view(k, sign * (focus.from + focus.size / 2))
+      return { k, cx: sign * (focus.from + focus.size / 2) }
     }
     return home
   })

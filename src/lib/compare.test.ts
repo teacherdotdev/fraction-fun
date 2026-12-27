@@ -358,6 +358,20 @@ describe('the problem settings', () => {
     expect(parseComparePlan({})).toEqual(DEFAULT_COMPARE_PLAN)
   })
 
+  it('gives fractions and mixed numbers their own denominators', () => {
+    const p = plan({
+      forms: { fraction: true, mixed: true, whole: false, decimal: false },
+      denominators: [2, 4],
+      mixedDenominators: [5, 6],
+    })
+    expect(parseComparePlan(storeComparePlan(p))).toEqual(p)
+    const made = makeCompareRows(p, 40, seeded(5)).flatMap((r) => r.numbers)
+    for (const n of made) expect(n.includes(' ') ? ['5', '6'] : ['2', '3', '4']).toContain(n.split('/')[1])
+    expect(made.some((n) => n.includes(' '))).toBe(true)
+    // Before they were separate, one range did both.
+    expect(parseComparePlan({ n: 'fm', d: [3, 7] }).mixedDenominators).toEqual([3, 7])
+  })
+
   it('makes problems that fit the settings, in simplest form and in range', () => {
     const random = seeded(7)
     const p = plan({ forms: { fraction: true, mixed: true, whole: true, decimal: true }, between: [-4, 3], places: [1, 3] })

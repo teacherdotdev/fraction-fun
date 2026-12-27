@@ -5,6 +5,7 @@
   // New problems makes a new set, asking first if the problems were edited by hand;
   // How many adds problems to the end or takes them off the end.
   import { tick } from 'svelte'
+  import { slide } from 'svelte/transition'
   import AreaSquare from '../components/AreaSquare.svelte'
   import BarPicture from '../components/BarPicture.svelte'
   import Donut, { type LandedSprinkle } from '../components/Donut.svelte'
@@ -186,13 +187,16 @@
     changeSettings(() => (ca.plan = { ...ca.plan, ...change }))
   }
 
+  /** How long a number type's settings take to open: at once with reduced motion. */
+  const slideTime = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
+
   function setForm(form: Form, on: boolean) {
     if (!ca) return
     setComparePlan({ forms: { ...ca.plan.forms, [form]: on } })
   }
 
-  function setCompareRange(key: 'denominators' | 'places' | 'between', from: number, to: number) {
-    const limits = key === 'denominators' ? COMPARE_DENOMINATOR_LIMITS : key === 'places' ? PLACES_LIMITS : BETWEEN_LIMITS
+  function setCompareRange(key: 'denominators' | 'mixedDenominators' | 'places' | 'between', from: number, to: number) {
+    const limits = key === 'places' ? PLACES_LIMITS : key === 'between' ? BETWEEN_LIMITS : COMPARE_DENOMINATOR_LIMITS
     setComparePlan({ [key]: fitRange([from, to], limits) })
   }
 
@@ -385,7 +389,7 @@
   }
 </script>
 
-<!-- What each Numbers chip allows, written small: ½ stacked, 1½, 3, 0.5. -->
+<!-- What each number type allows, written small: ½ stacked, 1½, 3, 0.5. -->
 {#snippet formGlyph(form: Form)}
   <span class="glyph" aria-hidden="true">
     {#if form === 'whole'}3{:else if form === 'decimal'}0.5{:else}
@@ -537,32 +541,45 @@
                 `How many strips each whole is cut into for the divisor, ${DIVISOR_DENOMINATOR_LIMITS[0]} to ${DIVISOR_DENOMINATOR_LIMITS[1]}.`,
               )}
             {:else if ca}
-              <fieldset class="forms">
-                <legend>Numbers</legend>
-                <div class="form-boxes">
-                  {#each FORMS as form (form)}
-                    <label class="form-box" class:on={ca.plan.forms[form]}>
-                      <input type="checkbox" checked={ca.plan.forms[form]} onchange={(event) => setForm(form, event.currentTarget.checked)} />
-                      {@render formGlyph(form)}
-                      {FORM_LABELS[form]}
-                    </label>
-                  {/each}
-                </div>
-              </fieldset>
-              {@render rangeRow(
-                'Denominator',
-                (from, to) => setCompareRange('denominators', from, to),
-                ca.plan.denominators,
-                COMPARE_DENOMINATOR_LIMITS,
-                `How many strips a whole is cut into for a fraction or mixed number, ${COMPARE_DENOMINATOR_LIMITS[0]} to ${COMPARE_DENOMINATOR_LIMITS[1]}.`,
-              )}
-              {@render rangeRow(
-                'Decimal places',
-                (from, to) => setCompareRange('places', from, to),
-                ca.plan.places,
-                PLACES_LIMITS,
-                'Tenths, hundredths or thousandths: 1 to 3 places.',
-              )}
+              <section class="forms" aria-labelledby="numbers-heading">
+                <h3 id="numbers-heading">Numbers</h3>
+                {#each FORMS as form (form)}
+                  {@const on = ca.plan.forms[form]}
+                  <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
+                    <h4>
+                      <label class="form-head">
+                        <input type="checkbox" checked={on} onchange={(event) => setForm(form, event.currentTarget.checked)} />
+                        {@render formGlyph(form)}
+                        {FORM_LABELS[form]}
+                      </label>
+                    </h4>
+                    <!-- Whole numbers have no settings of their own. -->
+                    {#if on && form !== 'whole'}
+                      <div class="form-settings" transition:slide={{ duration: slideTime() }}>
+                        {#if form === 'decimal'}
+                          {@render rangeRow(
+                            'Decimal places',
+                            (from, to) => setCompareRange('places', from, to),
+                            ca.plan.places,
+                            PLACES_LIMITS,
+                            'Tenths, hundredths or thousandths: 1 to 3 places.',
+                          )}
+                        {:else}
+                          {@const key = form === 'mixed' ? 'mixedDenominators' : 'denominators'}
+                          {@render rangeRow(
+                            'Denominator',
+                            (from, to) => setCompareRange(key, from, to),
+                            ca.plan[key],
+                            COMPARE_DENOMINATOR_LIMITS,
+                            `How many strips a whole is cut into, ${COMPARE_DENOMINATOR_LIMITS[0]} to ${COMPARE_DENOMINATOR_LIMITS[1]}.`,
+                          )}
+                        {/if}
+                      </div>
+                    {/if}
+                  </div>
+                {/each}
+              </section>
+              <h3>Every problem</h3>
               {@render rangeRow(
                 'Numbers between',
                 (from, to) => setCompareRange('between', from, to),
@@ -1746,21 +1763,33 @@
     gap: 8px;
   }
 
-  .form-boxes {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+  h3,
+  h4 {
+    margin: 0;
+    font: 700 16px/1.25 var(--font);
   }
 
-  .form-box {
+  /* One number type: its checkbox and name, and, while it's on, its own settings below. */
+  .form-type {
+    border: 2px solid #2b2b3a1f;
+    border-radius: 12px;
+  }
+
+  .form-type.on {
+    border-color: var(--go);
+  }
+
+  .form-head {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 12px;
-    border: 2px solid #2b2b3a1f;
-    border-radius: 999px;
+    padding: 9px 12px;
     font: 600 15px/1.2 var(--font);
     cursor: pointer;
+  }
+
+  .form-settings {
+    padding: 4px 12px 12px;
   }
 
   .glyph {
@@ -1795,13 +1824,8 @@
     padding-top: 1px;
   }
 
-  .form-box.on .glyph {
+  .form-type.on .glyph {
     color: var(--go);
-  }
-
-  .form-box.on {
-    border-color: var(--go);
-    background: #1f7ae00f;
   }
 
   .num.factor {
