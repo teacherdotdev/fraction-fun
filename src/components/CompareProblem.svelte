@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { fly, scale } from 'svelte/transition'
+  import { fade, fly, scale } from 'svelte/transition'
   // One Comparing numbers problem: each number in turn is built on bars over one shared
   // number line, shaded from 0 with a dot on the line at the end of the shading, cut again into hundredths and
   // thousandths if it's a decimal that needs them, and named; then the numbers are
@@ -8,7 +8,7 @@
   // The student page shows one of these for each problem.
   import Confetti from './Confetti.svelte'
   import CompareIsland from './CompareIsland.svelte'
-  import NumberLine, { type Focus, type Plotted } from './NumberLine.svelte'
+  import NumberLine from './NumberLine.svelte'
   import {
     barCount,
     barsWrong,
@@ -37,6 +37,7 @@
     type Num,
     type Sign,
   } from '../lib/compare'
+  import { boxSize, type Focus, type Mark } from '../lib/compareScene'
   import {
     compareHint,
     compareQuestion,
@@ -116,9 +117,8 @@
 
   // ——— what's on the line ———
   /** Named numbers keep their dot and label: every one before this number, all of them once comparing. */
-  const plotted: Plotted[] = $derived(
-    NUMS.slice(0, n ?? NUMS.length).map((x, i) => ({ n: i, value: valueOf(x), text: formatNumber(x) })),
-  )
+  const MARKS: Mark[] = NUMS.map((x, i) => ({ n: i, value: valueOf(x), text: formatNumber(x), box: boxSize(x) }))
+  const plotted = $derived(MARKS.slice(0, n ?? NUMS.length).map((m) => m.n))
 
   const building = $derived(n !== null && step.kind !== 'question')
   const current = $derived(building && num ? { n: n!, negative: num.negative, build } : null)
@@ -691,14 +691,13 @@
   const marks = $derived([...NUMS.map((_, i) => `n${i}`), ...problem.pairs.map((_, c) => `c${c}`)])
   const markAt = $derived(step.kind === 'compare' ? NUMS.length + step.c : step.kind === 'answer' ? marks.length : n!)
 
-  const nameWidth = $derived(num?.form === 'mixed' ? 150 : num?.form === 'fraction' ? 84 : 130)
   const shownSign = (s: Sign) => (s === '<' ? '<' : s === '>' ? '>' : '=')
 </script>
 
 <svelte:window onkeydown={onKey} onpopstate={onHistory} />
 
 {#snippet nameBox()}
-  {#if num && asked}
+  {#if num}
     {@const pulse = !!hint?.pulse}
     <div class="name-boxes" class:pulse>
       {#if num.form === 'fraction' || num.form === 'mixed'}
@@ -819,7 +818,7 @@
       {/key}
     </section>
 
-    <section class="stage" class:asking={islandMode === 'full'} in:scale={{ start: 0.6, duration: 500, delay: 200 }}>
+    <section class="stage" class:asking={islandMode === 'full'} in:fade={{ duration: 400, delay: 200 }}>
       <div class="fit">
         <div class="shake" class:wobble>
           <NumberLine
@@ -827,6 +826,7 @@
             to={LINE.to}
             {colour}
             {labels}
+            marks={MARKS}
             {plotted}
             {current}
             onCut={step.kind === 'bars' && !watch && !busy ? cut : step.kind === 'bars' ? () => {} : undefined}
@@ -849,8 +849,7 @@
             onLabel={step.kind === 'compare' && !watch && !busy ? pickLabel : undefined}
             picked={new Set(step.kind === 'compare' ? picked : [])}
             {pulseLabels}
-            nameBox={step.kind === 'name' ? nameBox : undefined}
-            {nameWidth}
+            nameBox={step.kind === 'name' && asked ? nameBox : undefined}
           />
         </div>
       </div>
@@ -938,7 +937,27 @@
   .app {
     height: 100dvh;
     display: grid;
-    grid-template-rows: 176px auto minmax(0, 1fr) auto;
+    /* Every row round the stage is a set height, the most any step needs, so words and
+       buttons never resize or move the number line. Anything taller overflows its row. */
+    --top-h: 176px;
+    --prompt-font: clamp(22px, 3.2vw, 38px);
+    --prompt-pad: 18px;
+    --prompt-lines: 1;
+    --instruction-font: clamp(16px, 1.8vw, 20px);
+    --instruction-lines: 1;
+    --slot-h: 100px;
+    --control-gap: 14px;
+    --control-top: 8px;
+    --control-bottom: 28px;
+    --go-h: 58px;
+    grid-template-rows:
+      var(--top-h)
+      calc(var(--prompt-pad) + var(--prompt-lines) * 1.2 * var(--prompt-font))
+      minmax(0, 1fr)
+      calc(
+        var(--control-top) + var(--instruction-lines) * 1.3 * var(--instruction-font) + var(--slot-h) + var(--go-h) + 2 *
+          var(--control-gap) + var(--control-bottom)
+      );
     grid-template-columns: minmax(0, 1fr);
     overflow: hidden;
     position: relative;
@@ -1090,12 +1109,12 @@
   .prompt {
     grid-row: 2;
     text-align: center;
-    padding: 18px 16px 0;
+    padding: var(--prompt-pad) 16px 0;
   }
 
   .prompt h2 {
     margin: 0;
-    font: 700 clamp(22px, 3.2vw, 38px) / 1.2 var(--font);
+    font: 700 var(--prompt-font) / 1.2 var(--font);
   }
 
   /* A decimal's digit being built, lit as in the island. */
@@ -1114,6 +1133,11 @@
   }
 
   @media (max-width: 700px) {
+    .app {
+      --prompt-lines: 2;
+      --instruction-lines: 2;
+    }
+
     .prompt h2 {
       min-height: 2.4em;
       display: grid;
@@ -1164,8 +1188,10 @@
     grid-row: 4;
     display: grid;
     justify-items: center;
-    gap: 14px;
-    padding: 8px 16px 28px;
+    align-content: end;
+    align-self: end;
+    gap: var(--control-gap);
+    padding: var(--control-top) 16px var(--control-bottom);
     z-index: 4;
   }
 
@@ -1281,17 +1307,16 @@
     }
   }
 
-  /* The same height at every step, every step’s controls included, so the stage above never resizes between steps. */
   .picked {
     display: grid;
     justify-items: center;
     line-height: 1;
-    height: 100px;
+    height: var(--slot-h);
     align-content: center;
   }
 
   .slot {
-    height: 100px;
+    height: var(--slot-h);
     display: grid;
     place-items: center;
   }
@@ -1314,7 +1339,8 @@
 
   .instruction {
     margin: 0;
-    font: 400 clamp(16px, 1.8vw, 20px) / 1.3 var(--font-text);
+    min-height: calc(var(--instruction-lines) * 1.3em);
+    font: 400 var(--instruction-font) / 1.3 var(--font-text);
     color: var(--ink-soft);
     text-align: center;
   }
@@ -1329,25 +1355,16 @@
   }
 
   @media (max-width: 520px) {
-    .control {
-      gap: 8px;
-      padding-bottom: 18px;
-    }
-
-    /* Always two lines tall, so a shorter instruction doesn't move the wholes. */
-    .instruction {
-      min-height: 2.6em;
+    .app {
+      --slot-h: 84px;
+      --control-gap: 8px;
+      --control-bottom: 18px;
     }
 
     .slot.compare {
       --sentence-h: 38px;
       --sign-h: 40px;
       gap: 4px;
-    }
-
-    .picked,
-    .slot {
-      height: 84px;
     }
 
     .picked .number {
@@ -1358,39 +1375,27 @@
   /* Short screens, such as a Chromebook with its browser bars (about 650px tall): everything round the stage tightens so the bars keep most of the height. */
   @media (max-height: 720px) {
     .app {
-      grid-template-rows: 112px auto minmax(0, 1fr) auto;
+      --top-h: 112px;
+      --prompt-font: clamp(20px, 2.4vw, 30px);
+      --prompt-pad: 4px;
+      --slot-h: 78px;
+      --control-gap: 8px;
+      --control-top: 4px;
+      --control-bottom: 14px;
     }
 
     .where {
       margin-top: 14px;
     }
 
-    .prompt {
-      padding-top: 4px;
-    }
-
-    .prompt h2 {
-      font-size: clamp(20px, 2.4vw, 30px);
-    }
-
     .stage {
       padding: 8px 16px 10px;
-    }
-
-    .control {
-      gap: 8px;
-      padding: 4px 16px 14px;
     }
 
     .slot.compare {
       --sentence-h: 36px;
       --sign-h: 38px;
       gap: 4px;
-    }
-
-    .picked,
-    .slot {
-      height: 78px;
     }
 
     .picked .number {
@@ -1400,7 +1405,7 @@
 
   @media (max-height: 720px) and (max-width: 560px) {
     .app {
-      grid-template-rows: 124px auto minmax(0, 1fr) auto;
+      --top-h: 124px;
     }
   }
 

@@ -326,7 +326,7 @@ The switch, on to start with, that gives each problem its comparisons. Off, a pr
 _Avoid_: Comparison stage, compare mode
 
 **Zoom**:
-The camera moving in on one part of the bars so its strips are big enough to tap: on a tenth while it's cut into hundredths, on a hundredth for thousandths, and on a whole whose strips would be too thin on a small screen. It pulls back out for **Name**. What's being worked on is always in the middle of the screen: the wholes while they're built and shaded (from Bars to Shade they stay the same size: the + spots fade, then the wholes move to the middle; only strips too thin to tap zoom in on the last whole), then the strip zoomed in on. At Name, when the number line runs out to its full length, they move to their spot on it.
+The camera moving in on one part of the bars so its strips are big enough to tap: on a tenth while it's cut into hundredths, on a hundredth for thousandths, and on a whole whose strips would be too thin on a small screen. It pulls back out for **Name**. What's being worked on is always in the middle of the screen: the wholes while they're built and shaded (from Bars to Shade they stay the same size: the + spots fade, then the wholes move to the middle; only strips too thin to tap zoom in on the last whole), then the strip zoomed in on. At Name, when the number line runs out to its full length, they move to their spot on it. The number line and the wholes stay at one height for the whole problem, whatever the step says or shows: moving between steps only zooms and slides along the line, as one move, and what comes or goes (the wholes, other numbers' dots and labels, the + spots) fades in its place on the line.
 _Avoid_: Magnify, close-up
 
 **Comparing numbers steps**:

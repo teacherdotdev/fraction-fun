@@ -1,32 +1,52 @@
-<script lang="ts" module>
-  /** A number already named: its dot and label stay on the line. */
-  export type Plotted = { n: number; value: number; text: string }
-
-  /** Where the camera looks: the whole line, the last bar, or a sub's strip (from 0, unsigned). */
-  export type Focus = { kind: 'line' } | { kind: 'wholes' } | { kind: 'last'; minWhole: number } | { kind: 'span'; from: number; size: number }
-</script>
-
 <script lang="ts">
   // Comparing numbers' stage: one number line for the whole problem, with the wholes of
   // the number being built laid out over it from 0 (leftward for a negative number).
   // While the wholes are cut and shaded the line only runs from 0 to the wholes built so
-  // far, with a tick under every cut; at Name it runs out to its full length. From Shade on, a line down from the
-  // end of the shading meets it at the dot. Named numbers keep their dot and
-  // label. The camera can zoom into the last whole (strips too thin to tap on a phone) or
-  // into a tenth or hundredth being cut again; it draws everything in screen pixels, so
-  // outlines stay crisp at any zoom.
-  import { untrack, type Snippet } from 'svelte'
-  import { fade } from 'svelte/transition'
-  import { stripWord, subWord, type Build } from '../lib/compare'
+  // far, with a tick under every cut; at Name it runs out to its full length. From Shade on,
+  // a line down from the end of the shading meets it at the dot. Named numbers keep their
+  // dot and label.
+  // Where everything is comes from lib/compareScene: heights from the screen and the whole
+  // problem, the rest from one scene that one clock moves between steps. This draws it, in
+  // screen pixels, so outlines stay crisp at any zoom (docs/adr/0004).
+  import { onDestroy, untrack, type Snippet } from 'svelte'
+  import { stripWord, subWord } from '../lib/compare'
+  import {
+    boxTop,
+    boxX,
+    frameFor,
+    labelRows,
+    labelTop,
+    lineAlpha,
+    moveLength,
+    moveTo,
+    PART,
+    partsOf,
+    sameScene,
+    sceneAt,
+    sceneFor,
+    spotsFor,
+    STEPPER,
+    stripEnds,
+    wholesOf,
+    wholeTicks,
+    xOf,
+    type Current,
+    type Focus,
+    type Mark,
+    type Scene,
+    type Wholes,
+  } from '../lib/compareScene'
 
   type Props = {
     from: number
     to: number
     colour: string
     labels: boolean
-    plotted: Plotted[]
+    /** Every number of the problem, in order; and which are named already, so keep their dot and label. */
+    marks: Mark[]
+    plotted: number[]
     /** The number being built, or null between numbers. */
-    current: { n: number; negative: boolean; build: Build } | null
+    current: Current | null
     /** Bars: ‹ › over each bar. */
     onCut?: (side: number, bar: number, delta: number) => void
     cutPulse?: Map<number, 'down' | 'up'>
@@ -58,7 +78,6 @@
     pulseLabels?: Set<number>
     /** Name: the box, drawn under the dot. */
     nameBox?: Snippet
-    nameWidth?: number
   }
 
   let {
@@ -66,6 +85,7 @@
     to,
     colour,
     labels,
+    marks,
     plotted,
     current,
     onCut,
@@ -89,144 +109,59 @@
     picked = new Set(),
     pulseLabels = new Set(),
     nameBox,
-    nameWidth = 120,
   }: Props = $props()
 
   let width = $state(0)
   let height = $state(0)
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  const EDGE = 3
-  const MARGIN = 28
-  const STEPPER = 46
-  const LABEL_ROW = 36
   const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 
-  // ——— the camera ———
-  /** How long the + spots take to fade, in ms. */
-  const SPOTS_FADE = 250
-  /** Pixels per whole and the value in the middle of the view. */
-  const home = $derived({ k: Math.max(1, (width - 2 * MARGIN) / Math.max(1, to - from)), cx: (from + to) / 2 })
+  // ——— heights: the same for the whole problem ———
+  const rows = $derived(labelRows(marks, width, from, to))
+  const layout = $derived(frameFor(height, marks, rows))
 
-  const sign = $derived(current?.negative ? -1 : 1)
-
-  /** The thinnest strip, in pixels, worth keeping the wholes' size for at Shade. */
-  const TAPPABLE = 17
-  /** The space the + spots leave for the wholes, and so how big `count` of them are. */
-  const addingK = (count: number) => Math.max(1, (width - 2 * (spots.edge + spots.w + spots.gap)) / Math.max(1, count))
-
-  const target = $derived.by(() => {
-    if (!width) return home
-    if (!current) return home
-    const bars = current.build.bars
-    if (focus.kind === 'wholes') {
-      // Every whole, either side of 0, fills the room between the two + spots. The left
-      // one's room is kept even when it isn't there, so the wholes are in the middle.
-      return { k: addingK(ends.to - ends.from), cx: (ends.from + ends.to) / 2 }
-    }
-    if (focus.kind === 'last') {
-      // The same size as while they were added, now in the middle; or the last one, zoomed
-      // in on, when its strips would be too thin to tap.
-      const k = addingK(bars.length)
-      if (k >= TAPPABLE * Math.max(...bars)) return { k, cx: (sign * bars.length) / 2 }
-      return { k: Math.min(focus.minWhole, width - 2 * MARGIN), cx: sign * (bars.length - 0.5) }
-    }
-    if (focus.kind === 'span') {
-      const k = (width * 0.62) / focus.size
-      return { k, cx: sign * (focus.from + focus.size / 2) }
-    }
-    return home
-  })
-
-  let cam = $state({ k: 1, cx: 0 })
-  let camReady = false
+  // ——— the scene: one clock moves everything between steps ———
+  const goal = $derived(sceneFor({ width, from, to, focus, current, building, adding, guide: dot !== null, plotted }))
+  let scene = $state.raw<Scene>({ k: 1, cx: 0, from: 0, to: 0, alpha: {} })
+  let heading: Scene | null = null
+  let atWidth = 0
   let frame = 0
-  let wasAdding = false
 
-  $effect(() => {
-    const goal = target
-    if (!width) return
-    const nowAdding = untrack(() => adding)
-    const leaving = wasAdding && !nowAdding
-    wasAdding = nowAdding
-    if (!camReady || reduceMotion) {
-      camReady = true
-      cam = { ...goal }
-      return
-    }
-    // Read without tracking: the frames below write it.
-    const start = untrack(() => ({ ...cam }))
-    if (Math.abs(start.k - goal.k) < 0.01 && Math.abs(start.cx - goal.cx) * goal.k < 0.5) {
-      cam = { ...goal }
-      return
-    }
-    // Quicker while adding wholes, so the next can go straight on. After the last, the +
-    // spots fade out first, then the wholes move to the middle.
-    const began = performance.now() + (leaving ? SPOTS_FADE : 0)
-    const ms = nowAdding ? 350 : 850
-    cancelAnimationFrame(frame)
-    const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
-    const step = (now: number) => {
-      const t = Math.max(0, Math.min(1, (now - began) / ms))
-      const e = ease(t)
-      // Zoom in log space, so it feels even; the middle follows the screen, not the value.
-      const k = Math.exp(Math.log(start.k) + (Math.log(goal.k) - Math.log(start.k)) * e)
-      const wa = 1 / start.k
-      const wb = 1 / goal.k
-      const w = 1 / k
-      const f = Math.abs(wb - wa) < 1e-12 ? e : (w - wa) / (wb - wa)
-      cam = { k, cx: start.cx + (goal.cx - start.cx) * f }
-      if (t < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
+  $effect.pre(() => {
+    const next = goal
+    if (width) untrack(() => go(next))
   })
+  onDestroy(() => cancelAnimationFrame(frame))
+
+  function go(next: Scene) {
+    // Shading and typing don't move the scene: a move under way carries on.
+    if (heading && atWidth === width && sameScene(heading, next)) return
+    cancelAnimationFrame(frame)
+    const jump = !heading || atWidth !== width || reduceMotion
+    heading = next
+    atWidth = width
+    if (jump) {
+      scene = next
+      return
+    }
+    const move = moveTo(scene, next)
+    const began = performance.now()
+    const tick = (now: number) => {
+      const ms = Math.max(0, now - began)
+      scene = sceneAt(move, ms)
+      if (ms < moveLength(move)) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+  }
 
   /** A value on the line, in screen pixels. */
-  const sx = (v: number) => (v - cam.cx) * cam.k + width / 2
+  const sx = (v: number) => xOf(scene, v, width)
   /** Kept a little past the view, so huge zooms never draw huge shapes. */
   const clip = (x: number) => Math.max(-40, Math.min(width + 40, x))
   const visible = (a: number, b: number) => Math.max(sx(a), sx(b)) > -40 && Math.min(sx(a), sx(b)) < width + 40
-
-  // ——— the layout, top to bottom ———
-  /** Labels below the line, in rows so none overlap; the name box first, under its dot. */
-  const labelLayout = $derived.by(() => {
-    type Item = { n: number; x: number; w: number; row: number; box: boolean }
-    const items: Item[] = []
-    const rows: { a: number; b: number }[][] = []
-    const place = (item: Item, fixed?: number) => {
-      let row = fixed ?? 0
-      if (fixed === undefined) {
-        while ((rows[row] ?? []).some((r) => item.x - item.w / 2 < r.b + 6 && item.x + item.w / 2 > r.a - 6)) row++
-      }
-      ;(rows[row] ??= []).push({ a: item.x - item.w / 2, b: item.x + item.w / 2 })
-      item.row = row
-      items.push(item)
-    }
-    if (nameBox && dot !== null) place({ n: -1, x: sx(dot), w: nameWidth, row: 0, box: true }, 0)
-    for (const p of [...plotted].sort((a, b) => a.value - b.value)) {
-      place({ n: p.n, x: sx(p.value), w: 16 + 11 * p.text.length, row: 0, box: false })
-    }
-    return { items, rows: rows.length }
-  })
-
-  const layout = $derived.by(() => {
-    // Room for the name box always, so the bars keep still when it appears.
-    const nameH = current ? 96 : 0
-    const labelRows = Math.max(1, labelLayout.rows)
-    const below = 30 + Math.max(nameH, labelRows * LABEL_ROW)
-    const lane = STEPPER
-    const barH = Math.max(34, Math.min(90, height - lane - 16 - below - 16))
-    const total = lane + barH + 16 + below
-    const top = Math.max(0, (height - total) / 2)
-    const barsTop = top + lane
-    const lineY = barsTop + barH + 16
-    return { barH, barsTop, lineY, labelsTop: lineY + 34 }
-  })
-
-  // ——— the number being built ———
-  /** Bar `b`'s ends as values on the line: [0, 1] for the first, [−1, 0] going left. */
-  const barEnds = (b: number, side = sign) => (side > 0 ? [b, b + 1] : [-(b + 1), -b])
+  const onScreen = (v: number) => sx(v) > -20 && sx(v) < width + 20
+  const shows = (part: string) => scene.alpha[part] ?? 0
 
   /** The row of wholes' outline from x1 to x2, its corners rounded only at an end that's on screen. */
   function rowOutline(x1: number, x2: number, roundLeft: boolean, roundRight: boolean) {
@@ -248,55 +183,30 @@
     ].join(' ')
   }
 
-  /** Strip `s` of a bar cut into `d`, as values: the first strip is the one by 0. */
-  function stripEnds(b: number, s: number, d: number, side = sign): [number, number] {
-    const near = b + s / d
-    const far = b + (s + 1) / d
-    return side > 0 ? [near, far] : [-far, -near]
-  }
-
-  const bars = $derived(current?.build.bars ?? [])
-  /** Wholes put on the wrong side of 0, while adding. */
-  const others = $derived(current?.build.other ?? [])
-  const flatStart = $derived(bars.reduce<number[]>((out, d, i) => [...out, (out[i - 1] ?? 0) + (bars[i - 1] ?? 0)], []))
-
-  /** The sub's strips, as values, with which are shaded. */
-  function subStrips(level: number) {
-    if (!current) return []
-    const build = current.build
-    const at = build.shade
-    let b = 0
-    let left = at
-    while (b < build.bars.length && left >= build.bars[b]) {
-      left -= build.bars[b]
-      b++
-    }
-    if (b >= build.bars.length) return []
-    let near = b + left / build.bars[b]
-    let size = 1 / build.bars[b]
-    for (let i = 0; i < level; i++) {
-      const s = build.subs[i]
-      size /= s.denominator
-      near += s.shade * size
-    }
-    const s = build.subs[level]
-    const d = s?.denominator ?? 1
-    return range(d).map((k) => {
-      const a = near + (k * size) / d
-      const c = near + ((k + 1) * size) / d
-      return { k, ends: (sign > 0 ? [a, c] : [-c, -a]) as [number, number], shaded: k < (s?.shade ?? 0), d }
-    })
-  }
-
-  /** Every sub drawn so far: the one being worked and the ones before it. */
-  const subs = $derived(current ? current.build.subs.map((_, level) => ({ level, strips: subStrips(level) })) : [])
-  /** The span the sub being cut covers, as values: for its ‹ ›. */
-  const subTarget = $derived.by(() => {
-    if (!current || !sub) return null
-    const strips = subStrips(sub.level)
-    if (strips.length) return [Math.min(...strips.map((s) => s.ends[0])), Math.max(...strips.map((s) => s.ends[1]))]
-    return null
+  // ——— the wholes: the number being built, and any still fading out ———
+  type Drawn = { current: Current; dot: number | null }
+  /** Each number's wholes and dot as last seen, for while they fade out. */
+  let last: Record<number, Drawn> = {}
+  $effect.pre(() => {
+    if (current) last[current.n] = { current, dot: dot ?? untrack(() => last[current.n]?.dot ?? null) }
   })
+  const drawn = $derived(
+    partsOf(scene, 'build').flatMap(([n, alpha]) => {
+      const now = current?.n === n
+      const d = now ? { current: current!, dot: dot ?? last[n]?.dot ?? null } : last[n]
+      return d ? [{ wholes: wholesOf(d.current), dot: d.dot, alpha, now }] : []
+    }),
+  )
+
+  const work = $derived(current ? wholesOf(current) : null)
+  const sign = $derived(work?.sign ?? 1)
+  const bars = $derived(work?.bars ?? [])
+  /** Wholes put on the wrong side of 0, while adding. */
+  const others = $derived(work?.others ?? [])
+  const flatStart = $derived(work?.flatStart ?? [])
+  /** The strips of the sub being worked, and the span they cover, for its ‹ ›. */
+  const subStrips = $derived((sub && work?.subs[sub.level]?.strips) || [])
+  const subTarget = $derived(subStrips.length ? [Math.min(...subStrips.map((s) => s.ends[0])), Math.max(...subStrips.map((s) => s.ends[1]))] : null)
 
   // ——— adding wholes: + spots, ‹ › and × ———
   type Whole = { side: number; b: number; d: number }
@@ -304,12 +214,9 @@
     ...bars.map((d, b) => ({ side: sign, b, d })),
     ...others.map((d, b) => ({ side: -sign, b, d })),
   ])
-  /** The + spots sit in the margins either side of the wholes, always the same size, so they stay put as wholes are added. */
-  const spots = $derived(
-    width < 600 ? { edge: 4, w: 52, gap: 18 } : { edge: MARGIN, w: Math.min(200, width * 0.16), gap: 22 },
-  )
+  const spots = $derived(spotsFor(width))
   /** Wide enough for every whole to have its own ‹ ›; else only the one pointed at or used last. */
-  const roomy = $derived(cam.k >= 170)
+  const roomy = $derived(scene.k >= 170)
   /** The whole under the mouse, and the last one tapped, cut or added. */
   let hovered = $state<{ side: number; b: number } | null>(null)
   let chosen = $state<{ side: number; b: number } | null>(null)
@@ -326,8 +233,8 @@
     if (y < layout.barsTop - STEPPER || y > layout.barsTop + layout.barH + 6) return null
     // One ‹ › reaches over its neighbours: moving to it keeps its own whole.
     if (y < layout.barsTop && !roomy) return 'keep'
-    const v = cam.cx + (event.clientX - rect.left - width / 2) / cam.k
-    if (v <= ends.from || v >= ends.to) return null
+    const v = scene.cx + (event.clientX - rect.left - width / 2) / scene.k
+    if (v <= goal.from || v >= goal.to) return null
     return { side: v < 0 ? -1 : 1, b: Math.floor(Math.abs(v)) }
   }
   function point(event: PointerEvent) {
@@ -353,35 +260,9 @@
   }
 
   // ——— ticks and their labels ———
-  /** The line's ends: the whole problem's, or, while building, 0 and the wholes built so far. */
-  const ends = $derived.by(() => {
-    if (!building || !current) return { from, to }
-    const n = current.build.bars.length
-    const m = current.build.other?.length ?? 0
-    return sign > 0 ? { from: -m, to: n } : { from: -n, to: m }
-  })
-  const wholeTicks = $derived(range(ends.to - ends.from + 1).map((i) => ends.from + i))
-
-  /** Ticks under cuts: every strip edge of every bar, then of each sub. */
-  const cutTicks = $derived.by(() => {
-    const out: number[] = []
-    bars.forEach((d, b) => {
-      for (let s = 1; s < d; s++) out.push(stripEnds(b, s, d)[sign > 0 ? 0 : 1])
-    })
-    others.forEach((d, b) => {
-      for (let s = 1; s < d; s++) out.push(-sign * (b + s / d))
-    })
-    for (const s of subs) for (const strip of s.strips.slice(1)) out.push(sign > 0 ? strip.ends[0] : strip.ends[1])
-    return out
-  })
-
-  /** Zoomed into a sub's span: only its two ends are labelled. */
-  const spanEnds = $derived.by(() => {
-    if (focus.kind !== 'span' || !current) return null
-    const a = sign * focus.from
-    const b = sign * (focus.from + focus.size)
-    return [Math.min(a, b), Math.max(a, b)]
-  })
+  const ticks = $derived(wholeTicks(scene))
+  /** Zoomed in on a strip: only its two ends are labelled. */
+  const spanEnds = $derived(partsOf(scene, 'end'))
 
   const decimalText = (v: number) => {
     const t = (Math.round(Math.abs(v) * 1000) / 1000).toString()
@@ -399,9 +280,9 @@
     const x = clientX - rect.left
     const y = clientY - rect.top
     if (y < layout.barsTop - 10 || y > layout.barsTop + layout.barH + 10) return null
-    const v = cam.cx + (x - width / 2) / cam.k
+    const v = scene.cx + (x - width / 2) / scene.k
     if (sub && !sub.cutting && onSubStrip) {
-      const strip = subStrips(sub.level).find((s) => v >= s.ends[0] && v <= s.ends[1])
+      const strip = subStrips.find((s) => v >= s.ends[0] && v <= s.ends[1])
       return strip ? { sub: true, strip: strip.k } : null
     }
     const dist = v * sign
@@ -410,9 +291,6 @@
     const s = Math.min(bars[b] - 1, Math.floor((dist - b) * bars[b]))
     return { sub: false, strip: flatStart[b] + s }
   }
-
-  const shadedFlat = (flat: number) => (current ? flat < current.build.shade : false)
-  const shadedSub = (k: number) => (current && sub ? k < (current.build.subs[sub.level]?.shade ?? 0) : false)
 
   function down(event: PointerEvent) {
     const at = hit(event.clientX, event.clientY)
@@ -428,11 +306,11 @@
   /** The strip a drag is over, however far above or below the bars it strays: -1 before the first, the last one past the end. */
   function dragStrip(clientX: number, inSub: boolean): number | null {
     if (!svg) return null
-    const v = cam.cx + (clientX - svg.getBoundingClientRect().left - width / 2) / cam.k
+    const v = scene.cx + (clientX - svg.getBoundingClientRect().left - width / 2) / scene.k
     const dist = v * sign
     if (inSub) {
       if (!sub) return null
-      return subStrips(sub.level).filter((s) => dist >= Math.min(s.ends[0] * sign, s.ends[1] * sign)).length - 1
+      return subStrips.filter((s) => dist >= Math.min(s.ends[0] * sign, s.ends[1] * sign)).length - 1
     }
     if (dist < 0) return -1
     const b = Math.min(bars.length - 1, Math.floor(dist))
@@ -457,6 +335,152 @@
   const picking = $derived(!!onStrip || !!onSubStrip)
 </script>
 
+<!-- A number's wholes, cut and shaded, with a tick on the line under every cut. -->
+{#snippet wholesArt(w: Wholes, now: boolean)}
+  {@const working = now ? sub : null}
+  {#each w.bars as d, b (b)}
+    {@const [a, c] = stripEnds(b, 0, 1, w.sign)}
+    {#if visible(a, c)}
+      {@const x1 = clip(sx(a))}
+      {@const x2 = clip(sx(c))}
+      <g class="bar">
+        <rect class="bar-fill" x={x1} y={layout.barsTop} width={Math.max(0, x2 - x1)} height={layout.barH} />
+        {#each range(d) as s (s)}
+          {@const [p, q] = stripEnds(b, s, d, w.sign)}
+          {@const flat = w.flatStart[b] + s}
+          {#if visible(p, q)}
+            {@const px = clip(sx(p))}
+            {@const qx = clip(sx(q))}
+            <rect
+              class="strip"
+              class:shaded={flat < w.shade}
+              class:pulse={now && !!pulseStrip && !pulseStrip.sub && pulseStrip.strip === flat}
+              x={px}
+              y={layout.barsTop}
+              width={Math.max(0, qx - px)}
+              height={layout.barH}
+              style={`--colour: ${colour}`}
+            />
+            {#if labels && !(working && s === w.shade - w.flatStart[b])}
+              {@const size = labelSize(qx - px, layout.barH)}
+              {#if size >= 9}
+                <text class="strip-label" x={(px + qx) / 2} y={layout.barsTop + layout.barH / 2} font-size={size}
+                  >{d === 1 ? '1' : `1/${d}`}</text
+                >
+              {/if}
+            {/if}
+            {#if s > 0}
+              {@const edge = w.sign > 0 ? px : qx}
+              <line class="strip-line" x1={edge} x2={edge} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+            {/if}
+          {/if}
+        {/each}
+      </g>
+    {/if}
+  {/each}
+
+  {#if w.others.length}
+    {@const far = -w.sign * w.others.length}
+    {@const x1 = sx(Math.min(0, far))}
+    {@const x2 = sx(Math.max(0, far))}
+    <rect class="bar-fill" x={x1} y={layout.barsTop} width={x2 - x1} height={layout.barH} />
+    {#each w.others as d, b (b)}
+      {#each range(d) as s (s)}
+        {#if s > 0}
+          {@const x = sx(-w.sign * (b + s / d))}
+          <line class="strip-line" x1={x} x2={x} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+        {/if}
+      {/each}
+      {#if b > 0}
+        <line class="outline join" x1={sx(-w.sign * b)} x2={sx(-w.sign * b)} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+      {/if}
+    {/each}
+    <path class="outline" d={rowOutline(x1, x2, true, true)} />
+  {/if}
+
+  {#each w.subs as s (s.level)}
+    {#each s.strips as strip (strip.k)}
+      {#if visible(strip.ends[0], strip.ends[1])}
+        {@const px = clip(sx(strip.ends[0]))}
+        {@const qx = clip(sx(strip.ends[1]))}
+        <rect
+          class="strip sub"
+          class:shaded={strip.shaded}
+          class:pulse={now && !!pulseStrip && pulseStrip.sub && working?.level === s.level && pulseStrip.strip === strip.k}
+          x={px}
+          y={layout.barsTop}
+          width={Math.max(0, qx - px)}
+          height={layout.barH}
+          style={`--colour: ${colour}`}
+        />
+        {#if strip.k > 0}
+          {@const edge = w.sign > 0 ? px : qx}
+          <line class="strip-line" x1={edge} x2={edge} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+        {/if}
+        {#if labels && s.level === working?.level}
+          {@const size = labelSize(qx - px, layout.barH)}
+          {#if size >= 9}
+            <text class="strip-label" x={(px + qx) / 2} y={layout.barsTop + layout.barH / 2} font-size={size}
+              >1/{s.level === 0 ? 100 : 1000}</text
+            >
+          {/if}
+        {/if}
+      {/if}
+    {/each}
+  {/each}
+
+  <!-- The outlines on top. The wholes sit flush, as Dividing fractions' bars do: one
+       outline round the row, rounded only at its ends, and one bold line where two
+       wholes meet; then the sub's strip edges bold. -->
+  {#if w.bars.length}
+    {@const ends = [stripEnds(0, 0, 1, w.sign), stripEnds(w.bars.length - 1, 0, 1, w.sign)].flat()}
+    {@const lo = Math.min(...ends)}
+    {@const hi = Math.max(...ends)}
+    {#if visible(lo, hi)}
+      {@const x1 = sx(lo)}
+      {@const x2 = sx(hi)}
+      <path class="outline" d={rowOutline(Math.max(-40, x1), Math.min(width + 40, x2), x1 >= -40, x2 <= width + 40)} />
+    {/if}
+    {#each w.bars.slice(1) as _, j (j)}
+      {@const v = w.sign * (j + 1)}
+      {#if sx(v) > -10 && sx(v) < width + 10}
+        <line class="outline join" x1={sx(v)} x2={sx(v)} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+      {/if}
+    {/each}
+  {/if}
+  {#each w.subs.filter((x) => x.level === working?.level) as s (s.level)}
+    {#if s.strips.length}
+      {@const a = s.strips[0].ends[0]}
+      {@const c = s.strips[s.strips.length - 1].ends[1]}
+      {@const lo = Math.min(a, c, ...s.strips.map((t) => t.ends[0]))}
+      {@const hi = Math.max(a, c, ...s.strips.map((t) => t.ends[1]))}
+      {#if visible(lo, hi)}
+        <rect
+          class="outline sub-outline"
+          x={clip(sx(lo))}
+          y={layout.barsTop}
+          width={Math.max(0, clip(sx(hi)) - clip(sx(lo)))}
+          height={layout.barH}
+        />
+      {/if}
+    {/if}
+  {/each}
+
+  <!-- Every cut is a tick on the line below it, as it's made. -->
+  {#each w.cuts as v, i (i)}
+    {#if sx(v) > -10 && sx(v) < width + 10}
+      <line class="tick cut" data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 7} y2={layout.lineY + 7} />
+    {/if}
+  {/each}
+{/snippet}
+
+<!-- Down from the dot to a label or box that isn't in the first row. -->
+{#snippet leader(m: Mark, i: number, top: number, alpha: number)}
+  {#if rows[i] > 0}
+    <div class="leader" style={`left: ${sx(m.value)}px; top: ${layout.lineY + 10}px; height: ${top - 10}px; opacity: ${alpha}`}></div>
+  {/if}
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="stage"
@@ -479,200 +503,61 @@
       onpointerup={up}
       onpointercancel={up}
     >
-      {#if adding}
+      {#if shows(PART.adding)}
         <line
           class="zero-line"
           x1={sx(0)}
           x2={sx(0)}
           y1={layout.barsTop - STEPPER}
           y2={layout.lineY + (wholes.length ? 0 : 8)}
-          transition:fade={{ duration: 200 }}
+          opacity={shows(PART.adding)}
         />
       {/if}
-      {#if current}
-        {#key current.n}
-          <g class="build" in:fade={{ duration: 400, delay: 150 }} out:fade={{ duration: 450 }}>
-            {#each bars as d, b (b)}
-              {@const [a, c] = barEnds(b)}
-              {#if visible(a, c)}
-                {@const x1 = clip(sx(a))}
-                {@const x2 = clip(sx(c))}
-                <g class="bar">
-                  <rect class="bar-fill" x={x1} y={layout.barsTop} width={Math.max(0, x2 - x1)} height={layout.barH} />
-                  {#each range(d) as s (s)}
-                    {@const [p, q] = stripEnds(b, s, d)}
-                    {@const flat = flatStart[b] + s}
-                    {#if visible(p, q)}
-                      {@const px = clip(sx(p))}
-                      {@const qx = clip(sx(q))}
-                      <rect
-                        class="strip"
-                        class:shaded={shadedFlat(flat)}
-                        class:pulse={!!pulseStrip && !pulseStrip.sub && pulseStrip.strip === flat}
-                        x={px}
-                        y={layout.barsTop}
-                        width={Math.max(0, qx - px)}
-                        height={layout.barH}
-                        style={`--colour: ${colour}`}
-                      />
-                      {#if labels && !(sub && s === (current.build.shade - flatStart[b]))}
-                        {@const size = labelSize(qx - px, layout.barH)}
-                        {#if size >= 9}
-                          <text class="strip-label" x={(px + qx) / 2} y={layout.barsTop + layout.barH / 2} font-size={size}
-                            >{d === 1 ? '1' : `1/${d}`}</text
-                          >
-                        {/if}
-                      {/if}
-                      {#if s > 0}
-                        {@const edge = sign > 0 ? px : qx}
-                        <line class="strip-line" x1={edge} x2={edge} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
-                      {/if}
-                    {/if}
-                  {/each}
-                </g>
-              {/if}
-            {/each}
-
-            {#if others.length}
-              {@const far = -sign * others.length}
-              {@const x1 = sx(Math.min(0, far))}
-              {@const x2 = sx(Math.max(0, far))}
-              <rect class="bar-fill" x={x1} y={layout.barsTop} width={x2 - x1} height={layout.barH} />
-              {#each others as d, b (b)}
-                {#each range(d) as s (s)}
-                  {#if s > 0}
-                    {@const x = sx(-sign * (b + s / d))}
-                    <line class="strip-line" x1={x} x2={x} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
-                  {/if}
-                {/each}
-                {#if b > 0}
-                  <line class="outline join" x1={sx(-sign * b)} x2={sx(-sign * b)} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
-                {/if}
-              {/each}
-              <path class="outline" d={rowOutline(x1, x2, true, true)} />
-            {/if}
-
-            {#each subs as s (s.level)}
-              {#each s.strips as strip (strip.k)}
-                {#if visible(strip.ends[0], strip.ends[1])}
-                  {@const px = clip(sx(strip.ends[0]))}
-                  {@const qx = clip(sx(strip.ends[1]))}
-                  <rect
-                    class="strip sub"
-                    class:shaded={strip.shaded}
-                    class:pulse={!!pulseStrip && pulseStrip.sub && sub?.level === s.level && pulseStrip.strip === strip.k}
-                    x={px}
-                    y={layout.barsTop}
-                    width={Math.max(0, qx - px)}
-                    height={layout.barH}
-                    style={`--colour: ${colour}`}
-                  />
-                  {#if strip.k > 0}
-                    {@const edge = sign > 0 ? px : qx}
-                    <line class="strip-line" x1={edge} x2={edge} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
-                  {/if}
-                  {#if labels && s.level === (sub?.level ?? -1)}
-                    {@const size = labelSize(qx - px, layout.barH)}
-                    {#if size >= 9}
-                      <text class="strip-label" x={(px + qx) / 2} y={layout.barsTop + layout.barH / 2} font-size={size}
-                        >1/{s.level === 0 ? 100 : 1000}</text
-                      >
-                    {/if}
-                  {/if}
-                {/if}
-              {/each}
-            {/each}
-
-            <!-- The outlines on top. The wholes sit flush, as Dividing fractions' bars do: one
-                 outline round the row, rounded only at its ends, and one bold line where two
-                 wholes meet; then the sub's strip edges bold. -->
-            {#if bars.length}
-              {@const ends = [barEnds(0), barEnds(bars.length - 1)].flat()}
-              {@const lo = Math.min(...ends)}
-              {@const hi = Math.max(...ends)}
-              {#if visible(lo, hi)}
-                {@const x1 = sx(lo)}
-                {@const x2 = sx(hi)}
-                <path class="outline" d={rowOutline(Math.max(-40, x1), Math.min(width + 40, x2), x1 >= -40, x2 <= width + 40)} />
-              {/if}
-              {#each bars.slice(1) as _, j (j)}
-                {@const v = sign * (j + 1)}
-                {#if sx(v) > -10 && sx(v) < width + 10}
-                  <line class="outline join" x1={sx(v)} x2={sx(v)} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
-                {/if}
-              {/each}
-            {/if}
-            {#each subs.filter((x) => x.level === sub?.level) as s (s.level)}
-              {#if s.strips.length}
-                {@const a = s.strips[0].ends[0]}
-                {@const c = s.strips[s.strips.length - 1].ends[1]}
-                {@const lo = Math.min(a, c, ...s.strips.map((t) => t.ends[0]))}
-                {@const hi = Math.max(a, c, ...s.strips.map((t) => t.ends[1]))}
-                {#if visible(lo, hi)}
-                  <rect
-                    class="outline sub-outline"
-                    x={clip(sx(lo))}
-                    y={layout.barsTop}
-                    width={Math.max(0, clip(sx(hi)) - clip(sx(lo)))}
-                    height={layout.barH}
-                  />
-                {/if}
-              {/if}
-            {/each}
-
-            <!-- Every cut is a tick on the line below it, as it's made. -->
-            {#each cutTicks as v, i (i)}
-              {#if sx(v) > -10 && sx(v) < width + 10}
-                <line class="tick cut" data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 7} y2={layout.lineY + 7} />
-              {/if}
-            {/each}
-          </g>
-        {/key}
-      {/if}
+      {#each drawn as d (d.wholes.n)}
+        <g class="build" opacity={d.alpha}>{@render wholesArt(d.wholes, d.now)}</g>
+      {/each}
 
       <!-- With no wholes yet there's only 0, not a line: a stub there would look like a plus. -->
-      {#if ends.to > ends.from}
-      <line class="line" x1={clip(sx(ends.from) - 14)} x2={clip(sx(ends.to) + 14)} y1={layout.lineY} y2={layout.lineY} />
-      {/if}
-      {#each wholeTicks as v (v)}
-        {#if sx(v) > -20 && sx(v) < width + 20}
-          {#if ends.to > ends.from}<line class="tick whole" class:zero={v === 0} data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} />{/if}
-          {#if !spanEnds}
-            <text class="tick-label" class:zero={v === 0} x={sx(v)} y={layout.lineY + 28}>{wholeText(v)}</text>
-          {/if}
+      <line class="line" x1={clip(sx(scene.from) - 14)} x2={clip(sx(scene.to) + 14)} y1={layout.lineY} y2={layout.lineY} opacity={lineAlpha(scene)} />
+      {#each ticks as { v, alpha } (v)}
+        {#if onScreen(v)}
+          <line class="tick whole" class:zero={v === 0} data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} opacity={alpha * lineAlpha(scene)} />
+          <!-- Zoomed in on a strip, a whole keeps its label only if it's an end of the strip. -->
+          <text class="tick-label" class:zero={v === 0} x={sx(v)} y={layout.lineY + 28} opacity={alpha * (shows(PART.end(v)) ? 1 : 1 - shows(PART.span))}>{wholeText(v)}</text>
         {/if}
       {/each}
-      {#if spanEnds}
-        {#each spanEnds as v, i (i)}
-          <line class="tick whole" data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} />
-          <text class="tick-label" x={sx(v)} y={layout.lineY + 28}>{Number.isInteger(Math.round(v * 1000) / 1000) ? wholeText(Math.round(v)) : decimalText(v)}</text>
-        {/each}
-      {/if}
-
-      <!-- The dots, away while the wholes are worked. Named numbers' dots stay after that. -->
-      <g class="dots" class:away={building}>
-      {#each plotted as p (p.n)}
-        {#if sx(p.value) > -20 && sx(p.value) < width + 20}
-          <circle class="dot plotted" class:picked={picked.has(p.n)} cx={sx(p.value)} cy={layout.lineY} r="8" />
+      {#each spanEnds as [v, alpha] (v)}
+        {#if onScreen(v) && !ticks.some((t) => t.v === v)}
+          <line class="tick whole" data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} opacity={alpha} />
+          <text class="tick-label" x={sx(v)} y={layout.lineY + 28} opacity={alpha}>{decimalText(v)}</text>
         {/if}
       {/each}
 
-      </g>
+      <!-- The named numbers' dots: away while the wholes are worked. -->
+      {#each marks as m (m.n)}
+        {#if shows(PART.dot(m.n)) && onScreen(m.value)}
+          <circle class="dot plotted" class:picked={picked.has(m.n)} cx={sx(m.value)} cy={layout.lineY} r="8" opacity={shows(PART.dot(m.n))} />
+        {/if}
+      {/each}
 
       <!-- The end of the shading carried down to the line: where they cross is the number. -->
-      {#if current && dot !== null}
-        <line class="guide" x1={sx(dot)} x2={sx(dot)} y1={layout.barsTop - 16} y2={layout.lineY + 14} />
-        <circle class="dot current" cx={sx(dot)} cy={layout.lineY} r="10" />
-      {/if}
+      {#each drawn as d (d.wholes.n)}
+        {#if d.dot !== null && shows(PART.guide)}
+          <g opacity={Math.min(d.alpha, shows(PART.guide))}>
+            <line class="guide" x1={sx(d.dot)} x2={sx(d.dot)} y1={layout.barsTop - 16} y2={layout.lineY + 14} />
+            <circle class="dot current" cx={sx(d.dot)} cy={layout.lineY} r="10" />
+          </g>
+        {/if}
+      {/each}
     </svg>
 
     <!-- ‹ › over each bar while building it. -->
-    {#if onCut && current}
+    {#if shows(PART.adding) && current}
       {#each wholes as w (`${w.side}:${w.b}`)}
         {#if roomy || w === active}
           {@const mid = sx(w.side * (w.b + 0.5))}
           {@const pulse = w.side === sign ? cutPulse.get(w.b) : undefined}
-          <div class="stepper" style={`left: ${Math.max(76, Math.min(width - 76, mid))}px; top: ${layout.barsTop - STEPPER + 4}px`}>
+          <div class="stepper" style={`left: ${Math.max(76, Math.min(width - 76, mid))}px; top: ${layout.barsTop - STEPPER + 4}px; opacity: ${shows(PART.adding)}`}>
             <button type="button" class:pulse={pulse === 'down'} aria-label={`${sideName(w)}: fewer strips`} disabled={w.d <= 1} onclick={() => cutWhole(w, -1)}>‹</button>
             <span class="name">{w.d === 1 ? 'whole' : stripWord(w.d)}</span>
             <button type="button" class:pulse={pulse === 'up'} aria-label={`${sideName(w)}: more strips`} onclick={() => cutWhole(w, 1)}>›</button>
@@ -681,12 +566,12 @@
       {/each}
     {/if}
 
-    {#if adding && current}
+    {#if shows(PART.adding) && current}
       <!-- × at a whole's upper right: on the one pointed at, or on a touch screen the one used last. -->
       {#if onRemove}
         {#each wholes as w (`${w.side}:${w.b}`)}
           {@const x1 = sx(w.side > 0 ? w.b : -w.b - 1)}
-          {@const beside = cam.k >= 250}
+          {@const beside = scene.k >= 250}
           {@const pulse = pulseRemove === w.side && w.b === (w.side === sign ? bars : others).length - 1}
           <button
             type="button"
@@ -695,7 +580,7 @@
             class:last={w === active && !hovered}
             class:pulse
             aria-label={`Remove ${sideName(w).toLowerCase()}`}
-            style={`left: ${beside ? x1 + cam.k - 16 : Math.max(x1 + cam.k / 2, x1 + cam.k - 19)}px; top: ${beside ? layout.barsTop - 24 : layout.barsTop + 19}px`}
+            style={`--shows: ${shows(PART.adding)}; left: ${beside ? x1 + scene.k - 16 : Math.max(x1 + scene.k / 2, x1 + scene.k - 19)}px; top: ${beside ? layout.barsTop - 24 : layout.barsTop + 19}px`}
             onclick={() => remove(w)}
           >
             <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 2 10 10M10 2 2 10" /></svg>
@@ -710,9 +595,8 @@
           class:pulse={pulseAdd === side}
           aria-label={side < 0 ? 'Add a whole left of 0' : 'Add a whole right of 0'}
           disabled={!onAdd}
-          style={`${side < 0 ? 'left' : 'right'}: ${spots.edge}px; width: ${spots.w}px; top: ${layout.barsTop}px; height: ${layout.barH}px`}
-          onclick={() => add(side)}
-          transition:fade={{ duration: reduceMotion ? 0 : SPOTS_FADE }}>+</button
+          style={`opacity: ${shows(PART.adding)}; ${side < 0 ? 'left' : 'right'}: ${spots.edge}px; width: ${spots.w}px; top: ${layout.barsTop}px; height: ${layout.barH}px`}
+          onclick={() => add(side)}>+</button
         >
       {/each}
     {/if}
@@ -728,35 +612,35 @@
       </div>
     {/if}
 
-    <!-- Labels under the line: named numbers, and the name box under the dot. -->
-    <div class="labels" class:away={building}>
-    {#each labelLayout.items as item (item.n)}
-      {@const y = layout.labelsTop + item.row * LABEL_ROW}
-      {#if item.box}
-        <div class="name-box" style={`left: ${Math.max(item.w / 2 + 4, Math.min(width - item.w / 2 - 4, item.x))}px; top: ${layout.lineY + 16}px`}>
-          {@render nameBox?.()}
-        </div>
-      {:else}
-        {@const p = plotted.find((q) => q.n === item.n)!}
-        {#if item.row > 0}
-          <div class="leader" style={`left: ${item.x}px; top: ${layout.lineY + 10}px; height: ${y - layout.lineY - 10}px`}></div>
-        {/if}
+    <!-- Labels under the line: named numbers, each where its Name box was. -->
+    {#each marks as m, i (m.n)}
+      {@const alpha = shows(PART.dot(m.n))}
+      {#if alpha && onScreen(m.value)}
+        {@render leader(m, i, labelTop(rows[i]), alpha)}
+        {@const at = `left: ${sx(m.value)}px; top: ${layout.lineY + labelTop(rows[i])}px; opacity: ${alpha}`}
         {#if onLabel}
           <button
             type="button"
             class="label tappable"
-            class:picked={picked.has(p.n)}
-            class:pulse={pulseLabels.has(p.n)}
-            style={`left: ${item.x}px; top: ${y}px`}
-            aria-label={`Pick ${p.text}`}
-            onclick={() => onLabel(p.n)}>{p.text}</button
+            class:picked={picked.has(m.n)}
+            class:pulse={pulseLabels.has(m.n)}
+            style={at}
+            aria-label={`Pick ${m.text}`}
+            onclick={() => onLabel(m.n)}>{m.text}</button
           >
         {:else}
-          <div class="label" class:picked={picked.has(p.n)} style={`left: ${item.x}px; top: ${y}px`}>{p.text}</div>
+          <div class="label" class:picked={picked.has(m.n)} style={at}>{m.text}</div>
         {/if}
       {/if}
     {/each}
-    </div>
+    {#if nameBox && current}
+      {@const i = marks.findIndex((m) => m.n === current.n)}
+      {@const m = marks[i]}
+      {@render leader(m, i, boxTop(rows[i]), 1)}
+      <div class="name-box" style={`left: ${boxX(sx(m.value), m.box.w, width)}px; top: ${layout.lineY + boxTop(rows[i])}px`}>
+        {@render nameBox()}
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -764,7 +648,7 @@
   .stage {
     position: absolute;
     inset: 0;
-    overflow: hidden;
+    overflow-x: clip;
   }
 
   svg {
@@ -772,31 +656,6 @@
     inset: 0;
     display: block;
     overflow: visible;
-  }
-
-  /* The named numbers' dots and labels come back at Name. */
-  .dots,
-  .labels {
-    transition:
-      transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.35s;
-  }
-
-  .dots.away,
-  .labels.away {
-    opacity: 0;
-    transform: translateY(36px);
-    pointer-events: none;
-  }
-
-  .labels {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-
-  .labels > :global(*) {
-    pointer-events: auto;
   }
 
   svg.picking {
@@ -926,7 +785,7 @@
     stroke-width: 2;
     stroke-dasharray: 6 7;
     stroke-linecap: round;
-    opacity: 0.45;
+    stroke-opacity: 0.45;
   }
 
   /* Where the next whole goes, on either side of 0. */
@@ -992,14 +851,14 @@
 
   .remove.shown,
   .remove:focus-visible {
-    opacity: 1;
+    opacity: var(--shows);
     pointer-events: auto;
   }
 
   /* No hovering on a touch screen: the whole used last shows its ×. */
   @media (hover: none) {
     .remove.last {
-      opacity: 1;
+      opacity: var(--shows);
       pointer-events: auto;
     }
   }
@@ -1082,7 +941,6 @@
     color: var(--ink);
     font: 700 18px/1.1 var(--font);
     white-space: nowrap;
-    animation: label-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
   .label.tappable {
@@ -1107,13 +965,6 @@
     }
   }
 
-  @keyframes label-in {
-    from {
-      transform: translateX(-50%) scale(0.6);
-      opacity: 0;
-    }
-  }
-
   /* Behind every chip, so a label pushed down a row never has a line across the one above. */
   .leader {
     position: absolute;
@@ -1129,12 +980,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .dots,
-    .labels {
-      transition: none;
-    }
-
-    .label,
     .label.pulse,
     .strip.pulse,
     .stepper button.pulse,
