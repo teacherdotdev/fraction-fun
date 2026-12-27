@@ -45,6 +45,8 @@
     focus: Focus
     /** Bars: a dashed + spot either side of the wholes, and × on each whole. Sides are 1, right of 0, and −1, left. */
     adding?: boolean
+    /** Adding: whether there's a + left of 0 too, for a problem with a negative number. */
+    bothSides?: boolean
     onAdd?: (side: number) => void
     onRemove?: (side: number, bar: number) => void
     pulseAdd?: number | null
@@ -83,6 +85,7 @@
     dotAt,
     focus,
     adding = false,
+    bothSides = true,
     onAdd,
     onRemove,
     pulseAdd = null,
@@ -127,8 +130,13 @@
     const bars = current.build.bars
     if (focus.kind === 'wholes') {
       // Every whole, either side of 0, fills the room between the two + spots.
+      // With no + on the left, they start from the view's left edge.
       const count = ends.to - ends.from
-      return { k: Math.max(1, (width - 2 * (spots.edge + spots.w + spots.gap)) / Math.max(1, count)), cx: (ends.from + ends.to) / 2 }
+      const right = spots.edge + spots.w + spots.gap
+      const left = bothSides ? right : Math.max(spots.edge, 20)
+      const k = Math.max(1, (width - left - right) / Math.max(1, count))
+      if (!count && bothSides) return { k, cx: 0 }
+      return { k, cx: ends.from + (width / 2 - left) / k }
     }
     if (focus.kind === 'last' && building) {
       // Just the wholes built so far, filling the view; or the last one, centered, when
@@ -550,7 +558,7 @@
           x1={sx(0)}
           x2={sx(0)}
           y1={layout.barsTop - STEPPER}
-          y2={layout.lineY}
+          y2={layout.lineY + (wholes.length ? 0 : 8)}
           transition:fade={{ duration: 200 }}
         />
       {/if}
@@ -704,10 +712,13 @@
         {/key}
       {/if}
 
+      <!-- With no wholes yet there's only 0, not a line: a stub there would look like a plus. -->
+      {#if ends.to > ends.from}
       <line class="line" x1={clip(sx(ends.from) - 14)} x2={clip(sx(ends.to) + 14)} y1={layout.lineY} y2={layout.lineY} />
+      {/if}
       {#each wholeTicks as v (v)}
         {#if sx(v) > -20 && sx(v) < width + 20}
-          <line class="tick whole" class:zero={v === 0} data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} />
+          {#if ends.to > ends.from}<line class="tick whole" class:zero={v === 0} data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} />{/if}
           {#if !spanEnds}
             <text class="tick-label" class:zero={v === 0} x={sx(v)} y={layout.lineY + 28}>{wholeText(v)}</text>
           {/if}
@@ -775,14 +786,14 @@
         {/each}
       {/if}
 
-      {#each [-1, 1] as side (side)}
+      {#each bothSides ? [-1, 1] : [1] as side (side)}
         <button
           type="button"
           class="spot"
           class:pulse={pulseAdd === side}
           aria-label={side < 0 ? 'Add a whole left of 0' : 'Add a whole right of 0'}
           disabled={!onAdd}
-          style={`${side < 0 ? 'left' : 'right'}: ${spots.edge}px; width: ${wholes.length ? spots.w : width / 2 - spots.edge - spots.gap}px; top: ${layout.barsTop}px; height: ${layout.barH}px`}
+          style={`${side < 0 ? 'left' : 'right'}: ${spots.edge}px; width: ${wholes.length ? spots.w : bothSides ? width / 2 - spots.edge - spots.gap : width - spots.edge - spots.gap - Math.max(spots.edge, 20)}px; top: ${layout.barsTop}px; height: ${layout.barH}px`}
           onclick={() => add(side)}
           transition:fade={{ duration: 200 }}>+</button
         >

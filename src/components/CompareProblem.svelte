@@ -78,6 +78,8 @@
   const STEPS = compareStepsFor(problem)
   const NUMS = problem.numbers
   const LINE = lineRange(NUMS)
+  /** Wholes can go left of 0 only when some number in the problem is negative. */
+  const NEGATIVES = NUMS.some((x) => x.negative)
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const range = (n: number) => Array.from({ length: n }, (_, i) => i)
   const clone = (b: Build): Build => ({ bars: [...b.bars], other: [...(b.other ?? [])], shade: b.shade, subs: b.subs.map((s) => ({ ...s })) })
@@ -210,7 +212,7 @@
     if (watch) return ''
     switch (step.kind) {
       case 'bars':
-        return 'Tap + to add wholes on either side of 0, then use ‹\u00a0› to cut the last one into strips.'
+        return `Tap + to add wholes${NEGATIVES ? ' on either side of 0' : ''}, then use ‹\u00a0› to cut the last one into strips.`
       case 'shade':
         if (num?.form !== 'decimal') return 'Tap a strip to shade from 0 up to it.'
         if (!num.whole && !digits(num)[0]) return 'There are no tenths to shade: leave them all white and press Shade!'
@@ -706,7 +708,7 @@
       if (watch) return
       if (step.kind === 'bars') {
         // ← and → add on their own side of 0; − takes back the last whole.
-        if (event.key === 'ArrowLeft') addWhole(-1)
+        if (event.key === 'ArrowLeft') NEGATIVES ? addWhole(-1) : play('limit')
         else if (more) addWhole(1)
         else removeWhole(wholesOn(lastSide).length ? lastSide : -lastSide)
       }
@@ -888,6 +890,7 @@
             onCut={step.kind === 'bars' && !watch && !busy ? cut : step.kind === 'bars' ? () => {} : undefined}
             {cutPulse}
             adding={step.kind === 'bars'}
+            bothSides={NEGATIVES}
             onAdd={step.kind === 'bars' && !watch && !busy ? addWhole : undefined}
             onRemove={step.kind === 'bars' && !watch && !busy ? removeWhole : undefined}
             {pulseAdd}

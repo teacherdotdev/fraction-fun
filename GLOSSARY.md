@@ -298,7 +298,7 @@ The line under the bars that every number in a problem is plotted on. While a nu
 _Avoid_: Axis, scale
 
 **+ spot**:
-One of the two dashed outlines at Bars, left and right of the wholes, that adds a whole on its side of 0: left is negative, right is positive. Bars starts with no wholes, just the two spots either side of a dashed line at 0. Wholes can go on both sides, but a number's are all on one: Check! hints "Is −2.4 more than 0 or less than 0?" when any is on the wrong side. A whole's **×**, at its upper right, takes it away; it shows on hover (on a touch screen, on the whole last tapped or added). The count of wholes, both sides together, is under the line. Keys: ← and → add on their own side, − takes back the last.
+A dashed outline at Bars, at the end of the wholes, that adds a whole on its side of 0: right is positive, left is negative. The left one is there only when some number in the problem is negative (for every number in that problem, so it doesn't give away which). Bars starts with no wholes, just the spots beside a dashed line at 0. Wholes can go on both sides, but a number's are all on one: Check! hints "Is −2.4 more than 0 or less than 0?" when any is on the wrong side. A whole's **×**, at its upper right, takes it away; it shows on hover (on a touch screen, on the whole last tapped or added). The count of wholes, both sides together, is under the line. Keys: → adds on the right and ← on the left, − takes back the last.
 _Avoid_: Ghost, placeholder, Add button (that's Dividing fractions')
 
 **Tick**:
