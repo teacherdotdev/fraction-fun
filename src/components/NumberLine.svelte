@@ -9,8 +9,8 @@
 <script lang="ts">
   // Comparing numbers' stage: one number line for the whole problem, with the wholes of
   // the number being built laid out over it from 0 (leftward for a negative number).
-  // While the wholes are cut and shaded the line is away; at Place it slides in under
-  // them, lined up, the cuts drop onto it as ticks, and a right tap where the shading
+  // While the wholes are cut and shaded the line only runs from 0 to the wholes built so
+  // far; at Place it runs out to its full length, the cuts drop onto it as ticks, and a right tap where the shading
   // stops makes the dot hop there one strip at a time. Named numbers keep their dot and
   // label. The camera can zoom into the last whole (strips too thin to tap on a phone) or
   // into a tenth or hundredth being cut again; it draws everything in screen pixels, so
@@ -43,8 +43,8 @@
     stops: number[]
     dotAt: number
     focus: Focus
-    /** The number line, ticks, dots and labels: away while the wholes are cut and shaded. */
-    line?: boolean
+    /** While the wholes are cut and shaded: the line only runs from 0 to the wholes built, with no dots or labels. */
+    building?: boolean
     /** Place: a tap on the line, snapped to the nearest tick in reach. */
     onPlace?: (value: number) => void
     /** Place's third hint: the tick to tap. */
@@ -76,7 +76,7 @@
     stops,
     dotAt,
     focus,
-    line = true,
+    building = false,
     onPlace,
     pulseTick = null,
     onLabel,
@@ -114,13 +114,13 @@
     }
     if (!current) return home
     const bars = current.build.bars
-    if (focus.kind === 'last' && !line) {
-      // No number line to line up with yet: the wholes sit in the middle, or the last one
-      // does when they don't all fit.
+    if (focus.kind === 'last' && building) {
+      // Just the wholes built so far, filling the view; or the last one, centered, when
+      // that would leave its strips too thin.
       const room = width - 2 * MARGIN
-      const k = Math.min(Math.max(home.k, focus.minWhole), room)
-      const all = bars.length * k <= room + 0.5
-      return { k, cx: sign * (all ? bars.length / 2 : bars.length - 0.5) }
+      const fit = room / bars.length
+      if (fit >= focus.minWhole) return { k: fit, cx: (sign * bars.length) / 2 }
+      return { k: Math.min(focus.minWhole, room), cx: sign * (bars.length - 0.5) }
     }
     if (focus.kind === 'last') {
       if (home.k >= focus.minWhole) return home
@@ -288,7 +288,13 @@
   })
 
   // ——— ticks and their labels ———
-  const wholeTicks = $derived(range(to - from + 1).map((i) => from + i))
+  /** The line's ends: the whole problem's, or, while building, 0 and the wholes built so far. */
+  const ends = $derived.by(() => {
+    if (!building || !current) return { from, to }
+    const n = current.build.bars.length
+    return sign > 0 ? { from: 0, to: n } : { from: -n, to: 0 }
+  })
+  const wholeTicks = $derived(range(ends.to - ends.from + 1).map((i) => ends.from + i))
 
   /** Ticks under cuts: every strip edge of every bar, then of each sub. */
   const cutTicks = $derived.by(() => {
@@ -568,7 +574,7 @@
               {/if}
             {/each}
 
-            {#if line}
+            {#if !building}
               {#each cutTicks as v, i (i)}
                 {#if sx(v) > -10 && sx(v) < width + 10}
                   <line
@@ -587,9 +593,7 @@
         {/key}
       {/if}
 
-      <!-- The number line, away while the wholes are worked. -->
-      <g class="axis" class:away={!line}>
-      <line class="line" x1={clip(sx(from) - 14)} x2={clip(sx(to) + 14)} y1={layout.lineY} y2={layout.lineY} />
+      <line class="line" x1={clip(sx(ends.from) - 14)} x2={clip(sx(ends.to) + 14)} y1={layout.lineY} y2={layout.lineY} />
       {#each wholeTicks as v (v)}
         {#if sx(v) > -20 && sx(v) < width + 20}
           <line class="tick whole" class:zero={v === 0} data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} />
@@ -605,7 +609,8 @@
         {/each}
       {/if}
 
-      <!-- Named numbers: their dots stay. -->
+      <!-- The dots, away while the wholes are worked. Named numbers' dots stay after that. -->
+      <g class="dots" class:away={building}>
       {#each plotted as p (p.n)}
         {#if sx(p.value) > -20 && sx(p.value) < width + 20}
           <circle class="dot plotted" class:picked={picked.has(p.n)} cx={sx(p.value)} cy={layout.lineY} r="8" />
@@ -652,7 +657,7 @@
     {/if}
 
     <!-- Labels under the line: named numbers, and the name box under the dot. -->
-    <div class="labels" class:away={!line}>
+    <div class="labels" class:away={building}>
     {#each labelLayout.items as item (item.n)}
       {@const y = layout.labelsTop + item.row * LABEL_ROW}
       {#if item.box}
@@ -697,15 +702,15 @@
     overflow: visible;
   }
 
-  /* The line slides in from below at Place, lined up under the wholes. */
-  .axis,
+  /* The dots and labels come in at Place. */
+  .dots,
   .labels {
     transition:
       transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
       opacity 0.35s;
   }
 
-  .axis.away,
+  .dots.away,
   .labels.away {
     opacity: 0;
     transform: translateY(36px);
@@ -964,7 +969,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .axis,
+    .dots,
     .labels {
       transition: none;
     }

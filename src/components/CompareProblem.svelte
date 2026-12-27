@@ -873,7 +873,7 @@
             stops={dot.stops}
             dotAt={dot.at}
             {focus}
-            line={!['bars', 'shade', 'subCut', 'subShade'].includes(step.kind)}
+            building={['bars', 'shade', 'subCut', 'subShade'].includes(step.kind)}
             onPlace={step.kind === 'place' && !watch && !busy ? onPlace : undefined}
             {pulseTick}
             onLabel={step.kind === 'compare' && !watch && !busy ? pickLabel : undefined}

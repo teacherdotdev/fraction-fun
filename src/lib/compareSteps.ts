@@ -22,7 +22,7 @@ import {
 
 /**
  * One step of a problem. Each number has its own Question, Bars, Shade, decimal cuts
- * and shades as it needs them, then Place (the number line slides in and the student taps
+ * and shades as it needs them, then Place (the number line runs out to its full length and the student taps
  * where the shading stops) and Name; then a Compare step for each comparison, and the Answer.
  */
 export type CompareStep =
@@ -373,7 +373,7 @@ export async function playCompareStep(step: CompareStep, p: Comparing, player: C
       return done(450)
     }
     case 'place': {
-      // The line slides in, and the cuts drop onto it, first. A right tap moves on by itself.
+      // The line runs out to its full length, and the cuts drop onto it, first. A right tap moves on by itself.
       await player.wait(1100)
       if (!player.current()) return
       player.tapPlace(placeValue(p.numbers[step.n], player.build()))

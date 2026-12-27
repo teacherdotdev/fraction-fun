@@ -294,7 +294,7 @@ The kind where a student builds fractions, mixed numbers, whole numbers and deci
 _Avoid_: Comparing fractions (decimals are in it too), ordering
 
 **Number line**:
-The line under the bars that every number in a problem is plotted on. It's away while a number's wholes are cut and shaded, and slides in under them, lined up, at **Place**. It always shows 0, and runs from the whole just below the problem's smallest number to the whole just above its largest; numbers are from −10 to 10. It's the same line for the whole problem and never rescales, so a plotted number never moves. One bar is exactly one whole of it.
+The line under the bars that every number in a problem is plotted on. While a number's wholes are cut and shaded, only the part under them shows, from 0 to the wholes built so far, growing as wholes are added; from **Place** on it's shown in full. It always shows 0, and runs from the whole just below the problem's smallest number to the whole just above its largest; numbers are from −10 to 10. It's the same line for the whole problem and, in full, never rescales, so a plotted number never moves. One bar is exactly one whole of it.
 _Avoid_: Axis, scale
 
 **Tick**:
@@ -310,7 +310,7 @@ A number below 0, built leftward from 0: each whole added goes to the left, the 
 _Avoid_: Minus number
 
 **Place**:
-The step after a number's wholes are cut and shaded: the number line slides in under them, the cut lines drop onto it as ticks, and the student taps the spot where the shading stops ("Place 1/2 on the number line."). A tap snaps to the nearest tick; the right one makes the dot hop there from 0, and a wrong one gets "Where does the shading stop?", more direct on later tries, with the tick pulsing from the third. It moves on to Name by itself. Watch plays it too.
+The step after a number's wholes are cut and shaded: the number line runs out to its full length, the cut lines drop onto it as ticks, and the student taps the spot where the shading stops ("Place 1/2 on the number line."). A tap snaps to the nearest tick; the right one makes the dot hop there from 0, and a wrong one gets "Where does the shading stop?", more direct on later tries, with the tick pulsing from the third. It moves on to Name by itself. Watch plays it too.
 _Avoid_: Plot (in page copy), build
 
 **Name**:
@@ -326,11 +326,11 @@ The switch, on to start with, that gives each problem its comparisons. Off, a pr
 _Avoid_: Comparison stage, compare mode
 
 **Zoom**:
-The camera moving in on one part of the bars so its strips are big enough to tap: on a tenth while it's cut into hundredths, on a hundredth for thousandths, and on a whole whose strips would be too thin on a small screen. **Place** stays as close in as the last shading was, so the tick to tap is there to see. It pulls back out for **Name**. What's being worked on is always in the middle of the screen: the wholes while they're built and shaded (or the last one, when they don't all fit), then the strip zoomed in on. When the number line slides in at Place, they slide to their spot on it.
+The camera moving in on one part of the bars so its strips are big enough to tap: on a tenth while it's cut into hundredths, on a hundredth for thousandths, and on a whole whose strips would be too thin on a small screen. **Place** stays as close in as the last shading was, so the tick to tap is there to see. It pulls back out for **Name**. What's being worked on is always in the middle of the screen: the wholes while they're built and shaded, filling the view (or the last one, when they're too many to fit), then the strip zoomed in on. At Place, when the number line runs out to its full length, they move to their spot on it.
 _Avoid_: Magnify, close-up
 
 **Comparing numbers steps**:
-For each number in turn: **Question**, **Bars**, **Shade**, then for a decimal **Hundredths cut**, **Hundredths shade**, **Thousandths cut** and **Thousandths shade** as it needs them, each zooming into the strip it cuts, then **Place** and **Name**. The wholes are worked with no number line under them until Place.
+For each number in turn: **Question**, **Bars**, **Shade**, then for a decimal **Hundredths cut**, **Hundredths shade**, **Thousandths cut** and **Thousandths shade** as it needs them, each zooming into the strip it cuts, then **Place** and **Name**. While the wholes are worked, the number line under them runs only from 0 to the wholes built so far (0 to 2 for two wholes, −2 to 0 for a negative number), with no dots; at Place it runs out to the whole problem's range and the cuts drop onto it as ticks.
 
 A **decimal** is built place by place: its wholes, then tenths (Bars and Shade), then hundredths, then thousandths. Each step's prompt names the number so far and lights up just the digit it builds, in the prompt and the island: "Show 2.35. Start with 2 wholes." (the 2 lit), "Cut into tenths to show 0.9.", "Shade 9 tenths: 0.9.", "Cut this tenth into hundredths.", "Shade 5 hundredths: 0.95." After each place is shaded right there's a beat, "0.9 shaded!", before the camera zooms into the next strip. A 0 digit keeps its steps: 0.305 is "Shade 0 hundredths: 0.30.", right with nothing shaded. Hints go digit by digit too ("0.95 has 9 tenths. Shade 9 of them."). Then one **Compare** step for each comparison (none when **Compare numbers** is off), and **Answer**.
 
