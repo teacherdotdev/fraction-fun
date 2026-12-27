@@ -847,7 +847,8 @@
         {#key selected.size}<span class="number">{selected.size}</span>{/key}
         <span class="label">{selected.size === 1 ? 'cell' : 'cells'} selected</span>
       </div>
-    {:else if step === 'slide'}
+    {:else if step === 'slide' || step === 'answer'}
+      <!-- Its room is kept, so the squares above don't grow into it. -->
       <div class="picked" aria-hidden="true"><span class="number">&nbsp;</span><span class="label">&nbsp;</span></div>
     {/if}
     <button
