@@ -10,13 +10,13 @@
   // Comparing numbers' stage: one number line for the whole problem, with the wholes of
   // the number being built laid out over it from 0 (leftward for a negative number).
   // While the wholes are cut and shaded the line only runs from 0 to the wholes built so
-  // far; at Place it runs out to its full length, the cuts drop onto it as ticks, and a right tap where the shading
+  // far, with a tick under every cut; at Place it runs out to its full length, and a right tap where the shading
   // stops makes the dot hop there one strip at a time. Named numbers keep their dot and
   // label. The camera can zoom into the last whole (strips too thin to tap on a phone) or
   // into a tenth or hundredth being cut again; it draws everything in screen pixels, so
   // outlines stay crisp at any zoom.
   import { untrack, type Snippet } from 'svelte'
-  import { fade, fly } from 'svelte/transition'
+  import { fade } from 'svelte/transition'
   import { stripWord, subWord, type Build } from '../lib/compare'
 
   type Props = {
@@ -384,6 +384,9 @@
     bars.forEach((d, b) => {
       for (let s = 1; s < d; s++) out.push(stripEnds(b, s, d)[sign > 0 ? 0 : 1])
     })
+    others.forEach((d, b) => {
+      for (let s = 1; s < d; s++) out.push(-sign * (b + s / d))
+    })
     for (const s of subs) for (const strip of s.strips.slice(1)) out.push(sign > 0 ? strip.ends[0] : strip.ends[1])
     return out
   })
@@ -526,8 +529,6 @@
 
   const labelSize = (w: number, h: number) => Math.min(15, w * 0.36, h * 0.3)
   const picking = $derived(!!onStrip || !!onSubStrip || !!onPlace)
-  /** How far the cuts drop from the middle of the wholes to the line. */
-  const drop = $derived(layout.lineY - (layout.barsTop + layout.barH / 2))
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -693,21 +694,12 @@
               {/if}
             {/each}
 
-            {#if !building}
-              {#each cutTicks as v, i (i)}
-                {#if sx(v) > -10 && sx(v) < width + 10}
-                  <line
-                    class="tick cut"
-                    data-v={v}
-                    x1={sx(v)}
-                    x2={sx(v)}
-                    y1={layout.lineY - 7}
-                    y2={layout.lineY + 7}
-                    in:fly={{ y: -drop, duration: reduceMotion ? 0 : 450, delay: reduceMotion ? 0 : 350 }}
-                  />
-                {/if}
-              {/each}
-            {/if}
+            <!-- Every cut is a tick on the line below it, as it's made. -->
+            {#each cutTicks as v, i (i)}
+              {#if sx(v) > -10 && sx(v) < width + 10}
+                <line class="tick cut" data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 7} y2={layout.lineY + 7} />
+              {/if}
+            {/each}
           </g>
         {/key}
       {/if}

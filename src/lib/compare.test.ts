@@ -5,7 +5,7 @@ import {
   compareIssues,
   compareNums,
   comparisonText,
-  emptyBuild,
+  startBuild,
   formatNumber,
   lineRange,
   numberIssue,
@@ -192,7 +192,7 @@ describe('building a number on bars', () => {
     expect(reach(decimal)).toBeCloseTo(0.357)
     expect(subSpan(decimal, 0)).toEqual({ from: 0.3, size: 0.1 })
     expect(subSpan(decimal, 1)?.from).toBeCloseTo(0.35)
-    expect(reach(emptyBuild())).toBe(0)
+    expect(reach(startBuild())).toBe(0)
   })
 
   it('checks the hundredths and thousandths', () => {
@@ -244,7 +244,7 @@ describe('the steps', () => {
     expect(compareHint(p, { kind: 'compare', c: 0 }, 2)?.text).toBe('2 1/3 is further right than 0.5, so it’s bigger.')
     expect(compareHint(problem(['1/2', '0.5']), { kind: 'compare', c: 0 }, 2)?.text).toMatch(/same place/)
     expect(compareHint(problem(['-1 1/2']), { kind: 'bars', n: 0 }, 1)?.text).toBe('How many wholes does −1 1/2 need to the left of 0?')
-    expect(compareHint(problem(['2/3']), { kind: 'bars', n: 0 }, 2, { build: emptyBuild() })?.text).toBe('2/3 is part of one whole → add 1 whole.')
+    expect(compareHint(problem(['2/3']), { kind: 'bars', n: 0 }, 2, { build: { bars: [], shade: 0, subs: [] } })?.text).toBe('2/3 is part of one whole → add 1 whole.')
     const wrongSide = { build: { bars: [], other: [1], shade: 0, subs: [] } }
     expect(compareHint(problem(['-1 1/2']), { kind: 'bars', n: 0 }, 1, wrongSide)?.text).toBe('Is −1 1/2 more than 0 or less than 0?')
     expect(compareHint(problem(['-1 1/2']), { kind: 'bars', n: 0 }, 2, wrongSide)?.text).toBe('−1 1/2 is less than 0 → its wholes go to the left of 0.')
@@ -289,7 +289,7 @@ describe('the steps', () => {
 
   it('plays every step in Watch mode up to its button', async () => {
     const p = problem(['-1 1/2', '0.25'])
-    let build: Build = emptyBuild()
+    let build: Build = startBuild(p.numbers[0])
     let picked: number[] = []
     let sign = ''
     const confirmed: string[] = []
@@ -299,6 +299,7 @@ describe('the steps', () => {
       build: () => build,
       addWhole: () => (build = { ...build, bars: [...build.bars, 1] }),
       removeWhole: () => (build = { ...build, bars: build.bars.slice(0, -1) }),
+      removeOther: () => (build = { ...build, other: build.other?.slice(0, -1) }),
       cut: (b, delta) => (build = { ...build, bars: build.bars.map((d, i) => (i === b ? d + delta : d)) }),
       tapStrip: (flat) => (build = { ...build, shade: flat < build.shade ? flat : flat + 1 }),
       subCut: (delta) => {
@@ -323,8 +324,11 @@ describe('the steps', () => {
       wait: async () => {},
       current: () => true,
     }
+    // It starts on the right of 0, the wrong side for −1 1/2.
+    expect(build.other).toEqual([1])
     await playCompareStep({ kind: 'bars', n: 0 }, p, player)
     expect(build.bars).toEqual([1, 2])
+    expect(build.other).toEqual([])
     await playCompareStep({ kind: 'shade', n: 0 }, p, player)
     expect(build.shade).toBe(2)
     expect(shadeRight(p.numbers[0], build)).toBe(true)
@@ -332,7 +336,7 @@ describe('the steps', () => {
     expect(placedAt).toEqual([-1.5])
     await playCompareStep({ kind: 'name', n: 0 }, p, player)
     expect(JSON.parse(name)).toMatchObject({ whole: '-1', numerator: '1', denominator: '2' })
-    build = emptyBuild()
+    build = startBuild(p.numbers[1])
     await playCompareStep({ kind: 'bars', n: 1 }, p, player)
     await playCompareStep({ kind: 'shade', n: 1 }, p, player)
     await playCompareStep({ kind: 'subCut', n: 1, level: 0 }, p, player)

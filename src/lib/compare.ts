@@ -247,7 +247,12 @@ export type Build = {
   subs: { denominator: number; shade: number }[]
 }
 
-export const emptyBuild = (): Build => ({ bars: [], shade: 0, subs: [] })
+/**
+ * How a number's build starts: one whole, right of 0, so most fractions only need cutting.
+ * For a negative number that's the wrong side, for the student to notice.
+ */
+export const startBuild = (n?: Num): Build =>
+  n?.negative ? { bars: [], other: [1], shade: 0, subs: [] } : { bars: [1], shade: 0, subs: [] }
 
 /** How many bars a number takes: one per whole, and one for its fraction or decimal part. */
 export const barCount = (n: Num) => n.whole + (n.numerator > 0 ? 1 : 0)

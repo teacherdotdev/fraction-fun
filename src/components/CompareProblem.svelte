@@ -15,7 +15,7 @@
     comparisonText,
     cutFor,
     digits,
-    emptyBuild,
+    startBuild,
     formatNumber,
     lineRange,
     MAX_DENOMINATOR,
@@ -93,9 +93,9 @@
   const sign = $derived(num?.negative ? -1 : 1)
 
   /** The number being built, as the student has it. */
-  let build = $state<Build>(emptyBuild())
+  let build = $state<Build>(startBuild())
   /** The build as each step began, for Back. */
-  const starts: Build[] = [emptyBuild()]
+  const starts: Build[] = [startBuild()]
   /** Name: what's typed in the boxes. */
   let boxes = $state({ ...EMPTY_BOXES })
   /** Compare: the numbers tapped so far, and the sign picked. */
@@ -312,7 +312,7 @@
   /** Sets up a step as it begins, and keeps how it began for Back. */
   function enter(i: number) {
     const s = STEPS[i]
-    if (s.kind === 'question' || s.kind === 'bars') build = emptyBuild()
+    if (s.kind === 'question' || s.kind === 'bars') build = startBuild(NUMS[s.n])
     if (s.kind === 'subCut') build = { ...build, subs: [...build.subs.slice(0, s.level), { denominator: 1, shade: 0 }] }
     boxes = { ...EMPTY_BOXES }
     picked = []
@@ -380,7 +380,7 @@
     showAnswer = false
     confetti?.clear()
     at = back
-    build = clone(starts[back] ?? emptyBuild())
+    build = clone(starts[back] ?? startBuild())
     boxes = { ...EMPTY_BOXES }
     picked = []
     chosen = null
@@ -682,6 +682,7 @@
       build: () => build,
       addWhole: () => addWhole(),
       removeWhole: () => removeWhole(),
+      removeOther: () => removeWhole(-sign),
       cut: (bar, delta) => cut(sign, bar, delta),
       tapStrip: (k) => onStrip(k),
       subCut,

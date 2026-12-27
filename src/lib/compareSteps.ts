@@ -287,6 +287,8 @@ export type ComparePlayer = {
   /** Bars: a whole more on the number's own side of 0. */
   addWhole(): void
   removeWhole(): void
+  /** Takes away the outermost whole on the wrong side of 0. */
+  removeOther(): void
   cut(bar: number, delta: number): void
   /** Shade: a tap on strip `flat`, counted outward from 0. */
   tapStrip(flat: number): void
@@ -331,6 +333,11 @@ export async function playCompareStep(step: CompareStep, p: Comparing, player: C
       const num = p.numbers[step.n]
       const want = barCount(num)
       await player.wait(300)
+      while (player.build().other?.length) {
+        if (!player.current()) return
+        player.removeOther()
+        await player.wait(480)
+      }
       for (let n = 0; player.build().bars.length !== want; n += 1) {
         if (!player.current()) return
         if (player.build().bars.length < want) player.addWhole()
@@ -383,7 +390,7 @@ export async function playCompareStep(step: CompareStep, p: Comparing, player: C
       return done(450)
     }
     case 'place': {
-      // The line runs out to its full length, and the cuts drop onto it, first. A right tap moves on by itself.
+      // The line runs out to its full length first. A right tap moves on by itself.
       await player.wait(1100)
       if (!player.current()) return
       player.tapPlace(placeValue(p.numbers[step.n], player.build()))
