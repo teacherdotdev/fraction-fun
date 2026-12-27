@@ -430,9 +430,8 @@
   }
 
   // ——— Shade, and the hundredths and thousandths ———
-  /** A tap on strip `k` shades from 0 up to it; a tap on a shaded one unshades back to it. */
-  const tapped = (k: number, now: number, how: 'tap' | 'drag', on: boolean) =>
-    how === 'tap' ? (k < now ? k : k + 1) : on ? Math.max(now, k + 1) : Math.min(now, k)
+  /** A tap on strip `k` shades from 0 up to it; a tap on a shaded one unshades back to it. A drag shades up to the strip it's over. */
+  const tapped = (k: number, now: number, how: 'tap' | 'drag') => (how === 'tap' && k < now ? k : k + 1)
 
   /** Pops for each strip gained, as the dot moves; clicks down for each lost. */
   function shadeSound(before: number, after: number) {
@@ -440,9 +439,9 @@
     else if (after < before) stepDown(0)
   }
 
-  function onStrip(k: number, how: 'tap' | 'drag' = 'tap', on = true) {
+  function onStrip(k: number, how: 'tap' | 'drag' = 'tap') {
     if (busy || step.kind !== 'shade') return
-    const next = tapped(k, build.shade, how, on)
+    const next = tapped(k, build.shade, how)
     if (next === build.shade) return
     shadeSound(build.shade, next)
     build = { ...build, shade: next }
@@ -476,11 +475,11 @@
     advance(600)
   }
 
-  function onSubStrip(k: number, how: 'tap' | 'drag' = 'tap', on = true) {
+  function onSubStrip(k: number, how: 'tap' | 'drag' = 'tap') {
     if (busy || step.kind !== 'subShade') return
     const level = step.level
     const now = build.subs[level].shade
-    const next = tapped(k, now, how, on)
+    const next = tapped(k, now, how)
     if (next === now) return
     shadeSound(now, next)
     build = { ...build, subs: build.subs.map((s, i) => (i === level ? { ...s, shade: next } : s)) }

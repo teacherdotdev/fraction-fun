@@ -30,13 +30,13 @@
     /** Bars: ‹ › over each bar. */
     onCut?: (side: number, bar: number, delta: number) => void
     cutPulse?: Map<number, 'down' | 'up'>
-    /** Shade: a tap (or drag) on a strip, counted outward from 0. */
-    onStrip?: (flat: number, how: 'tap' | 'drag', on: boolean) => void
+    /** Shade: a tap on a strip, or a drag over it, counted outward from 0 (-1 when dragged back past the first). */
+    onStrip?: (flat: number, how: 'tap' | 'drag') => void
     /** Hundredths and thousandths: the sub being worked (its ‹ › show while cutting). */
     sub?: { level: number; cutting: boolean } | null
     onSubCut?: (delta: number) => void
     subPulse?: 'down' | 'up' | null
-    onSubStrip?: (strip: number, how: 'tap' | 'drag', on: boolean) => void
+    onSubStrip?: (strip: number, how: 'tap' | 'drag') => void
     /** A strip to pulse on the third hint: flat across bars, or a sub's strip. */
     pulseStrip?: { sub: boolean; strip: number } | null
     /** The end of the shading, as a value: the dot, with a line down through the wholes to it. */
@@ -391,7 +391,7 @@
 
   // ——— tapping and dragging ———
   let svg: SVGSVGElement | undefined = $state()
-  let drag: { pointer: number; on: boolean; sub: boolean; last: number } | null = null
+  let drag: { pointer: number; sub: boolean; last: number } | null = null
 
   function hit(clientX: number, clientY: number): { sub: boolean; strip: number } | null {
     if (!svg || !current) return null
@@ -419,20 +419,34 @@
     if (!at) return
     if (at.sub ? !onSubStrip : !onStrip) return
     event.preventDefault()
-    const on = at.sub ? !shadedSub(at.strip) : !shadedFlat(at.strip)
-    drag = { pointer: event.pointerId, on, sub: at.sub, last: at.strip }
+    drag = { pointer: event.pointerId, sub: at.sub, last: at.strip }
     svg?.setPointerCapture(event.pointerId)
-    if (at.sub) onSubStrip?.(at.strip, 'tap', on)
-    else onStrip?.(at.strip, 'tap', on)
+    if (at.sub) onSubStrip?.(at.strip, 'tap')
+    else onStrip?.(at.strip, 'tap')
   }
 
+  /** The strip a drag is over, however far above or below the bars it strays: -1 before the first, the last one past the end. */
+  function dragStrip(clientX: number, inSub: boolean): number | null {
+    if (!svg) return null
+    const v = cam.cx + (clientX - svg.getBoundingClientRect().left - width / 2) / cam.k
+    const dist = v * sign
+    if (inSub) {
+      if (!sub) return null
+      return subStrips(sub.level).filter((s) => dist >= Math.min(s.ends[0] * sign, s.ends[1] * sign)).length - 1
+    }
+    if (dist < 0) return -1
+    const b = Math.min(bars.length - 1, Math.floor(dist))
+    return flatStart[b] + Math.min(bars[b] - 1, Math.floor((dist - b) * bars[b]))
+  }
+
+  /** The end of the shading follows the drag, both ways. */
   function move(event: PointerEvent) {
     if (!drag || event.pointerId !== drag.pointer) return
-    const at = hit(event.clientX, event.clientY)
-    if (!at || at.sub !== drag.sub || at.strip === drag.last) return
-    drag.last = at.strip
-    if (at.sub) onSubStrip?.(at.strip, 'drag', drag.on)
-    else onStrip?.(at.strip, 'drag', drag.on)
+    const strip = dragStrip(event.clientX, drag.sub)
+    if (strip === null || strip === drag.last) return
+    drag.last = strip
+    if (drag.sub) onSubStrip?.(strip, 'drag')
+    else onStrip?.(strip, 'drag')
   }
 
   function up(event: PointerEvent) {
