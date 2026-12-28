@@ -4,7 +4,7 @@
   // One Comparing numbers problem: each number in turn is built on bars over one shared
   // number line, shaded from 0 with a dot on the line at the end of the shading, cut again into hundredths and
   // thousandths if it's a decimal that needs them, and named; then the numbers are
-  // compared two at a time with <, = or >, and the answer shows them all on the line.
+  // compared with <, = or >, and the answer shows them all on the line.
   // The student page shows one of these for each problem.
   import Confetti from './Confetti.svelte'
   import CompareIsland from './CompareIsland.svelte'
@@ -12,7 +12,8 @@
   import {
     barCount,
     barsWrong,
-    comparisonText,
+    chainText,
+    inOrder,
     cutFor,
     digits,
     startBuild,
@@ -96,9 +97,12 @@
   const starts: Build[] = [startBuild()]
   /** Name: what's typed in the boxes. */
   let boxes = $state({ ...EMPTY_BOXES })
-  /** Compare: the numbers tapped so far, and the sign picked. */
-  let picked = $state<number[]>([])
-  let chosen = $state<Sign | null>(null)
+  /** Compare: the number in each box (null for an empty one), the signs picked for the spaces between them, and the space being filled. */
+  let spots = $state<(number | null)[]>([])
+  let chosen = $state<(Sign | null)[]>([])
+  let space = $state(0)
+  /** What was wrong with the last try, for the hint. */
+  let missed = $state<[number, number] | 'order' | undefined>()
   /** A decimal's place shaded right: "0.9 shaded!" in the prompt, for a beat before the next place. */
   let beat = $state<string | null>(null)
 
@@ -113,7 +117,7 @@
   let showAnswer = $state(false)
   let confetti: Confetti | undefined = $state()
 
-  const hint = $derived(compareHint(problem, step, attempts, { build }))
+  const hint = $derived(compareHint(problem, step, attempts, { build, missed }))
 
   // ——— what's on the line ———
   /** Named numbers keep their dot and label: every one before this number, all of them once comparing. */
@@ -187,21 +191,23 @@
           ? 'Type it the way the question writes it.'
           : 'Type it the way the question writes it, top and bottom.'
       case 'compare':
-        return picked.length < 2 ? 'Tap both numbers on the line.' : 'Pick <, = or >.'
+        if (!chain) return ''
+        if (chain.length === 2) return placed ? 'Pick <, = or >.' : 'Tap or drag both numbers into the boxes.'
+        return placed ? 'Pick <, = or > for each space.' : `Tap or drag all ${chain.length} numbers into the boxes, in order.`
       default:
         return ''
     }
   })
 
   // ——— the island: the whole problem ———
-  const islandWords = problem.pairs.length ? 'Place and compare these numbers' : 'Place these numbers'
+  const islandWords = problem.comparisons.length ? 'Place and compare these numbers' : 'Place these numbers'
   const islandPart = $derived.by(() => {
     if (n === null || !num) return null
     const part = decimalPart(num, step, build)
     return part === null ? null : { n, part }
   })
   const islandLit = $derived(
-    step.kind === 'compare' ? [...problem.pairs[step.c]] : n !== null && !(step.kind === 'question' && n === 0) ? [n] : [],
+    step.kind === 'compare' ? [...problem.comparisons[step.c]] : n !== null && !(step.kind === 'question' && n === 0) ? [n] : [],
   )
   /** Placed: named already (every one, once comparing). */
   const islandDone = $derived(range(n ?? NUMS.length))
@@ -253,14 +259,26 @@
     return d === 10 ? null : d < 10 ? 'up' : 'down'
   })
 
-  const pair = $derived(step.kind === 'compare' ? problem.pairs[step.c] : null)
-  /** The right sign for the numbers in the order the student tapped them (the question's order until then). */
-  const order = $derived(picked.length === 2 ? picked : pair)
-  const rightSign = $derived(order ? signFor(NUMS[order[0]], NUMS[order[1]]) : null)
-  const pulseSign = $derived(!!hint?.pulse && step.kind === 'compare' ? rightSign : null)
-  const pulseLabels = $derived(
-    new Set(hint?.pulse && pair ? pair.filter((i) => !picked.includes(i)) : []),
-  )
+  /** The places of the numbers this step compares. */
+  const chain = $derived(step.kind === 'compare' ? problem.comparisons[step.c] : null)
+  const picked = $derived(spots.filter((n) => n !== null))
+  /** Every number is in a box. */
+  const placed = $derived(!!chain && picked.length === chain.length)
+  /** Every number is in, and a sign in every space. */
+  const complete = $derived(!!chain && placed && chain.slice(1).every((_, i) => !!chosen[i]))
+  /** The right signs for the numbers in the order the student put them. */
+  const rightSigns = $derived(picked.slice(1).map((b, i) => signFor(NUMS[picked[i]], NUMS[b])))
+  const pulseSign = $derived(hint?.pulse && missed !== 'order' && placed ? rightSigns[space] : null)
+  const pulseLabels = $derived.by(() => {
+    if (!hint?.pulse || !chain) return new Set<number>()
+    const left = chain.filter((i) => !picked.includes(i))
+    if (left.length || missed !== 'order') return new Set(left)
+    // All in, but out of order: the ones out of place, whichever way round has fewer.
+    const up = [...picked].sort((a, b) => valueOf(NUMS[a]) - valueOf(NUMS[b]))
+    const wrong = (order: number[]) => picked.filter((n, i) => valueOf(NUMS[n]) !== valueOf(NUMS[order[i]]))
+    const [a, b] = [wrong(up), wrong([...up].reverse())]
+    return new Set(a.length <= b.length ? a : b)
+  })
 
   function wait(ms: number) {
     return new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -272,8 +290,8 @@
     if (s.kind === 'question' || s.kind === 'bars') build = startBuild(NUMS[s.n])
     if (s.kind === 'subCut') build = { ...build, subs: [...build.subs.slice(0, s.level), { denominator: 1, shade: 0 }] }
     boxes = { ...EMPTY_BOXES }
-    picked = []
-    chosen = null
+    clearSentence()
+    missed = undefined
     beat = null
     starts[i] = clone(build)
     asked = s.kind !== 'name'
@@ -346,8 +364,8 @@
     build = clone(starts[back] ?? startBuild())
     asked = true
     boxes = { ...EMPTY_BOXES }
-    picked = []
-    chosen = null
+    clearSentence()
+    missed = undefined
     beat = null
     play('whoosh', { volume: 0.35 })
   }
@@ -550,29 +568,114 @@
   }
 
   // ——— Compare ———
-  function pickLabel(i: number) {
-    if (busy || !pair) return
-    if (picked.includes(i)) {
-      picked = picked.filter((x) => x !== i)
-      // The order changes, so the sign is picked again.
-      chosen = null
+  function clearSentence() {
+    spots = []
+    chosen = []
+    space = 0
+    drag = null
+  }
+
+  /** The numbers in their boxes are now these; the signs between them are picked again. */
+  function setSpots(next: (number | null)[]) {
+    spots = next
+    chosen = []
+    space = 0
+  }
+
+  const swapIn = (now: (number | null)[], at: number, n: number | null) => now.map((there, i) => (i === at ? n : there))
+  const boxesNow = () => chain!.map((_, i) => spots[i] ?? null)
+
+  /** A tap puts a number in the first empty box, or takes it back out. */
+  function pickLabel(n: number) {
+    if (busy || !chain) return
+    const now = boxesNow()
+    const at = now.indexOf(n)
+    if (at >= 0) {
       play('click', { volume: 0.5 })
-      return
+      return setSpots(swapIn(now, at, null))
     }
-    if (!pair.includes(i)) return refuse()
-    picked = [...picked, i]
+    if (!chain.includes(n)) return refuse()
+    setSpots(swapIn(now, now.indexOf(null), n))
     play('pop', { rate: 1 + picked.length * 0.15 })
   }
 
+  let sentence: HTMLElement | undefined = $state()
+  /** The number being dragged, where it's drawn, and the box it's over. */
+  let drag = $state<{ n: number; x: number; y: number; over: number | null } | null>(null)
+  /** The click that ends a drag isn't a tap. */
+  let justDragged = false
+
+  function tapLabel(n: number) {
+    if (!justDragged) pickLabel(n)
+  }
+
+  /** The box at a point, or just outside it. */
+  function boxAt(x: number, y: number): number | null {
+    const boxes = [...(sentence?.querySelectorAll('.slot-number') ?? [])].map((box) => box.getBoundingClientRect())
+    const at = boxes.findIndex((r) => x > r.left - 14 && x < r.right + 14 && y > r.top - 24 && y < r.bottom + 24)
+    return at < 0 ? null : at
+  }
+
+  /** Drags a number from the line or its box into a box; one already there trades places with it, or goes back. */
+  function startDrag(event: PointerEvent, n: number) {
+    if (busy || watch || event.button || !chain?.includes(n)) return
+    const { pointerId, clientX, clientY } = event
+    const run = epoch
+    const done = new AbortController()
+    const { signal } = done
+    addEventListener('pointermove', (move) => {
+      if (move.pointerId !== pointerId) return
+      if (!drag && Math.hypot(move.clientX - clientX, move.clientY - clientY) < 6) return
+      drag = { n, x: move.clientX, y: move.clientY, over: boxAt(move.clientX, move.clientY) }
+    }, { signal })
+    const end = (up: PointerEvent) => {
+      if (up.pointerId !== pointerId) return
+      done.abort()
+      if (!drag) return
+      const { over } = drag
+      drag = null
+      justDragged = true
+      setTimeout(() => (justDragged = false))
+      if (up.type === 'pointercancel' || busy || run !== epoch) return
+      const now = boxesNow()
+      const from = now.indexOf(n)
+      if (over === from) return
+      if (over === null) {
+        if (from < 0) return
+        play('click', { volume: 0.5 })
+        return setSpots(swapIn(now, from, null))
+      }
+      const there = now[over]
+      if (from >= 0) now[from] = there
+      now[over] = n
+      setSpots(now)
+      play('pop', { rate: 1.15 + over * 0.15 })
+    }
+    addEventListener('pointerup', end, { signal })
+    addEventListener('pointercancel', end, { signal })
+  }
+
+  /** The sign goes in the space being filled, and the next empty one is up. */
   function pickSign(s: Sign) {
-    if (busy || picked.length < 2) return
-    chosen = s
+    if (busy || !chain || !placed) return
+    chosen = chain.slice(1).map((_, i) => (i === space ? s : (chosen[i] ?? null)))
+    const empty = chosen.indexOf(null)
+    if (empty >= 0) space = empty
     play('click')
   }
 
   function checkCompare() {
-    if (picked.length < 2 || !chosen) return refuse()
-    if (chosen !== rightSign) return miss()
+    if (!complete) return refuse()
+    if (!inOrder(picked.map((i) => NUMS[i]))) {
+      missed = 'order'
+      return miss()
+    }
+    const wrong = rightSigns.findIndex((s, i) => s !== chosen[i])
+    if (wrong >= 0) {
+      missed = [picked[wrong], picked[wrong + 1]]
+      space = wrong
+      return miss()
+    }
     rightChime()
     advance(900)
   }
@@ -684,14 +787,12 @@
   const goHidden = $derived(
     (step.kind === 'answer' && !showAnswer) ||
       (step.kind === 'name' && !asked) ||
-      (watch ? autoplaying : step.kind === 'compare' && (picked.length < 2 || !chosen)),
+      (watch ? autoplaying : step.kind === 'compare' && !complete),
   )
 
   /** The progress dots: one for each number, then one for each comparison. */
-  const marks = $derived([...NUMS.map((_, i) => `n${i}`), ...problem.pairs.map((_, c) => `c${c}`)])
+  const marks = $derived([...NUMS.map((_, i) => `n${i}`), ...problem.comparisons.map((_, c) => `c${c}`)])
   const markAt = $derived(step.kind === 'compare' ? NUMS.length + step.c : step.kind === 'answer' ? marks.length : n!)
-
-  const shownSign = (s: Sign) => (s === '<' ? '<' : s === '>' ? '>' : '=')
 </script>
 
 <svelte:window onkeydown={onKey} onpopstate={onHistory} />
@@ -846,7 +947,8 @@
             {dot}
             {focus}
             building={['bars', 'shade', 'subCut', 'subShade'].includes(step.kind)}
-            onLabel={step.kind === 'compare' && !watch && !busy ? pickLabel : undefined}
+            onLabel={step.kind === 'compare' && !watch && !busy ? tapLabel : undefined}
+            onLabelDown={(event, i) => startDrag(event, i)}
             picked={new Set(step.kind === 'compare' ? picked : [])}
             {pulseLabels}
             nameBox={step.kind === 'name' && asked ? nameBox : undefined}
@@ -859,9 +961,9 @@
   <footer class="control">
     {#if step.kind === 'answer'}
       <div class="summary" class:shown={showAnswer}>
-        {#if problem.pairs.length}
-          {#each problem.pairs as [i, j] (`${i}-${j}`)}
-            <p><strong>{comparisonText(NUMS[i], NUMS[j])}</strong></p>
+        {#if problem.comparisons.length}
+          {#each problem.comparisons as numbers (numbers.join())}
+            <p><strong>{chainText(numbers.map((i) => NUMS[i]))}</strong></p>
           {/each}
         {:else}
           <p><strong>{NUMS.length === 1 ? `${formatNumber(NUMS[0])} is on the line.` : 'Every number is on the line.'}</strong></p>
@@ -891,28 +993,51 @@
         {#key k}<span class="number">{k}</span>{/key}
         <span class="label">{subWord(step.level, k)} shaded</span>
       </div>
-    {:else if step.kind === 'compare' && pair}
+    {:else if step.kind === 'compare' && chain}
       <div class="slot compare">
-        <div class="sentence" aria-live="polite">
-          <!-- The numbers go in as they're tapped: the first on the left. -->
-          <span class="slot-number" class:filled={picked.length > 0}>
-            {#if picked.length > 0}{#key picked[0]}<span in:scale={{ start: 0.5, duration: 250 }}>{formatNumber(NUMS[picked[0]])}</span>{/key}{/if}
-          </span>
-          <span class="slot-sign" class:filled={!!chosen}>
-            {#if chosen}<span in:scale={{ start: 0.5, duration: 200 }}>{shownSign(chosen)}</span>{/if}
-          </span>
-          <span class="slot-number" class:filled={picked.length > 1}>
-            {#if picked.length > 1}{#key picked[1]}<span in:scale={{ start: 0.5, duration: 250 }}>{formatNumber(NUMS[picked[1]])}</span>{/key}{/if}
-          </span>
+        <div class="sentence" class:long={chain.length > 2} style:--count={chain.length} aria-live="polite" bind:this={sentence}>
+          <!-- A tapped number goes in the first empty box; a dragged one where it's dropped. -->
+          {#each chain as _, i (i)}
+            {#if i > 0}
+              {@const sign = chosen[i - 1]}
+              {@const up = chain.length > 2 && placed && space === i - 1}
+              <button
+                type="button"
+                class="slot-sign"
+                class:filled={!!sign}
+                class:up
+                disabled={watch || busy || chain.length < 3 || !placed}
+                aria-label={`Sign ${i} of ${chain.length - 1}${sign ? `: ${sign}` : ''}`}
+                aria-current={up || undefined}
+                onclick={() => (space = i - 1)}
+              >
+                {#if sign}{#key sign}<span in:scale={{ start: 0.5, duration: 200 }}>{sign}</span>{/key}{/if}
+              </button>
+            {/if}
+            {@const inIt = spots[i] ?? null}
+            <button
+              type="button"
+              class="slot-number"
+              class:filled={inIt !== null}
+              class:over={drag?.over === i}
+              class:lifted={inIt !== null && drag?.n === inIt}
+              disabled={watch || busy || inIt === null}
+              aria-label={inIt === null ? `Box ${i + 1}, empty` : `Take out ${formatNumber(NUMS[inIt])}`}
+              onpointerdown={(event) => inIt !== null && startDrag(event, inIt)}
+              onclick={() => inIt !== null && tapLabel(inIt)}
+            >
+              {#if inIt !== null}{#key inIt}<span in:scale={{ start: 0.5, duration: 250 }}>{formatNumber(NUMS[inIt])}</span>{/key}{/if}
+            </button>
+          {/each}
         </div>
-        <div class="signs" class:off={picked.length < 2}>
+        <div class="signs" class:off={!placed}>
           {#each ['<', '=', '>'] as const as s (s)}
             <button
               type="button"
               class="sign"
-              class:on={chosen === s}
+              class:on={chosen[space] === s}
               class:pulse={pulseSign === s}
-              disabled={watch || picked.length < 2}
+              disabled={watch || !placed}
               aria-label={s === '<' ? 'is less than' : s === '>' ? 'is more than' : 'is equal to'}
               onclick={() => pickSign(s)}>{s}</button
             >
@@ -931,6 +1056,9 @@
       aria-hidden={goHidden}>{goLabel}</button
     >
   </footer>
+  {#if drag}
+    <div class="dragged" style:left={`${drag.x}px`} style:top={`${drag.y}px`}>{formatNumber(NUMS[drag.n])}</div>
+  {/if}
 </main>
 
 <style>
@@ -1521,7 +1649,7 @@
     min-width: 72px;
     height: var(--sentence-h, 44px);
     padding: 0 10px;
-    border: 3px dashed #2b2b3a40;
+    border: 3px solid #2b2b3a26;
     border-radius: 14px;
     font: 700 28px/1 var(--font);
     color: var(--ink);
@@ -1532,12 +1660,55 @@
     color: var(--accent);
   }
 
-  .slot-number.filled,
-  .slot-sign.filled {
-    border-style: solid;
+  button.slot-sign,
+  button.slot-number {
+    background: none;
+    touch-action: manipulation;
+  }
+
+  button.slot-number:not(:disabled) {
+    cursor: grab;
+    touch-action: none;
+  }
+
+  /* Where the number being dragged would go. */
+  .slot-number.over {
+    border-color: var(--go) !important;
+  }
+
+  .slot-number.lifted > span {
+    opacity: 0.3;
+  }
+
+  .dragged {
+    position: fixed;
+    z-index: 20;
+    transform: translate(-50%, -50%);
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--go);
+    box-shadow: 0 8px 20px #2b2b3a40;
+    color: #fff;
+    font: 700 22px/1.1 var(--font);
+    white-space: nowrap;
+    cursor: grabbing;
+    pointer-events: none;
+  }
+
+  button.slot-sign:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button.slot-number.filled,
+  button.slot-sign.filled {
     border-color: transparent;
     background: #fff;
     box-shadow: 0 3px 12px #2b2b3a1f;
+  }
+
+  /* The space the next sign goes in. */
+  .slot-sign.up {
+    border-color: var(--accent);
   }
 
   .signs {
@@ -1595,6 +1766,24 @@
       min-width: 44px;
       height: 46px;
       font-size: 22px;
+    }
+
+    /* Three or four numbers across a phone. */
+    .sentence.long {
+      gap: 4px;
+    }
+
+    .long .slot-number {
+      min-width: calc(60px - (var(--count) - 2) * 8px);
+      padding: 0 5px;
+      font-size: calc(24px - var(--count) * 2px);
+      white-space: nowrap;
+    }
+
+    .long .slot-sign {
+      min-width: calc(44px - (var(--count) - 2) * 7px);
+      padding: 0 2px;
+      font-size: 20px;
     }
 
     .sign {

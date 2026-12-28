@@ -35,8 +35,11 @@ export type Num = {
  */
 export type CompareRow = { text: string }
 
-/** A problem that makes sense: its numbers, and the pairs it compares (none when Compare numbers is off). */
-export type Comparing = { numbers: Num[]; pairs: [number, number][] }
+/**
+ * A problem that makes sense: its numbers, and its comparisons (none when Compare numbers is
+ * off), each the places in `numbers` of two numbers or more: 1/5 = 0.2 < 1 is one of three.
+ */
+export type Comparing = { numbers: Num[]; comparisons: number[][] }
 
 // ——— reading and writing ———
 
@@ -187,18 +190,25 @@ export const rowNumbers = (row: CompareRow): string[] => [
   ...new Set(readItems(row.text).flatMap(({ sides }) => sides.filter(Boolean).map(written))),
 ]
 
-/** The pairs of numbers a row's comparisons ask about, each once, or null when it's only numbers. */
-export function rowPairs(row: CompareRow): [number, number][] | null {
+/**
+ * A row's comparisons, each once, or null when it's only numbers. A chain is one comparison,
+ * unless it doubles back (1 < 3 > 2): then each two numbers in it are compared.
+ */
+export function rowComparisons(row: CompareRow): number[][] | null {
   const numbers = rowNumbers(row)
-  const pairs: [number, number][] = []
-  for (const { sides } of readItems(row.text)) {
-    sides.slice(1).forEach((side, i) => {
-      const [a, b] = [numbers.indexOf(written(sides[i])), numbers.indexOf(written(side))]
-      if (a < 0 || b < 0 || a === b || pairs.some((p) => p.includes(a) && p.includes(b))) return
-      pairs.push([a, b])
-    })
+  const found: number[][] = []
+  const add = (chain: number[]) => {
+    const same = (other: number[]) => other.length === chain.length && other.every((n) => chain.includes(n))
+    if (!found.some(same)) found.push(chain)
   }
-  return pairs.length ? pairs : null
+  for (const { sides } of readItems(row.text)) {
+    const chain = sides.map((side) => numbers.indexOf(written(side)))
+    const nums = sides.map(parseNumber)
+    if (chain.length < 2) continue
+    if (nums.every((n) => n !== null) && new Set(chain).size === chain.length && inOrder(nums)) add(chain)
+    else chain.slice(1).forEach((b, i) => chain[i] >= 0 && b >= 0 && chain[i] !== b && add([chain[i], b]))
+  }
+  return found.length ? found : null
 }
 
 export type RowIssue = {
@@ -319,7 +329,7 @@ export function coveringPairs(count: number, random: () => number = Math.random)
 export function parseCompareRow(row: CompareRow, compare: boolean): Comparing | null {
   const { usable } = checkRow(row)
   if (!usable) return null
-  return { numbers: rowNumbers(usable).map((t) => parseNumber(t)!), pairs: (compare && rowPairs(usable)) || [] }
+  return { numbers: rowNumbers(usable).map((t) => parseNumber(t)!), comparisons: (compare && rowComparisons(usable)) || [] }
 }
 
 export type RowPlan = { plot: string; compares: string[]; /** Why part of it is left out. */ left?: string }
@@ -335,7 +345,7 @@ export function rowPlan(row: CompareRow, compare: boolean): RowPlan | null {
   return {
     ...(left ? { left } : {}),
     plot: `Plot ${p.numbers.map(formatNumber).join(', ')} on a number line`,
-    compares: p.pairs.map(([a, b]) => `Then compare ${comparisonText(p.numbers[a], p.numbers[b])}`),
+    compares: p.comparisons.map((chain) => `Then compare ${chainText(chain.map((n) => p.numbers[n]))}`),
   }
 }
 
@@ -501,6 +511,16 @@ export function readName(form: Form, boxes: { whole: string; numerator: string; 
 
 /** "a comparison written out": 1/4 < 2/3. */
 export const comparisonText = (a: Num, b: Num) => `${formatNumber(a)} ${signFor(a, b)} ${formatNumber(b)}`
+
+/** A comparison of two numbers or more written out: 1/5 = 0.2 < 1. */
+export const chainText = (nums: Num[]) =>
+  nums.map((n, i) => (i ? `${signFor(nums[i - 1], n)} ` : '') + formatNumber(n)).join(' ')
+
+/** Whether numbers go one way, smallest to greatest or greatest to smallest, as a comparison is written. */
+export function inOrder(nums: Num[]): boolean {
+  const signs = nums.slice(1).map((n, i) => signFor(nums[i], n))
+  return !(signs.includes('<') && signs.includes('>'))
+}
 
 // ——— typing a name into the boxes ———
 

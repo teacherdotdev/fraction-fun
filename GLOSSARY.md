@@ -322,7 +322,7 @@ The kind where a student builds fractions, mixed numbers, whole numbers and deci
 _Avoid_: Comparing fractions (decimals are in it too), ordering
 
 **Problem line**:
-How a Comparing numbers problem is written: comparisons and numbers with commas between them, "1 < 2, 1/2, 2 = 2.0", typed or pasted in a math box that shows real fractions. Every different number in it is placed on the number line once, in the order they first come; the same value written two ways, like 2 and 2.0 or 1/2 and 0.5, is two numbers. A comparison says which two numbers to compare, and a number on its own is only placed: "1, 2, 3" asks for no comparisons at all. While the caret is in the line, words beside it say what students will do with it: "Plot 1, 2 on a number line", then "Then compare 1 < 2" for each comparison. The sign doesn't have to be right: leaving the box puts the right one in, and evens out the spaces. "0.2 < 1/2 < 3" is two comparisons. A problem has at most 4 different numbers.
+How a Comparing numbers problem is written: comparisons and numbers with commas between them, "1 < 2, 1/2, 2 = 2.0", typed or pasted in a math box that shows real fractions. Every different number in it is placed on the number line once, in the order they first come; the same value written two ways, like 2 and 2.0 or 1/2 and 0.5, is two numbers. A comparison says which two numbers to compare, and a number on its own is only placed: "1, 2, 3" asks for no comparisons at all. While the caret is in the line, words beside it say what students will do with it: "Plot 1, 2 on a number line", then "Then compare 1 < 2" for each comparison. The sign doesn't have to be right: leaving the box puts the right one in, and evens out the spaces. "0.2 < 1/2 < 3" is one comparison, which students build whole; one that doubles back, like 1 < 3 > 2, becomes two. A problem has at most 4 different numbers.
 _Avoid_: List of numbers, answer key
 
 **Number line**:
@@ -350,7 +350,7 @@ The step where the student types the number they built. First the view pulls bac
 _Avoid_: Label (that's what it becomes), answer
 
 **Comparison**:
-One pair of a problem's plotted numbers, asked as "Compare 1/4 and 2/3!". The student taps both numbers on the line, and they go into "◻ ◻ ◻" in the order they're tapped, the first on the left; tapping one again takes it back out. Then they pick <, = or >, checked for that order (0.5 then 0.95 is <). The pairs are the ones in the **problem line**. When it has only numbers, there are none.
+Two to four of a problem's plotted numbers, asked as "Compare 1/4 and 2/3!" or, for a chain like 1/5 = 0.2 < 1, "Compare 1/5, 0.2 and 1!". The student taps or drags every number from the line into the boxes: a tapped one goes in the first empty box, a dragged one where it's dropped, trading places with one already there; tapping it again, or dragging it out, takes it back out. Then they pick <, = or > for each space between them, checked for that order (0.5 then 0.95 is <); a filled space can be tapped to change its sign. Three or more have to go one way, smallest to greatest or greatest to smallest: if they don't, a hint says so. The comparisons are the ones in the **problem line**. When it has only numbers, there are none.
 _Avoid_: Question (that's the first step), pair (in page copy)
 
 **Compare numbers** (Comparing numbers setting):

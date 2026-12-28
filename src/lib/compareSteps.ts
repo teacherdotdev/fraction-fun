@@ -43,7 +43,7 @@ export function compareStepsFor(p: Comparing): CompareStep[] {
     }
     out.push({ kind: 'name', n })
   })
-  p.pairs.forEach((_, c) => out.push({ kind: 'compare', c }))
+  p.comparisons.forEach((_, c) => out.push({ kind: 'compare', c }))
   out.push({ kind: 'answer' })
   return out
 }
@@ -148,9 +148,9 @@ export function shadedBeat(num: Num, step: CompareStep): string | null {
   return null
 }
 
-/** "Compare 1/4 and 2/3!" */
+/** "Compare 1/4 and 2/3!", "Compare 1/5, 0.2 and 1!" */
 export const compareQuestion = (p: Comparing, c: number) =>
-  `Compare ${formatNumber(p.numbers[p.pairs[c][0]])} and ${formatNumber(p.numbers[p.pairs[c][1]])}!`
+  `Compare ${p.comparisons[c].map((n) => formatNumber(p.numbers[n])).join(', ').replace(/, ([^,]*)$/, ' and $1')}!`
 
 // ——— hints ———
 
@@ -159,7 +159,7 @@ export type CompareHint = { text: string; pulse: boolean }
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** What the hint needs to know about the screen. */
-export type HintContext = { build?: Build; picked?: Sign | null }
+export type HintContext = { build?: Build; /** Compare: the first two numbers with the wrong sign between them, or that they aren't in order. */ missed?: [number, number] | 'order' }
 
 /**
  * Hints get more direct with each wrong try (attempt 1, 2, 3+), but never set the value.
@@ -170,7 +170,13 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
   const level = Math.min(attempt, 3)
   const say = (pair: [string, string]): CompareHint => ({ text: level === 1 ? pair[0] : pair[1], pulse: level >= 3 })
   if (step.kind === 'compare') {
-    const [i, j] = p.pairs[step.c]
+    if (ctx.missed === 'order') {
+      return say([
+        'Put the numbers in order, smallest to greatest or greatest to smallest.',
+        'Start with the number furthest left on the line, then go right.',
+      ])
+    }
+    const [i, j] = ctx.missed ?? p.comparisons[step.c]
     const a = p.numbers[i]
     const b = p.numbers[j]
     const sign = signFor(a, b)
@@ -378,16 +384,17 @@ export async function playCompareStep(step: CompareStep, p: Comparing, player: C
       return done(700)
     }
     case 'compare': {
-      const [i, j] = p.pairs[step.c]
-      await player.wait(500)
-      if (!player.current()) return
-      player.pickLabel(i)
-      await player.wait(650)
-      if (!player.current()) return
-      player.pickLabel(j)
-      await player.wait(800)
-      if (!player.current()) return
-      player.pickSign(signFor(p.numbers[i], p.numbers[j]))
+      const chain = p.comparisons[step.c]
+      for (const [k, i] of chain.entries()) {
+        await player.wait(k ? 650 : 500)
+        if (!player.current()) return
+        player.pickLabel(i)
+      }
+      for (const [k, i] of chain.slice(1).entries()) {
+        await player.wait(800)
+        if (!player.current()) return
+        player.pickSign(signFor(p.numbers[chain[k]], p.numbers[i]))
+      }
       return done(600)
     }
     case 'answer':

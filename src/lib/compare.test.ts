@@ -3,6 +3,7 @@ import {
   barCount,
   barsWrong,
   compareIssues,
+  inOrder,
   compareNums,
   comparisonText,
   startBuild,
@@ -14,7 +15,7 @@ import {
   parseNumber,
   replaceNumber,
   rowNumbers,
-  rowPairs,
+  rowComparisons,
   rowPlan,
   tidyRow,
   reach,
@@ -44,9 +45,9 @@ import { decodeStudent, encodeStudent, fromStored, newActivity, studentProblems,
 import { seeded } from './random'
 
 const num = (text: string) => parseNumber(text)!
-const problem = (numbers: string[], pairs: Comparing['pairs'] | 'next' = 'next'): Comparing => ({
+const problem = (numbers: string[], pairs: Comparing['comparisons'] | 'next' = 'next'): Comparing => ({
   numbers: numbers.map(num),
-  pairs: pairs === 'next' ? numbers.slice(1).map((_, i) => [i, i + 1] as [number, number]) : pairs,
+  comparisons: pairs === 'next' ? numbers.slice(1).map((_, i) => [i, i + 1] as [number, number]) : pairs,
 })
 
 describe('reading numbers', () => {
@@ -98,8 +99,8 @@ describe('what makes a number', () => {
   })
 
   it('only places numbers with no comparison, even one by itself', () => {
-    expect(parseCompareRow({ text: '1, 2, 3' }, true)?.pairs).toEqual([])
-    expect(parseCompareRow({ text: '10' }, true)?.pairs).toEqual([])
+    expect(parseCompareRow({ text: '1, 2, 3' }, true)?.comparisons).toEqual([])
+    expect(parseCompareRow({ text: '10' }, true)?.comparisons).toEqual([])
     expect(compareIssues({ text: '1/2' })).toEqual([])
     expect(compareIssues({ text: '1/2, 0.5' })).toEqual([])
   })
@@ -116,17 +117,21 @@ describe('what makes a number', () => {
     expect(compareIssues(row)).toEqual([])
     const p = parseCompareRow(row, true)!
     expect(p.numbers.map(formatNumber)).toEqual(['1', '2', '1/2', '2.0'])
-    expect(p.pairs).toEqual([[0, 1], [1, 3]])
+    expect(p.comparisons).toEqual([[0, 1], [1, 3]])
     expect(tidyRow(row)).toEqual({ text: '1 < 2, 1/2, 2.0, 2 = 2.0' })
     // Only placed, with Compare numbers off.
-    expect(parseCompareRow(row, false)?.pairs).toEqual([])
+    expect(parseCompareRow(row, false)?.comparisons).toEqual([])
     // Asked the way round it's written, and only once.
-    expect(rowPairs({ text: '1/2, 3, 3 > 1/2, 1/2 < 3' })).toEqual([[1, 0]])
+    expect(rowComparisons({ text: '1/2, 3, 3 > 1/2, 1/2 < 3' })).toEqual([[1, 0]])
     expect(rowNumbers({ text: '.5, 0.5, 0.50, ½, 1/2' })).toEqual(['0.5', '0.50', '1/2'])
   })
 
-  it('reads a chain as its comparisons', () => {
-    expect(rowPairs({ text: '0.2 < 1/2 = 0.5' })).toEqual([[0, 1], [1, 2]])
+  it('reads a chain as one comparison', () => {
+    expect(rowComparisons({ text: '0.2 < 1/2 = 0.5' })).toEqual([[0, 1, 2]])
+    // One that doubles back is compared two at a time.
+    expect(rowComparisons({ text: '1 < 3 > 2' })).toEqual([[0, 1], [1, 2]])
+    // The same numbers again aren't, but some of them are.
+    expect(rowComparisons({ text: '1 < 2 < 3, 3 > 2 > 1, 1 < 2' })).toEqual([[0, 1, 2], [0, 1]])
     expect(tidyRow({ text: '0.2>1/2=0.5' })).toEqual({ text: '0.2 < 1/2 = 0.5' })
     expect(tidyRow({ text: '1<3<2' })).toEqual({ text: '1 < 3, 3 > 2' })
     expect(tidyRow({ text: '-1  1/2<\\frac{1}{2}' })).toEqual({ text: '-1 1/2 < 1/2' })
@@ -146,7 +151,7 @@ describe('what makes a number', () => {
       plot: 'Plot 1, 2, 1/2, 2.0 on a number line',
       compares: ['Then compare 1 < 2', 'Then compare 2 = 2.0'],
     })
-    expect(rowPlan({ text: '1 < 2 < 3' }, true)?.compares).toEqual(['Then compare 1 < 2', 'Then compare 2 < 3'])
+    expect(rowPlan({ text: '1 < 2 < 3' }, true)?.compares).toEqual(['Then compare 1 < 2 < 3'])
     expect(rowPlan({ text: '1, 2, 3, 4' }, true)?.compares).toEqual([])
     expect(rowPlan({ text: '-3 < 2' }, true)?.compares).toEqual(['Then compare −3 < 2'])
     expect(rowPlan({ text: '1 < 2' }, false)?.compares).toEqual([])
@@ -169,7 +174,7 @@ describe('what makes a number', () => {
   it('leaves out only the part that does not work', () => {
     const student = (text: string, compare = true) => {
       const p = parseCompareRow({ text }, compare)
-      return p && [p.numbers.map(formatNumber).join(' '), p.pairs.length]
+      return p && [p.numbers.map(formatNumber).join(' '), p.comparisons.length]
     }
     expect(student('6/7, 0.9, 5/9 >')).toEqual(['6/7 0.9', 0])
     expect(student('1 < 2, 5/3 < 3, 0.5')).toEqual(['1 2 0.5', 1])
@@ -182,14 +187,14 @@ describe('what makes a number', () => {
   })
 
   it('builds 2.0 like 2, and 0.50 to its last place', () => {
-    const kinds = (text: string) => compareStepsFor({ numbers: [num(text)], pairs: [] }).map(({ kind }) => kind)
+    const kinds = (text: string) => compareStepsFor({ numbers: [num(text)], comparisons: [] }).map(({ kind }) => kind)
     expect(kinds('2.0')).toEqual(kinds('2'))
     expect(kinds('2.00')).toEqual(kinds('2'))
     expect(kinds('0.50')).toEqual(kinds('0.25'))
     expect(barsWrong(num('2.0'), [1, 1])).toBeNull()
     expect(stripsToShade(num('2.0'), [1, 1])).toBe(2)
     expect(showPrompt(num('2.0'), { kind: 'bars', n: 0 }, startBuild())).toEqual([{ text: 'Show 2.0.' }])
-    expect(compareHint({ numbers: [num('2.0')], pairs: [] }, { kind: 'shade', n: 0 }, 2, { build: { bars: [1, 1], shade: 0, subs: [] } })?.text).toBe('Shade all 2 wholes.')
+    expect(compareHint({ numbers: [num('2.0')], comparisons: [] }, { kind: 'shade', n: 0 }, 2, { build: { bars: [1, 1], shade: 0, subs: [] } })?.text).toBe('Shade all 2 wholes.')
   })
 
   it('compares every number at least once, with the fewest pairs, at random', () => {
@@ -210,10 +215,28 @@ describe('what makes a number', () => {
     }
     // All three ways of splitting four numbers into two pairs come up.
     expect(seen.size).toBe(3)
-    expect(parseCompareRow({ text: '1/2 < 3' }, false)?.pairs).toEqual([])
+    expect(parseCompareRow({ text: '1/2 < 3' }, false)?.comparisons).toEqual([])
   })
 
 
+})
+
+describe('comparing more than two numbers', () => {
+  const p = parseCompareRow({ text: '1/5 = 0.2 < 1' }, true)!
+  const step = { kind: 'compare', c: 0 } as const
+
+  it('is one step, asked all at once', () => {
+    expect(compareStepsFor(p).filter(({ kind }) => kind === 'compare')).toHaveLength(1)
+    expect(compareQuestion(p, 0)).toBe('Compare 1/5, 0.2 and 1!')
+  })
+
+  it('has to go one way, and says so when it does not', () => {
+    const [fifth, twoTenths, one] = p.numbers
+    expect(inOrder([one, twoTenths, fifth])).toBe(true)
+    expect(inOrder([twoTenths, one, fifth])).toBe(false)
+    expect(compareHint(p, step, 1, { missed: 'order' })?.text).toMatch(/in order/)
+    expect(compareHint(p, step, 2, { missed: [1, 2] })?.text).toBe('1 is further right than 0.2, so it’s bigger.')
+  })
 })
 
 describe('typing a name', () => {
@@ -310,7 +333,7 @@ describe('the steps', () => {
       'question2', 'bars2', 'shade2', 'subCut2.0', 'subShade2.0', 'subCut2.1', 'subShade2.1', 'name2',
       'compare1', 'answer',
     ])
-    expect(compareStepsFor({ numbers: [num('3')], pairs: [] }).map(stepKey)).toEqual(['question1', 'bars1', 'shade1', 'name1', 'answer'])
+    expect(compareStepsFor({ numbers: [num('3')], comparisons: [] }).map(stepKey)).toEqual(['question1', 'bars1', 'shade1', 'name1', 'answer'])
   })
 
   it('asks the questions', () => {
@@ -517,34 +540,34 @@ describe('a Comparing numbers activity', () => {
     expect(back.problems).toEqual(a.problems)
     expect(back).toMatchObject({ labels: true, compare: false })
     const problems = studentProblems(back)
-    expect(problems[0].pairs).toEqual([])
+    expect(problems[0].comparisons).toEqual([])
     expect(fromStored(toStored({ ...a, compare: true }))?.kind).toBe('comparing')
     const on = studentProblems({ ...back, compare: true })
-    expect(on.map((p) => p.pairs.length)).toEqual([0, 0, 1])
+    expect(on.map((p) => p.comparisons.length)).toEqual([0, 0, 1])
   })
 
   it('asks for the comparisons its settings chose', () => {
     const forms = { fraction: true, mixed: false, whole: true, decimal: true }
     const plan = { ...DEFAULT_COMPARE_PLAN, forms, count: 3, comparisons: 2, skipped: ['ff', 'ww', 'xx', 'fw', 'wx'] }
     for (const row of makeCompareRows(plan, 60, seeded(4))) {
-      const { numbers, pairs } = parseCompareRow(row, true)!
+      const { numbers, comparisons: pairs } = parseCompareRow(row, true)!
       expect(pairs).toHaveLength(2)
       // Only fractions with decimals, and no whole numbers, as nothing would compare them.
       for (const [a, b] of pairs) expect([numbers[a].form, numbers[b].form].sort()).toEqual(['decimal', 'fraction'])
       expect(new Set(pairs.flat()).size).toBe(3)
     }
     const every = makeCompareRows({ ...DEFAULT_COMPARE_PLAN, count: 4, comparisons: 6 }, 10, seeded(4))
-    expect(every.every((row) => rowPairs(row)?.length === 6)).toBe(true)
+    expect(every.every((row) => rowComparisons(row)?.length === 6)).toBe(true)
     const one = makeCompareRows({ ...DEFAULT_COMPARE_PLAN, count: 4, comparisons: 1 }, 10, seeded(4))
-    expect(one.every((row) => rowPairs(row)?.length === 1)).toBe(true)
+    expect(one.every((row) => rowComparisons(row)?.length === 1)).toBe(true)
   })
 
   it('writes just enough comparisons to use every number to start with, and none when not comparing', () => {
-    expect(makeCompareRows(DEFAULT_COMPARE_PLAN, 5, seeded(1)).every((row) => new Set(rowPairs(row)?.flat()).size === 3)).toBe(true)
-    expect(makeCompareRows(DEFAULT_COMPARE_PLAN, 5, seeded(1), 1).every((row) => !rowPairs(row))).toBe(true)
+    expect(makeCompareRows(DEFAULT_COMPARE_PLAN, 5, seeded(1)).every((row) => new Set(rowComparisons(row)?.flat()).size === 3)).toBe(true)
+    expect(makeCompareRows(DEFAULT_COMPARE_PLAN, 5, seeded(1), 1).every((row) => !rowComparisons(row))).toBe(true)
     // Skipping every kind asks for them all: a problem has to ask something.
     const none = { ...DEFAULT_COMPARE_PLAN, skipped: ['ff', 'fx', 'xx'] }
-    expect(makeCompareRows(none, 5, seeded(1)).every((row) => rowPairs(row)?.length === 2)).toBe(true)
+    expect(makeCompareRows(none, 5, seeded(1)).every((row) => rowComparisons(row)?.length === 2)).toBe(true)
   })
 
   it('keeps chosen comparisons in a link and in the settings', async () => {
@@ -552,8 +575,8 @@ describe('a Comparing numbers activity', () => {
     a.problems = [{ text: '1/4 < 0.5, -2/3' }, { text: '3, 1/2' }]
     a.plan = { ...a.plan, comparisons: 3, skipped: ['ff'] }
     const back = (await decodeStudent(await encodeStudent(a))) as CompareActivity
-    expect(back.problems.map(rowPairs)).toEqual([[[0, 1]], null])
-    expect(studentProblems(back).map((p) => p.pairs.length)).toEqual([1, 0])
+    expect(back.problems.map(rowComparisons)).toEqual([[[0, 1]], null])
+    expect(studentProblems(back).map((p) => p.comparisons.length)).toEqual([1, 0])
     expect((fromStored(toStored(a)) as CompareActivity).plan).toEqual(a.plan)
   })
 

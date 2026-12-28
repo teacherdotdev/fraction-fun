@@ -74,6 +74,7 @@
     building?: boolean
     /** Compare: labels the student can tap, and the ones picked. */
     onLabel?: (n: number) => void
+    onLabelDown?: (event: PointerEvent, n: number) => void
     picked?: Set<number>
     pulseLabels?: Set<number>
     /** Name: the box, drawn under the dot. */
@@ -106,6 +107,7 @@
     pulseRemove = null,
     building = false,
     onLabel,
+    onLabelDown,
     picked = new Set(),
     pulseLabels = new Set(),
     nameBox,
@@ -626,6 +628,7 @@
             class:pulse={pulseLabels.has(m.n)}
             style={at}
             aria-label={`Pick ${m.text}`}
+            onpointerdown={(event) => onLabelDown?.(event, m.n)}
             onclick={() => onLabel(m.n)}>{m.text}</button
           >
         {:else}
@@ -944,8 +947,10 @@
   }
 
   .label.tappable {
-    cursor: pointer;
-    touch-action: manipulation;
+    cursor: grab;
+    /* So a finger drags the number, not the page. */
+    touch-action: none;
+    user-select: none;
     border-color: #2b2b3a26;
   }
 

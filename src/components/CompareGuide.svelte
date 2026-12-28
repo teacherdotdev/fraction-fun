@@ -169,7 +169,7 @@
                 <div>
                   <h4>Students compare</h4>
                   <div class="pairs">
-                    {#each problem.pairs.map((pair) => pair.map((n) => problem.numbers[n])) as [a, b] (formatNumber(a))}
+                    {#each problem.comparisons.map((chain) => chain.map((n) => problem.numbers[n])) as [a, b] (formatNumber(a))}
                       <span class="pair"><FractionLine text={formatNumber(a)} /><i>{signFor(a, b)}</i><FractionLine text={formatNumber(b)} /></span>
                     {:else}
                       <span class="nothing">Nothing</span>
@@ -179,7 +179,10 @@
               </section>
             {/each}
           </div>
-          <p class="mix">You can do both in one problem: <span><FractionLine text="1/2 < 0.75, 2" /></span> compares the first two and only plots the 2.</p>
+          <ul>
+            <li><span><FractionLine text="1/2 < 0.75, 2" /></span> does both: students compare the first two and only plot the 2.</li>
+            <li><span><FractionLine text="1/2 < 0.75 < 2" /></span> is one longer comparison, which students build all at once.</li>
+          </ul>
         {/if}
         {#if !activity.compare}
           <p>Compare numbers is off in this activity’s settings, so here students only plot the numbers.</p>
@@ -339,7 +342,7 @@
     align-content: safe center;
     gap: 16px;
     box-sizing: border-box;
-    min-height: min(436px, 100dvh - 180px);
+    min-height: min(478px, 100dvh - 180px);
     padding: 6px 24px 4px;
     overflow-y: auto;
   }
@@ -514,7 +517,17 @@
     font: 600 17px/1 var(--font);
   }
 
-  .mix span {
+  ul {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--ink-soft);
+    font: 400 15px/1.45 var(--font-text);
+  }
+
+  ul span {
     display: inline-block;
     vertical-align: middle;
     color: var(--ink);
