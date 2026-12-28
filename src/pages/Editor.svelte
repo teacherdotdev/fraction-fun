@@ -15,6 +15,7 @@
   import Modal from '../components/Modal.svelte'
   import Page from '../components/Page.svelte'
   import QrDialog from '../components/QrDialog.svelte'
+  import StudentSteps from '../components/StudentSteps.svelte'
   import SettingTip, { type Tip } from '../components/SettingTip.svelte'
   import { getActivity, saveActivity, snapshot } from '../lib/activities.svelte'
   import {
@@ -561,12 +562,15 @@
     watch: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5v7l6-3.5z',
   }
 
-  /** The activity in sentences: how many problems, then each of its settings. */
+  const countText = $derived.by(() => {
+    const count = activity?.problems.length ?? 0
+    return `${count} problem${count === 1 ? '' : 's'}${activity?.perStudent ? ' for each student' : ''}`
+  })
+
+  /** Each of the activity's settings as a sentence. */
   const facts = $derived.by(() => {
     if (!activity) return []
-    const count = activity.problems.length
     const out: { icon: keyof typeof ICONS; text: string }[] = [
-      { icon: 'list', text: `${count} problem${count === 1 ? '' : 's'}${activity.perStudent ? ' for each student' : ''}` },
       activity.perStudent
         ? { icon: 'different', text: 'Every student gets different problems' }
         : { icon: 'same', text: 'Every student gets the same problems' },
@@ -1010,25 +1014,35 @@
     <div class="layout" class:open={panelOpen}>
       <div class="work">
       <section class="summary" aria-labelledby="problems-title">
-        <div class="summary-head">
+        <div class="summary-top">
           <h2 id="problems-title">Problem Set</h2>
-          <button type="button" class="btn-ghost" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
+          <p class="fact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.list} /></svg>{countText}</p>
+        </div>
+        <div class="summary-part">
+          <h3>{activity.mode === 'watch' ? 'What students watch' : 'What students do'}</h3>
+          <StudentSteps {activity} />
+        </div>
+        <div class="summary-part">
+        <div class="summary-head">
+          <h3>Settings</h3>
+          <button type="button" class="btn-ghost small" aria-label="Edit settings" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"
                 ><circle cx="12" cy="12" r="3" /><path
                   d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
                 /></svg
               >
-            Settings
+            Edit
           </button>
         </div>
         <ul class="facts">
           {#each facts as fact (fact.icon)}
-            <li>
+            <li class="fact">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[fact.icon]} /></svg>
               {fact.text}
             </li>
           {/each}
         </ul>
+        </div>
       </section>
 
       <section class="card problems" aria-label="Problems">
@@ -1562,7 +1576,7 @@
 
   .summary {
     display: grid;
-    gap: 18px;
+    gap: 16px;
     justify-self: end;
     justify-items: start;
     box-sizing: border-box;
@@ -1572,34 +1586,58 @@
     overflow-y: auto;
   }
 
+  .summary h3 {
+    font: 700 15px/1.3 var(--font);
+  }
+
+  .summary-top {
+    display: grid;
+    gap: 10px;
+  }
+
+  .summary-part {
+    display: grid;
+    gap: 12px;
+    width: 100%;
+    padding-top: 16px;
+    border-top: 1px solid #2b2b3a1f;
+  }
+
   .summary-head {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 12px;
-    white-space: nowrap;
   }
 
-  .summary-head .btn-ghost {
-    padding: 8px 10px;
-    font-size: 14px;
+  .btn-ghost.small {
+    gap: 5px;
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+
+  .btn-ghost.small svg {
+    width: 14px;
+    height: 14px;
   }
 
   .facts {
     display: grid;
-    gap: 14px;
+    gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .facts li {
+  .fact {
+    margin: 0;
     display: grid;
     grid-template-columns: 20px minmax(0, 1fr);
     gap: 10px;
-    font: 500 15px/1.35 var(--font-text);
+    font: 500 14px/1.4 var(--font-text);
   }
 
-  .facts svg {
+  .fact svg {
     width: 20px;
     height: 20px;
     fill: none;
