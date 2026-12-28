@@ -334,7 +334,13 @@ export function parseCompareRow(row: CompareRow, compare: boolean): Comparing | 
 
 export type RowPlan = { plot: string; compares: string[]; /** Why part of it is left out. */ left?: string }
 
-/** What students will do with a row, in words: what they plot, then each comparison in turn. */
+/** "1/4 and 2/3", "1/5, 0.2 and 1". */
+export const listNumbers = (nums: Num[]) => nums.map(formatNumber).join(', ').replace(/, ([^,]*)$/, ' and $1')
+
+/**
+ * What students will do with a row, in words: what they plot, then the numbers in each
+ * comparison. Not its signs, which are for the students to work out.
+ */
 export function rowPlan(row: CompareRow, compare: boolean): RowPlan | null {
   // Without what's only half typed at the end, so the words don't come and go.
   row = { text: row.text.replace(/(\d+ )?\d+\/\s*$/, '').replace(/[<>=,\s-]+$/, '') }
@@ -345,7 +351,7 @@ export function rowPlan(row: CompareRow, compare: boolean): RowPlan | null {
   return {
     ...(left ? { left } : {}),
     plot: `Plot ${p.numbers.map(formatNumber).join(', ')} on a number line`,
-    compares: p.comparisons.map((chain) => `Then compare ${chainText(chain.map((n) => p.numbers[n]))}`),
+    compares: p.comparisons.map((chain) => `Then compare ${listNumbers(chain.map((n) => p.numbers[n]))}`),
   }
 }
 

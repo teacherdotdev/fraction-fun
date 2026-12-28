@@ -149,15 +149,15 @@ describe('what makes a number', () => {
   it('says in words what students will do', () => {
     expect(rowPlan({ text: '1>2, 1/2, 2.0, 2=2.0' }, true)).toEqual({
       plot: 'Plot 1, 2, 1/2, 2.0 on a number line',
-      compares: ['Then compare 1 < 2', 'Then compare 2 = 2.0'],
+      compares: ['Then compare 1 and 2', 'Then compare 2 and 2.0'],
     })
-    expect(rowPlan({ text: '1 < 2 < 3' }, true)?.compares).toEqual(['Then compare 1 < 2 < 3'])
+    expect(rowPlan({ text: '1 < 2 < 3' }, true)?.compares).toEqual(['Then compare 1, 2 and 3'])
     expect(rowPlan({ text: '1, 2, 3, 4' }, true)?.compares).toEqual([])
-    expect(rowPlan({ text: '-3 < 2' }, true)?.compares).toEqual(['Then compare −3 < 2'])
+    expect(rowPlan({ text: '-3 < 2' }, true)?.compares).toEqual(['Then compare −3 and 2'])
     expect(rowPlan({ text: '1 < 2' }, false)?.compares).toEqual([])
     // Half typed.
     expect(rowPlan({ text: '1' }, true)).toEqual({ plot: 'Plot 1 on a number line', compares: [] })
-    expect(rowPlan({ text: '1 < 2, 3 >' }, true)?.compares).toEqual(['Then compare 1 < 2'])
+    expect(rowPlan({ text: '1 < 2, 3 >' }, true)?.compares).toEqual(['Then compare 1 and 2'])
     // The comparison left out was the only one, so what's left is only placed.
     expect(rowPlan({ text: '1, 2, 3, 3 = 3' }, true)?.compares).toEqual([])
     expect(rowPlan({ text: '1, 2, 3, 1/99 < 3' }, true)?.compares).toEqual([])

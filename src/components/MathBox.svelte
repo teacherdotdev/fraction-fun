@@ -23,7 +23,6 @@
   import '@bamboo-math/input/dom/fractions.css'
   import '@bamboo-math/input/dom/spacing.css'
   import FractionLine from './FractionLine.svelte'
-  import type { RowPlan } from '../lib/compare'
   import { mathPlugins, toStrand, toText } from '../lib/mathStrand'
 
   type Props = {
@@ -31,8 +30,8 @@
     label: string
     placeholder?: string
     invalid?: boolean
-    /** What it means, in words, shown beside it while the caret is in it. */
-    plan?: RowPlan | null
+    /** The caret has come into the box. */
+    onenter?: () => void
     ontext: (text: string) => void
     /** The caret has left the box. */
     onleave?: () => void
@@ -40,7 +39,7 @@
     onlines?: (text: string) => boolean
   }
 
-  let { text, label, placeholder = '', invalid = false, plan = null, ontext, onleave, onlines }: Props = $props()
+  let { text, label, placeholder = '', invalid = false, ontext, onenter, onleave, onlines }: Props = $props()
 
   /** The text the box last gave or was given: any other is a change from outside. */
   let known = untrack(() => text)
@@ -58,7 +57,6 @@
    * then the same math is only drawn.
    */
   let live = $state(false)
-  let focused = $state(false)
   let place: HTMLElement | undefined = $state()
   $effect(() => {
     if (live || !place) return
@@ -97,12 +95,9 @@
   }
 </script>
 
-<div class="math-box" class:invalid class:blank={!value.length} data-placeholder={placeholder} onpastecapture={onpaste} class:planned={focused && plan}
-  onfocusin={() => (focused = true)}
-  onfocusout={() => {
-    focused = false
-    onleave?.()
-  }}
+<div class="math-box" class:invalid class:blank={!value.length} data-placeholder={placeholder} onpastecapture={onpaste}
+  onfocusin={onenter}
+  onfocusout={onleave}
   bind:this={place}
 >
   {#if live}
@@ -119,17 +114,6 @@
   />
   {:else}
     <div class="drawn"><FractionLine {text} /></div>
-  {/if}
-  {#if focused && plan}
-    <div class="plan">
-      {#if plan.plot}<p>{plan.plot}</p>{/if}
-      {#if plan.compares.length}
-        <ol>
-          {#each plan.compares as compare, i (i)}<li>{compare}</li>{/each}
-        </ol>
-      {/if}
-      {#if plan.left}<p class="left">{plan.left}</p>{/if}
-    </div>
   {/if}
 </div>
 
@@ -163,66 +147,6 @@
   .math-box :global([data-math-input]:focus-within) {
     outline: none;
     border-color: var(--go);
-  }
-
-  .math-box {
-    --plan: min(260px, 50%);
-  }
-
-  /* The box makes room for its plan beside it. */
-  .planned :global([data-math-input]) {
-    width: calc(100% - var(--plan));
-  }
-
-  /* A long one hangs over what's below, so no problem moves. */
-  .plan {
-    position: absolute;
-    /* Into the row's padding, as the words need the height more than the box does. */
-    top: -8px;
-    right: 0;
-    z-index: 2;
-    display: grid;
-    align-content: center;
-    box-sizing: border-box;
-    width: var(--plan);
-    min-height: calc(100% + 16px);
-    padding-left: 14px;
-    border-radius: 0 0 12px 12px;
-    background: var(--bg);
-    color: var(--ink-soft);
-    font: 400 12.5px/15.5px var(--font-text);
-    pointer-events: none;
-  }
-
-  .plan p,
-  .plan ol {
-    margin: 0;
-  }
-
-  .plan .left {
-    color: #b3261e;
-  }
-
-  .plan ol {
-    padding-left: 17px;
-  }
-
-  /* No room beside the text: under the box. */
-  @container (max-width: 500px) {
-    .planned :global([data-math-input]) {
-      width: 100%;
-    }
-
-    .plan {
-      top: calc(100% + 4px);
-      width: 100%;
-      min-height: 0;
-      padding: 8px 12px;
-      border: 1px solid #2b2b3a26;
-      border-radius: 12px;
-      background: #fff;
-      box-shadow: 0 8px 24px #2b2b3a26;
-    }
   }
 
   .math-box.invalid :global([data-math-input]) {

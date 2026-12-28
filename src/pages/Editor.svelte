@@ -638,6 +638,31 @@
 
   let pressed = false
 
+  /** The Comparing numbers problem the caret is in, whose steps show under it. */
+  let planned: Row | null = $state.raw(null)
+
+  /** After a click has landed, as problems below move when the steps come and go. */
+  function showPlan(row: Row | null) {
+    if (!pressed) {
+      planned = row
+      return
+    }
+    const done = new AbortController()
+    const show = () => {
+      done.abort()
+      setTimeout(() => (planned = row))
+    }
+    addEventListener('pointerup', show, { signal: done.signal })
+    addEventListener('pointercancel', show, { signal: done.signal })
+  }
+
+  /** Keeps a problem in view as its steps are added under it. */
+  function reveal(node: HTMLElement, _steps: number) {
+    const show = () => node.closest('.row')?.scrollIntoView({ block: 'nearest' })
+    show()
+    return { update: show }
+  }
+
   /** The caret left a problem's boxes, not just one for another. */
   function leaveRow(event: FocusEvent) {
     // Not when it's the window that was left, or the problem is on the move.
@@ -1615,12 +1640,15 @@
                   label={`Problem ${i + 1}: numbers and comparisons, separated by commas`}
                   placeholder={IMPORT_EXAMPLES.comparing}
                   invalid={shown.length > 0}
-                  plan={rowPlan(row, ca.compare)}
+                  onenter={() => showPlan(row)}
                   ontext={(text) => {
                     typing = row
                     setRowText(i, text)
                   }}
-                  onleave={() => tidyProblem(i)}
+                  onleave={() => {
+                    tidyProblem(i)
+                    if (document.hasFocus()) showPlan(null)
+                  }}
                   onlines={pasteLines}
                 />
                 <button
@@ -1631,6 +1659,20 @@
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
                 </button>
+                {#if planned === row}
+                  {@const plan = rowPlan(row, ca.compare)}
+                  {#if plan}
+                    <div class="plan" use:reveal={plan.compares.length}>
+                      {#if plan.plot}<p>{plan.plot}</p>{/if}
+                      {#if plan.compares.length}
+                        <ol>
+                          {#each plan.compares as compare, n (n)}<li>{compare}</li>{/each}
+                        </ol>
+                      {/if}
+                      {#if plan.left}<p class="left">{plan.left}</p>{/if}
+                    </div>
+                  {/if}
+                {/if}
               </li>
             {/each}
           {/if}
@@ -3343,6 +3385,27 @@
 
   .compare-row {
     grid-template-columns: var(--lead) minmax(0, 1fr) 36px;
+  }
+
+  /* What students do with the problem being typed, under it. */
+  .plan {
+    grid-column: 2;
+    padding: 0 14px 2px;
+    color: var(--ink-soft);
+    font: 400 14px/1.45 var(--font-text);
+  }
+
+  .plan p,
+  .plan ol {
+    margin: 0;
+  }
+
+  .plan ol {
+    padding-left: 19px;
+  }
+
+  .plan .left {
+    color: #b3261e;
   }
 
   .forms {

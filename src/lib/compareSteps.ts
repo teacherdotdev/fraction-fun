@@ -9,6 +9,7 @@ import {
   digits,
   extraDecimalLevels,
   formatNumber,
+  listNumbers,
   signFor,
   stripsToShade,
   stripWord,
@@ -150,7 +151,7 @@ export function shadedBeat(num: Num, step: CompareStep): string | null {
 
 /** "Compare 1/4 and 2/3!", "Compare 1/5, 0.2 and 1!" */
 export const compareQuestion = (p: Comparing, c: number) =>
-  `Compare ${p.comparisons[c].map((n) => formatNumber(p.numbers[n])).join(', ').replace(/, ([^,]*)$/, ' and $1')}!`
+  `Compare ${listNumbers(p.comparisons[c].map((n) => p.numbers[n]))}!`
 
 // ——— hints ———
 
