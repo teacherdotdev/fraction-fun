@@ -8,6 +8,8 @@
   // The student page shows one of these for each problem.
   import Confetti from './Confetti.svelte'
   import CompareIsland from './CompareIsland.svelte'
+  import FractionLine from './FractionLine.svelte'
+  import NumberInput from './NumberInput.svelte'
   import NumberLine from './NumberLine.svelte'
   import {
     barCount,
@@ -21,7 +23,7 @@
     lineRange,
     MAX_DENOMINATOR,
     reach,
-    readName,
+    parseNumber,
     sameWritten,
     shadeRight,
     signFor,
@@ -31,9 +33,7 @@
     subSpan,
     subWord,
     valueOf,
-    typeName,
     type Build,
-    type NameField,
     type Comparing,
     type Num,
     type Sign,
@@ -82,7 +82,6 @@
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const range = (n: number) => Array.from({ length: n }, (_, i) => i)
   const clone = (b: Build): Build => ({ bars: [...b.bars], other: [...(b.other ?? [])], shade: b.shade, subs: b.subs.map((s) => ({ ...s })) })
-  const EMPTY_BOXES = { whole: '', numerator: '', denominator: '', single: '' }
 
   let at = $state(0)
   const step = $derived(STEPS[at])
@@ -95,8 +94,9 @@
   let build = $state<Build>(startBuild())
   /** The build as each step began, for Back. */
   const starts: Build[] = [startBuild()]
-  /** Name: what's typed in the boxes. */
-  let boxes = $state({ ...EMPTY_BOXES })
+  /** Name: what's typed, and the number it was when last checked (null for no number). */
+  let typed = $state('')
+  let named = $state.raw<Num | null>(null)
   /** Compare: the number in each box (null for an empty one), the signs picked for the spaces between them, and the space being filled. */
   let spots = $state<(number | null)[]>([])
   let chosen = $state<(Sign | null)[]>([])
@@ -117,11 +117,12 @@
   let showAnswer = $state(false)
   let confetti: Confetti | undefined = $state()
 
-  const hint = $derived(compareHint(problem, step, attempts, { build, missed }))
+  const hint = $derived(compareHint(problem, step, attempts, { build, missed, named }))
 
   // ——— what's on the line ———
   /** Named numbers keep their dot and label: every one before this number, all of them once comparing. */
-  const MARKS: Mark[] = NUMS.map((x, i) => ({ n: i, value: valueOf(x), text: formatNumber(x), box: boxSize(x) }))
+  const TOUCH = matchMedia('(hover: none)').matches
+  const MARKS: Mark[] = NUMS.map((x, i) => ({ n: i, value: valueOf(x), text: formatNumber(x), box: boxSize(x, TOUCH) }))
   const plotted = $derived(MARKS.slice(0, n ?? NUMS.length).map((m) => m.n))
 
   const building = $derived(n !== null && step.kind !== 'question')
@@ -190,9 +191,7 @@
           : `Tap a strip to shade the ${subWord(step.level)} up to it.`
       case 'name':
         if (!asked) return ''
-        return num?.form === 'decimal' || num?.form === 'whole'
-          ? 'Type it the way the question writes it.'
-          : 'Type it the way the question writes it, top and bottom.'
+        return 'Type it the way the question writes it.'
       case 'compare':
         if (!chain) return ''
         if (chain.length === 2) return placed ? 'Pick <, = or >.' : 'Tap or drag both numbers into the boxes.'
@@ -293,7 +292,8 @@
     if (s.kind === 'question' || s.kind === 'bars') build = startBuild(NUMS[s.n])
     if (s.kind === 'subCut') build = { ...build, subs: [...build.subs.slice(0, s.level), { denominator: 1, shade: 0 }] }
     look = { side: 1, bar: null }
-    boxes = { ...EMPTY_BOXES }
+    typed = ''
+    named = null
     clearSentence()
     missed = undefined
     beat = null
@@ -367,7 +367,8 @@
     at = back
     build = clone(starts[back] ?? startBuild())
     asked = true
-    boxes = { ...EMPTY_BOXES }
+    typed = ''
+    named = null
     clearSentence()
     missed = undefined
     beat = null
@@ -528,59 +529,10 @@
   // ——— Name ———
   function checkName() {
     if (!num || !asked) return
-    const typed = readName(num.form, boxes)
-    if (!typed || !sameWritten(typed, num)) return miss()
+    named = parseNumber(typed)
+    if (!named || !sameWritten(named, num)) return miss()
     rightChime()
     advance(900)
-  }
-
-  /** Focuses the first box as the Name step begins. */
-  function focusOnStart(node: HTMLInputElement, on: boolean) {
-    if (on) setTimeout(() => node.focus({ preventScroll: true }), 50)
-  }
-
-  function onBoxKey(event: KeyboardEvent) {
-    if (event.key !== 'Enter') return
-    event.preventDefault()
-    confirm()
-  }
-
-  /** Puts the cursor at the end of another of the Name's boxes. */
-  function focusBox(from: HTMLElement, field: NameField) {
-    const box = from.closest('.name-boxes')?.querySelector<HTMLInputElement>(`[data-field="${field}"]`)
-    if (!box || box === from) return
-    box.focus({ preventScroll: true })
-    requestAnimationFrame(() => box.setSelectionRange(box.value.length, box.value.length))
-  }
-
-  /** Typing or pasting into a fraction's boxes: digits only, and "/" or a space carries on to the next box. */
-  function onFieldInput(event: Event & { currentTarget: HTMLInputElement }, field: NameField) {
-    if (!num) return
-    const input = event.currentTarget
-    const { set, focus } = typeName(num.form, field, input.value)
-    boxes = { ...boxes, ...set }
-    // The box may not change at all (a letter typed): put back what it holds.
-    input.value = boxes[field]
-    focusBox(input, focus)
-  }
-
-  /** "/" moves on to the bottom box, a space or "/" from the whole box to the top one; Backspace in an empty box goes back. */
-  function onFieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }, field: NameField) {
-    const input = event.currentTarget
-    const slash = event.key === '/' || event.key === '÷'
-    if (field === 'numerator' && slash) {
-      event.preventDefault()
-      focusBox(input, 'denominator')
-    } else if (field === 'whole' && (slash || event.key === ' ')) {
-      event.preventDefault()
-      focusBox(input, 'numerator')
-    } else if (event.key === 'Backspace' && input.value === '' && field !== 'whole') {
-      const back: NameField = field === 'denominator' ? 'numerator' : 'whole'
-      if (field === 'denominator' || num?.form === 'mixed') {
-        event.preventDefault()
-        focusBox(input, back)
-      }
-    } else onBoxKey(event)
   }
 
   // ——— Compare ———
@@ -748,7 +700,7 @@
       tapStrip: (k) => onStrip(k),
       subCut,
       tapSub: (k) => onSubStrip(k),
-      setName: (b) => (boxes = { ...b }),
+      setName: (text) => (typed = text),
       pickLabel,
       pickSign,
       confirm: act,
@@ -761,7 +713,7 @@
 
   function onKey(event: KeyboardEvent) {
     if (busy || autoplaying || (event.repeat && event.key === 'Enter')) return
-    if ((event.target as Element).closest?.('input')) return
+    if ((event.target as Element).closest?.('input, textarea')) return
     const more = ['+', '=', 'ArrowRight', 'ArrowUp'].includes(event.key)
     const less = ['-', '_', 'ArrowLeft', 'ArrowDown'].includes(event.key)
     if (more || less) {
@@ -815,76 +767,15 @@
 
 {#snippet nameBox()}
   {#if num}
-    {@const pulse = !!hint?.pulse}
-    <div class="name-boxes" class:pulse>
-      {#if num.form === 'fraction' || num.form === 'mixed'}
-        {#if num.form === 'mixed'}
-          <input
-            class="box whole"
-            value={boxes.whole}
-            inputmode="text"
-            autocomplete="off"
-            readonly={watch}
-            aria-label="Wholes"
-            data-field="whole"
-            use:focusOnStart={!watch}
-            oninput={(e) => onFieldInput(e, 'whole')}
-            onkeydown={(e) => onFieldKey(e, 'whole')}
-          />
+    {@const fraction = num.form === 'fraction' || num.form === 'mixed'}
+    <div class="name-entry" class:pulse={!!hint?.pulse} class:fraction style:--w={`${num.form === 'mixed' ? 116 : 104}px`}>
+      <div class="field">
+        {#if watch}
+          <div class="typed"><FractionLine text={typed} /></div>
+        {:else}
+          <NumberInput text={typed} label="The number at the dot" {fraction} ontext={(text) => (typed = text)} onenter={confirm} />
         {/if}
-        <span class="stack">
-          {#if num.form === 'fraction'}
-            <input
-              class="box"
-              value={boxes.numerator}
-              inputmode="text"
-              autocomplete="off"
-              readonly={watch}
-              aria-label="Top number"
-              data-field="numerator"
-              use:focusOnStart={!watch}
-              oninput={(e) => onFieldInput(e, 'numerator')}
-              onkeydown={(e) => onFieldKey(e, 'numerator')}
-            />
-          {:else}
-            <input
-              class="box"
-              value={boxes.numerator}
-              inputmode="numeric"
-              autocomplete="off"
-              readonly={watch}
-              aria-label="Top number"
-              data-field="numerator"
-              oninput={(e) => onFieldInput(e, 'numerator')}
-              onkeydown={(e) => onFieldKey(e, 'numerator')}
-            />
-          {/if}
-          <span class="rule"></span>
-          <input
-            class="box"
-            value={boxes.denominator}
-            inputmode="numeric"
-            autocomplete="off"
-            readonly={watch}
-            aria-label="Bottom number"
-            data-field="denominator"
-            oninput={(e) => onFieldInput(e, 'denominator')}
-            onkeydown={(e) => onFieldKey(e, 'denominator')}
-          />
-        </span>
-      {:else}
-        <input
-          class="box single"
-          value={boxes.single}
-          inputmode="text"
-          autocomplete="off"
-          readonly={watch}
-          aria-label="The number"
-          use:focusOnStart={!watch}
-          oninput={(e) => (boxes = { ...boxes, single: e.currentTarget.value })}
-          onkeydown={onBoxKey}
-        />
-      {/if}
+      </div>
     </div>
   {/if}
 {/snippet}
@@ -1577,19 +1468,40 @@
   }
 
   /* Name: the boxes under the dot, in the number's own form. */
-  .name-boxes {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
+  .name-entry {
+    padding: 8px;
     border-radius: 14px;
     background: #fff;
     box-shadow: 0 4px 16px #2b2b3a26;
     animation: box-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
-  .name-boxes.pulse {
+  .name-entry.pulse {
     animation: box-pulse 1s ease-in-out infinite;
+  }
+
+  .field {
+    display: grid;
+    grid-template-columns: var(--w);
+    grid-auto-columns: auto;
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+  }
+
+  .fraction .field {
+    min-height: 64px;
+  }
+
+  .typed {
+    display: grid;
+    place-items: center;
+    align-self: stretch;
+    box-sizing: border-box;
+    border: 2px solid #2b2b3a33;
+    border-radius: 8px;
+    font: 700 22px/1.1 var(--font);
   }
 
   @keyframes box-in {
@@ -1603,44 +1515,6 @@
     50% {
       box-shadow: 0 0 0 6px #ffd23f;
     }
-  }
-
-  .name-boxes .stack {
-    display: grid;
-    justify-items: center;
-    gap: 3px;
-  }
-
-  .name-boxes .rule {
-    width: 100%;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--ink);
-  }
-
-  .name-boxes .box {
-    width: 2.4em;
-    padding: 2px 4px;
-    border: 2px solid #2b2b3a33;
-    border-radius: 8px;
-    background: #fff;
-    color: var(--ink);
-    font: 700 22px/1.1 var(--font);
-    text-align: center;
-  }
-
-  .name-boxes .stack .box {
-    font-size: 18px;
-    width: 2.6em;
-  }
-
-  .name-boxes .box.single {
-    width: 5em;
-  }
-
-  .name-boxes .box:focus {
-    outline: none;
-    border-color: var(--go);
   }
 
   /* Compare: the sentence the two numbers drop into, and the three signs. */

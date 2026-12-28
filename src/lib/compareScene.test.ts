@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatNumber, parseNumber, valueOf } from './compare'
-import { boxSize, frameFor, labelRows, markAlpha, moveLength, moveTo, PART, sameScene, sceneAt, sceneFor, wholeTicks, xOf, type Mark, type Scene, type Setting } from './compareScene'
+import { boxSize, frameFor, markAlpha, moveLength, moveTo, PART, rowsFor, sameScene, sceneAt, sceneFor, wholeTicks, xOf, type Mark, type Scene, type Setting } from './compareScene'
 
 const marksOf = (text: string): Mark[] =>
   text.split(', ').map((t, n) => {
@@ -115,17 +115,23 @@ describe('many wholes', () => {
 
 describe('heights', () => {
   it('gives equal numbers a row each, the first staying under its dot', () => {
-    expect(labelRows(marksOf('0.25, 1/4, 4/7'), W, 0, 1)).toEqual([0, 1, 0])
+    expect(rowsFor(marksOf('0.25, 1/4, 4/7'), W, 0, 1).labels).toEqual([0, 1, 0])
+  })
+
+  it('keeps labels in one row when they fit, though a box has to go lower', () => {
+    const rows = rowsFor(marksOf('1/4, 1/8, 0.2'), W, 0, 1)
+    expect(rows.labels).toEqual([0, 0, 0])
+    expect(rows.boxes).toEqual([0, 0, 1])
   })
 
   it('puts a tall fraction box clear of labels in both rows it covers', () => {
-    const rows = labelRows(marksOf('0.5, 0.51, 1/2'), W, 0, 1)
+    const rows = rowsFor(marksOf('0.5, 0.51, 1/2'), W, 0, 1).boxes
     expect(rows).toEqual([0, 1, 2])
   })
 
   it('leaves room under the line for the lowest box', () => {
     const marks = marksOf('0.25, 1/4')
-    const rows = labelRows(marks, W, 0, 1)
+    const rows = rowsFor(marks, W, 0, 1)
     const f = frameFor(300, marks, rows)
     expect(f.lineY + 64 + marks[1].box.h).toBeLessThanOrEqual(300.01)
     expect(f.barH).toBeGreaterThanOrEqual(34)

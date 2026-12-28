@@ -14,7 +14,6 @@
     boxTop,
     boxX,
     frameFor,
-    labelRows,
     labelTop,
     lineAlpha,
     markAlpha,
@@ -23,6 +22,7 @@
     moveTo,
     PART,
     partsOf,
+    rowsFor,
     sameScene,
     sceneAt,
     sceneFor,
@@ -128,7 +128,9 @@
   const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 
   // ——— heights: the same for the whole problem ———
-  const rows = $derived(labelRows(marks, width, from, to))
+  const rows = $derived(rowsFor(marks, width, from, to))
+  /** Some labels are lower than others. */
+  const stacked = $derived(rows.labels.some((row) => row > 0))
   const layout = $derived(frameFor(height, marks, rows))
 
   // ——— the scene: one clock moves everything between steps ———
@@ -488,10 +490,11 @@
   {/each}
 {/snippet}
 
-<!-- Down from the dot to a label or box that isn't in the first row. -->
-{#snippet leader(m: Mark, i: number, top: number, alpha: number)}
-  {#if rows[i] > 0}
-    <div class="leader" style={`left: ${sx(m.value)}px; top: ${layout.lineY + 10}px; height: ${top - 10}px; opacity: ${alpha}`}></div>
+<!-- Down from the dot to its label or box: to every label once any has to go lower than the first row. A whole's starts under its number on the line. -->
+{#snippet leader(m: Mark, top: number, alpha: number)}
+  {@const from = Number.isInteger(m.value) ? 32 : 11}
+  {#if top > from}
+    <div class="leader" style={`left: ${sx(m.value)}px; top: ${layout.lineY + from}px; height: ${top - from}px; opacity: ${alpha}`}></div>
   {/if}
 {/snippet}
 
@@ -649,8 +652,8 @@
     {#each marks as m, i (m.n)}
       {@const alpha = shows(PART.dot(m.n))}
       {#if alpha && onScreen(m.value)}
-        {@render leader(m, i, labelTop(rows[i]), alpha)}
-        {@const at = `left: ${boxX(sx(m.value), labelWidth(m.text), width)}px; top: ${layout.lineY + labelTop(rows[i])}px; opacity: ${alpha}`}
+        {#if stacked}{@render leader(m, labelTop(rows.labels[i]), alpha)}{/if}
+        {@const at = `left: ${boxX(sx(m.value), labelWidth(m.text), width)}px; top: ${layout.lineY + labelTop(rows.labels[i])}px; opacity: ${alpha}`}
         {#if onLabel}
           <button
             type="button"
@@ -670,8 +673,8 @@
     {#if nameBox && current}
       {@const i = marks.findIndex((m) => m.n === current.n)}
       {@const m = marks[i]}
-      {@render leader(m, i, boxTop(rows[i]), 1)}
-      <div class="name-box" style={`left: ${boxX(sx(m.value), m.box.w, width)}px; top: ${layout.lineY + boxTop(rows[i])}px`}>
+      {@render leader(m, boxTop(rows.boxes[i]), 1)}
+      <div class="name-box" style={`left: ${boxX(sx(m.value), m.box.w, width)}px; top: ${layout.lineY + boxTop(rows.boxes[i])}px`}>
         {@render nameBox()}
       </div>
     {/if}

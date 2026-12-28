@@ -35,11 +35,12 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 
 // ——— heights: the same for the whole problem ———
 
-/** The Name box for a number: a fraction's is two boxes tall, so it covers two rows of labels. */
-export function boxSize(num: Num): BoxSize {
-  if (num.form === 'mixed') return { w: 150, h: 78, rows: 2 }
-  if (num.form === 'fraction') return { w: 84, h: 78, rows: 2 }
-  return { w: 130, h: 44, rows: 1 }
+/** The Name box for a number: a fraction's is tall, so it covers two rows of labels, and on a touch screen has a key beside it. */
+export function boxSize(num: Num, touch = false): BoxSize {
+  const key = touch ? 50 : 0
+  if (num.form === 'mixed') return { w: 132 + key, h: 80, rows: 2 }
+  if (num.form === 'fraction') return { w: 120 + key, h: 80, rows: 2 }
+  return { w: 120, h: 54, rows: 1 }
 }
 
 /** Pixels per whole and the value in the middle, with the whole line in view. */
@@ -48,35 +49,34 @@ export const homeCamera = (width: number, from: number, to: number) => ({
   cx: (from + to) / 2,
 })
 
-export const labelWidth = (text: string) => 24 + 11 * text.length
+export const labelWidth = (text: string) => 24 + 9 * text.length
 /** The middle of a Name box or a label, kept on screen. */
 export const boxX = (x: number, w: number, width: number) => Math.max(w / 2 + 4, Math.min(width - w / 2 - 4, x))
 
 /**
- * The row under the line each number is labeled in, for the whole problem. In the order
- * they're named: a number's box goes in the first row clear of the labels already there, and
- * its label takes the box's place. So no label ever moves.
+ * The rows under the line for a whole problem: the one each number is labeled in, and the one
+ * its Name box starts in. Labels are all in the first row, unless they'd overlap there. A box
+ * goes in the first row where it's clear of the labels of the numbers named before it.
  */
-export function labelRows(marks: Mark[], width: number, from: number, to: number): number[] {
+export function rowsFor(marks: Mark[], width: number, from: number, to: number): { labels: number[]; boxes: number[] } {
   const { k, cx } = homeCamera(width, from, to)
-  const rows: number[] = []
+  const span = (value: number, w: number) => ({ x: boxX((value - cx) * k + width / 2, w, width), w })
+  const near = (a: { x: number; w: number }, b: { x: number; w: number }) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + 6
+  const at = marks.map((m) => span(m.value, labelWidth(m.text)))
+  const labels: number[] = []
+  const boxes: number[] = []
   marks.forEach((m, i) => {
-    const x = (m.value - cx) * k + width / 2
-    const spans: [number, number][] = [
-      [boxX(x, m.box.w, width), m.box.w],
-      [boxX(x, labelWidth(m.text), width), labelWidth(m.text)],
-    ]
-    const clash = (row: number) =>
-      marks.slice(0, i).some((o, j) => {
-        if (rows[j] < row || rows[j] >= row + m.box.rows) return false
-        const ox = boxX((o.value - cx) * k + width / 2, labelWidth(o.text), width)
-        return spans.some(([at, w]) => Math.abs(at - ox) < (w + labelWidth(o.text)) / 2 + 6)
-      })
-    let row = 0
-    while (clash(row)) row++
-    rows.push(row)
+    /** The first row clear, in it and the next few, of the labels before this one. */
+    const clear = (place: { x: number; w: number }, tall: number) => {
+      let row = 0
+      while (labels.slice(0, i).some((other, j) => other >= row && other < row + tall && near(place, at[j]))) row++
+      return row
+    }
+    const box = clear(span(m.value, m.box.w), m.box.rows)
+    labels.push(clear(at[i], 1))
+    boxes.push(box)
   })
-  return rows
+  return { labels, boxes }
 }
 
 /** From the line down to a label, or to the Name box, in a row. */
@@ -86,8 +86,8 @@ export const boxTop = (row: number) => (row === 0 ? 16 : labelTop(row) - 6)
 export type Frame = { barsTop: number; barH: number; lineY: number }
 
 /** Where the wholes and the line sit, with room for every label and Name box the problem will need. */
-export function frameFor(height: number, marks: Mark[], rows: number[]): Frame {
-  const below = Math.max(96, ...marks.map((m, i) => Math.max(labelTop(rows[i]) + LABEL_H, boxTop(rows[i]) + m.box.h)))
+export function frameFor(height: number, marks: Mark[], rows: { labels: number[]; boxes: number[] }): Frame {
+  const below = Math.max(96, ...marks.map((m, i) => Math.max(labelTop(rows.labels[i]) + LABEL_H, boxTop(rows.boxes[i]) + m.box.h)))
   const barH = Math.max(34, Math.min(90, height - STEPPER - 16 - below))
   const barsTop = Math.max(0, (height - STEPPER - barH - 16 - below) / 2) + STEPPER
   return { barsTop, barH, lineY: barsTop + barH + 16 }

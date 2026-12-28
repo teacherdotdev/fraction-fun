@@ -512,23 +512,6 @@ export const stripWord = (d: number, count = 2) => FRACTION_WORDS[d]?.[count ===
 export const subWord = (level: number, count = 2) =>
   level === 0 ? (count === 1 ? 'hundredth' : 'hundredths') : count === 1 ? 'thousandth' : 'thousandths'
 
-/** The name the student types, read back: what's in the boxes for the number's form. */
-export function readName(form: Form, boxes: { whole: string; numerator: string; denominator: string; single: string }): Num | null {
-  const clean = (s: string) => s.trim().replace(/[−–]/g, '-')
-  if (form === 'fraction') {
-    const top = clean(boxes.numerator)
-    const bottom = clean(boxes.denominator)
-    const minus = top.startsWith('-') || bottom.startsWith('-')
-    return parseNumber(`${minus ? '-' : ''}${top.replace('-', '')}/${bottom.replace('-', '')}`)
-  }
-  if (form === 'mixed') {
-    const w = clean(boxes.whole)
-    const minus = w.startsWith('-')
-    return parseNumber(`${minus ? '-' : ''}${w.replace('-', '')} ${clean(boxes.numerator)}/${clean(boxes.denominator)}`)
-  }
-  return parseNumber(clean(boxes.single))
-}
-
 /** "a comparison written out": 1/4 < 2/3. */
 export const comparisonText = (a: Num, b: Num) => `${formatNumber(a)} ${signFor(a, b)} ${formatNumber(b)}`
 
@@ -540,37 +523,4 @@ export const chainText = (nums: Num[]) =>
 export function inOrder(nums: Num[]): boolean {
   const signs = nums.slice(1).map((n, i) => signFor(nums[i], n))
   return !(signs.includes('<') && signs.includes('>'))
-}
-
-// ——— typing a name into the boxes ———
-
-export type NameField = 'whole' | 'numerator' | 'denominator'
-
-const onlyDigits = (s: string) => s.replace(/\D/g, '')
-/** Digits, after a minus sign if it leads. */
-const signedDigits = (s: string) => (s.trim().startsWith('-') ? '-' : '') + onlyDigits(s)
-
-/**
- * What typing (or pasting) into one of a Name's boxes does. Boxes keep only digits, with a
- * leading minus where a negative goes (a fraction's top box, a mixed number's whole box).
- * A "/" (or "÷") in the top box carries on into the bottom box; a space or "/" in the whole
- * box carries on into the top box, so "1 1/2" typed straight through lands in all three.
- * `focus` is the box the typing ends in.
- */
-export function typeName(form: Form, field: NameField, value: string): { set: Partial<Record<NameField, string>>; focus: NameField } {
-  const text = value.replace(/[−–]/g, '-').replace(/÷/g, '/')
-  if (field === 'whole') {
-    const split = text.match(/^\s*([^\s/]*)[\s/]+(.*)$/)
-    if (!split) return { set: { whole: signedDigits(text) }, focus: 'whole' }
-    const rest = split[2] ? typeName(form, 'numerator', split[2]) : { set: {}, focus: 'numerator' as NameField }
-    return { set: { whole: signedDigits(split[1]), ...rest.set }, focus: rest.focus }
-  }
-  if (field === 'numerator') {
-    const top = form === 'fraction' ? signedDigits : onlyDigits
-    const at = text.indexOf('/')
-    if (at < 0) return { set: { numerator: top(text) }, focus: 'numerator' }
-    const bottom = onlyDigits(text.slice(at + 1))
-    return { set: { numerator: top(text.slice(0, at)), ...(bottom ? { denominator: bottom } : {}) }, focus: 'denominator' }
-  }
-  return { set: { denominator: onlyDigits(text) }, focus: 'denominator' }
 }

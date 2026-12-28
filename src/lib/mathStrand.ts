@@ -1,7 +1,7 @@
 // A Comparing numbers problem in a math box: its text as bamboo-math's beads and back, and
 // the keys that write a list of numbers and comparisons in one line.
 
-import { defaults, defineKeyHandler, definePlugin, type PluginList } from '@bamboo-math/input'
+import { defaults, defineKeyHandler, definePlugin, type PluginList, type Transaction } from '@bamboo-math/input'
 import { bead, char, fraction, type Bead, type Strand } from '@bamboo-math/strands'
 import { mathPieces } from './mathPieces'
 
@@ -98,6 +98,31 @@ const digitsBefore = (strand: Strand, gap: number) => {
   return start
 }
 
+/** What "/" does in a number: the digits before it go over a bar, or from the top of a fraction it goes on to the bottom. */
+export function overBar(tx: Transaction) {
+  const { range } = tx
+  const outer = tx.state.selection.head.path[0]
+  if (outer || range.kind !== 'strand') {
+    return tx.select(outer?.slot === 'numerator' ? { path: [{ ...outer, slot: 'denominator' }], gap: 0 } : tx.state.selection)
+  }
+  const start = range.start === range.end ? digitsBefore(tx.state.root, range.start) : range.start
+  const empty = start === range.end
+  tx.wrap({ ...range, start }, bead(fraction), 'numerator', empty ? 'numerator' : 'denominator')
+}
+
+const bar = defineKeyHandler({ keys: ['/', '÷'], handle: (_, tx) => overBar(tx) })
+
+/** In a number, no other characters than a number's. */
+const others = defineKeyHandler({
+  handle(press, tx) {
+    if (press.key.length > 1 || press.ctrl || press.meta || press.alt || /[\d.\-−/÷ ]/.test(press.key)) return
+    // Handled, with nothing changed.
+    tx.select(tx.state.selection)
+  },
+})
+
+const oneNumber = definePlugin('one-number', () => ({ keyHandlers: [bar, others] }))
+
 /** Numbers, signs and fractions: none of the rest of math. */
 export const mathPlugins: PluginList = [
   defaults({
@@ -120,3 +145,6 @@ export const mathPlugins: PluginList = [
   // Last, as the last plugin listed has the first go at a key.
   comparisons(),
 ]
+
+/** One number: digits, a point, a minus sign and a fraction. */
+export const numberPlugins: PluginList = [...mathPlugins, oneNumber()]

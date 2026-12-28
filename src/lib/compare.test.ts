@@ -19,7 +19,6 @@ import {
   rowPlan,
   tidyRow,
   reach,
-  readName,
   sameWritten,
   shadeRight,
   signFor,
@@ -27,7 +26,6 @@ import {
   subCutRight,
   subShadeRight,
   subSpan,
-  typeName,
   type Build,
   type CompareRow,
   type Comparing,
@@ -40,7 +38,7 @@ import {
   storeComparePlan,
   type ComparePlan,
 } from './comparePlan'
-import { compareHint, compareQuestion, compareStepsFor, decimalPart, nameBoxes, runningDecimal, shadedBeat, showPrompt, playCompareStep, showQuestion, stepKey, type CompareStep, type ComparePlayer } from './compareSteps'
+import { compareHint, compareQuestion, compareStepsFor, decimalPart, runningDecimal, shadedBeat, showPrompt, playCompareStep, showQuestion, stepKey, type CompareStep, type ComparePlayer } from './compareSteps'
 import { decodeStudent, encodeStudent, fromStored, newActivity, studentProblems, toStored, type CompareActivity, type DivisionActivity } from './activity'
 import { seeded } from './random'
 
@@ -198,7 +196,7 @@ describe('what makes a number', () => {
     expect(kinds('0.50')).toEqual(kinds('0.25'))
     expect(barsWrong(num('2.0'), [1, 1])).toBeNull()
     expect(stripsToShade(num('2.0'), [1, 1])).toBe(2)
-    expect(showPrompt(num('2.0'), { kind: 'bars', n: 0 }, startBuild())).toEqual([{ text: 'Show 2.0.' }])
+    expect(showPrompt(num('2.0'), { kind: 'bars', n: 0 }, startBuild())).toEqual([{ text: 'Build 2.0.' }])
     expect(compareHint({ numbers: [num('2.0')], comparisons: [] }, { kind: 'shade', n: 0 }, 2, { build: { bars: [1, 1], shade: 0, subs: [] } })?.text).toBe('Shade all 2 wholes.')
   })
 
@@ -241,24 +239,6 @@ describe('comparing more than two numbers', () => {
     expect(inOrder([twoTenths, one, fifth])).toBe(false)
     expect(compareHint(p, step, 1, { missed: 'order' })?.text).toMatch(/in order/)
     expect(compareHint(p, step, 2, { missed: [1, 2] })?.text).toBe('1 is further right than 0.2, so it’s bigger.')
-  })
-})
-
-describe('typing a name', () => {
-  it('carries a slash on into the bottom box, and a space on into the top box', () => {
-    expect(typeName('fraction', 'numerator', '1/2')).toEqual({ set: { numerator: '1', denominator: '2' }, focus: 'denominator' })
-    expect(typeName('fraction', 'numerator', '3/')).toEqual({ set: { numerator: '3' }, focus: 'denominator' })
-    expect(typeName('fraction', 'numerator', '−5÷6')).toEqual({ set: { numerator: '-5', denominator: '6' }, focus: 'denominator' })
-    expect(typeName('mixed', 'whole', '1 1/2')).toEqual({ set: { whole: '1', numerator: '1', denominator: '2' }, focus: 'denominator' })
-    expect(typeName('mixed', 'whole', '-2 ')).toEqual({ set: { whole: '-2' }, focus: 'numerator' })
-    expect(typeName('mixed', 'whole', '2/')).toEqual({ set: { whole: '2' }, focus: 'numerator' })
-  })
-
-  it('keeps only digits, and a leading minus where a negative goes', () => {
-    expect(typeName('fraction', 'numerator', 'a-1x')).toEqual({ set: { numerator: '1' }, focus: 'numerator' })
-    expect(typeName('fraction', 'numerator', '-')).toEqual({ set: { numerator: '-' }, focus: 'numerator' })
-    expect(typeName('mixed', 'numerator', '-3')).toEqual({ set: { numerator: '3' }, focus: 'numerator' })
-    expect(typeName('fraction', 'denominator', '-4.')).toEqual({ set: { denominator: '4' }, focus: 'denominator' })
   })
 })
 
@@ -317,16 +297,24 @@ describe('building a number on bars', () => {
     expect(subShadeRight(n, b, 1)).toBe(true)
     expect(subShadeRight(n, { ...b, subs: [{ denominator: 5, shade: 0 }] }, 0)).toBe(false)
   })
+})
 
-  it('reads the name from the boxes for its form', () => {
-    const empty = { whole: '', numerator: '', denominator: '', single: '' }
-    expect(formatNumber(readName('fraction', { ...empty, numerator: '-2', denominator: '3' })!)).toBe('−2/3')
-    expect(formatNumber(readName('mixed', { ...empty, whole: '−1', numerator: '1', denominator: '2' })!)).toBe('−1 1/2')
-    expect(formatNumber(readName('decimal', { ...empty, single: '-0.25' })!)).toBe('−0.25')
-    for (const t of ['2/3', '-1 1/2', '0.25', '-3']) {
-      const n = num(t)
-      expect(sameWritten(readName(n.form, nameBoxes(n))!, n)).toBe(true)
-    }
+describe('hints for the number typed', () => {
+  const hint = (want: string, typed: string, attempt = 1) =>
+    compareHint(problem([want]), { kind: 'name', n: 0 }, attempt, { named: parseNumber(typed) })?.text
+  it('says which part is off', () => {
+    expect(hint('1/4', '1/3')).toMatch(/bottom number/)
+    expect(hint('1/4', '3/4')).toMatch(/top number/)
+    expect(hint('2/3', '3/2')).toMatch(/goes on the bottom/)
+    expect(hint('1 1/2', '2 1/2')).toMatch(/wholes/)
+    expect(hint('-1/4', '1/4')).toMatch(/left or right of 0/)
+  })
+  it('sees a number equal to it but written another way', () => {
+    expect(hint('1/4', '2/8')).toBe('2/8 is at the dot too! Now write it the way the question does.')
+    expect(hint('1/4', '0.25', 2)).toBe('The question writes it as a fraction.')
+  })
+  it('asks again for anything else', () => {
+    for (const typed of ['', '1/', '1/0', '5']) expect(hint('1/4', typed)).toMatch(/What number did you build|bottom number/)
   })
 })
 
@@ -342,7 +330,7 @@ describe('the steps', () => {
   })
 
   it('asks the questions', () => {
-    expect(showQuestion(num('-2/3'))).toBe('Show −2/3.')
+    expect(showQuestion(num('-2/3'))).toBe('Build −2/3.')
     expect(compareQuestion(problem(['1/4', '2/3']), 0)).toBe('Compare 1/4 and 2/3!')
   })
 
@@ -371,25 +359,25 @@ describe('the steps', () => {
     const lit = (segs: { text: string; lit?: boolean }[]) => segs.filter((x) => x.lit).map((x) => x.text).join('')
     const b = (bars: number[], shade = 0, subs: Build['subs'] = []): Build => ({ bars, shade, subs })
     const n095 = num('0.95')
-    expect(text(showPrompt(n095, { kind: 'bars', n: 0 }, b([])))).toBe('Add a whole and cut it into tenths to show 0.9.')
-    expect(text(showPrompt(n095, { kind: 'bars', n: 0 }, b([1])))).toBe('Cut into tenths to show 0.9.')
+    expect(text(showPrompt(n095, { kind: 'bars', n: 0 }, b([])))).toBe('Add a whole and cut it into tenths to build 0.9.')
+    expect(text(showPrompt(n095, { kind: 'bars', n: 0 }, b([1])))).toBe('Cut into tenths to build 0.9.')
     expect(lit(showPrompt(n095, { kind: 'bars', n: 0 }, b([1])))).toBe('9')
     expect(text(showPrompt(n095, { kind: 'shade', n: 0 }, b([10])))).toBe('Shade 9 tenths: 0.9.')
     expect(text(showPrompt(n095, { kind: 'subCut', n: 0, level: 0 }, b([10], 9)))).toBe('Cut this tenth into hundredths.')
     expect(text(showPrompt(n095, { kind: 'subShade', n: 0, level: 0 }, b([10], 9, [{ denominator: 10, shade: 0 }])))).toBe('Shade 5 hundredths: 0.95.')
     expect(lit(showPrompt(n095, { kind: 'subShade', n: 0, level: 0 }, b([10], 9, [{ denominator: 10, shade: 0 }])))).toBe('5')
     const n235 = num('2.35')
-    expect(text(showPrompt(n235, { kind: 'bars', n: 0 }, b([1])))).toBe('Show 2.35. Start with 2 wholes.')
+    expect(text(showPrompt(n235, { kind: 'bars', n: 0 }, b([1])))).toBe('Build 2.35. Start with 2 wholes.')
     expect(lit(showPrompt(n235, { kind: 'bars', n: 0 }, b([1])))).toBe('2')
-    expect(text(showPrompt(n235, { kind: 'bars', n: 0 }, b([1, 1])))).toBe('Add a whole and cut it into tenths to show 2.3.')
-    expect(text(showPrompt(n235, { kind: 'bars', n: 0 }, b([1, 1, 1])))).toBe('Cut the last whole into tenths to show 2.3.')
+    expect(text(showPrompt(n235, { kind: 'bars', n: 0 }, b([1, 1])))).toBe('Add a whole and cut it into tenths to build 2.3.')
+    expect(text(showPrompt(n235, { kind: 'bars', n: 0 }, b([1, 1, 1])))).toBe('Cut the last whole into tenths to build 2.3.')
     expect(text(showPrompt(n235, { kind: 'shade', n: 0 }, b([1, 1, 10])))).toBe('Shade 2 wholes and 3 tenths: 2.3.')
     const n0305 = num('-0.305')
     expect(text(showPrompt(n0305, { kind: 'subShade', n: 0, level: 0 }, b([10], 3, [{ denominator: 10, shade: 0 }])))).toBe('Shade 0 hundredths: −0.30.')
     expect(text(showPrompt(n0305, { kind: 'subShade', n: 0, level: 1 }, b([10], 3)))).toBe('Shade 5 thousandths: −0.305.')
     expect(runningDecimal(num('2.35'), 1)).toBe('2.3')
     expect(decimalPart(num('1/2'), { kind: 'shade', n: 0 }, b([2]))).toBeNull()
-    expect(text(showPrompt(num('1/2'), { kind: 'shade', n: 0 }, b([2])))).toBe('Show 1/2.')
+    expect(text(showPrompt(num('1/2'), { kind: 'shade', n: 0 }, b([2])))).toBe('Build 1/2.')
     expect(shadedBeat(n095, { kind: 'shade', n: 0 })).toBe('0.9 shaded!')
     expect(shadedBeat(n095, { kind: 'subShade', n: 0, level: 0 })).toBe('0.95 shaded!')
     expect(shadedBeat(num('3/4'), { kind: 'shade', n: 0 })).toBeNull()
@@ -424,7 +412,7 @@ describe('the steps', () => {
         subs[subs.length - 1] = { ...last, shade: k < last.shade ? k : k + 1 }
         build = { ...build, subs }
       },
-      setName: (boxes) => (name = JSON.stringify(boxes)),
+      setName: (text) => (name = text),
       pickLabel: (n) => picked.push(n),
       pickSign: (s) => (sign = s),
       confirm: () => confirmed.push(JSON.stringify(build)),
@@ -442,7 +430,7 @@ describe('the steps', () => {
     expect(build.shade).toBe(2)
     expect(shadeRight(p.numbers[0], build)).toBe(true)
     await playCompareStep({ kind: 'name', n: 0 }, p, player)
-    expect(JSON.parse(name)).toMatchObject({ whole: '-1', numerator: '1', denominator: '2' })
+    expect(name).toBe('-1 1/2')
     build = startBuild(p.numbers[1])
     await playCompareStep({ kind: 'bars', n: 1 }, p, player)
     await playCompareStep({ kind: 'shade', n: 1 }, p, player)

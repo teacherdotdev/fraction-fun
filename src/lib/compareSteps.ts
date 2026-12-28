@@ -4,6 +4,8 @@
 import { ramp } from './autoplay'
 import {
   barCount,
+  compareNums,
+  plainNumber,
   barsWrong,
   cutFor,
   digits,
@@ -57,8 +59,8 @@ export function stepKey(s: CompareStep): string {
   return `${s.kind}${s.n + 1}`
 }
 
-/** "Show 2/3." while it's built on the wholes. */
-export const showQuestion = (num: Num) => `Show ${formatNumber(num)}.`
+/** "Build 2/3." while it's built on the wholes. */
+export const showQuestion = (num: Num) => `Build ${formatNumber(num)}.`
 
 // ——— a decimal, place by place ———
 // A decimal is built one place at a time: its wholes, then tenths, then hundredths and
@@ -105,16 +107,16 @@ function numberSegments(text: string, part: DecimalPart | null): Segment[] {
 }
 
 /**
- * The big prompt while a number is built on the wholes, in pieces: "Show 1/2.", or for a
- * decimal, the place being built and the number so far, its new digit lit: "Show 2.35.
- * Start with 2 wholes.", "Cut into tenths to show 0.9.", "Shade 5 hundredths: 0.95."
+ * The big prompt while a number is built on the wholes, in pieces: "Build 1/2.", or for a
+ * decimal, the place being built and the number so far, its new digit lit: "Build 2.35.
+ * Start with 2 wholes.", "Cut into tenths to build 0.9.", "Shade 5 hundredths: 0.95."
  */
 export function showPrompt(num: Num, step: CompareStep, build: Build): Segment[] {
   const written = formatNumber(num)
   const part = decimalPart(num, step, build)
-  if (part === null) return [{ text: `Show ${written}.` }]
+  if (part === null) return [{ text: `Build ${written}.` }]
   const d = digits(num)
-  if (part === 'whole') return [{ text: 'Show ' }, ...numberSegments(written, 'whole'), { text: `. Start with ${plural(num.whole, 'whole')}.` }]
+  if (part === 'whole') return [{ text: 'Build ' }, ...numberSegments(written, 'whole'), { text: `. Start with ${plural(num.whole, 'whole')}.` }]
   if (step.kind === 'bars') {
     const how =
       build.bars.length <= num.whole
@@ -122,7 +124,7 @@ export function showPrompt(num: Num, step: CompareStep, build: Build): Segment[]
         : num.whole
           ? 'Cut the last whole into tenths'
           : 'Cut into tenths'
-    return [{ text: `${how} to show ` }, ...numberSegments(runningDecimal(num, 1), 0), { text: '.' }]
+    return [{ text: `${how} to build ` }, ...numberSegments(runningDecimal(num, 1), 0), { text: '.' }]
   }
   if (step.kind === 'shade') {
     const tenths = `${d[0]} ${stripWord(10, d[0])}`
@@ -138,7 +140,7 @@ export function showPrompt(num: Num, step: CompareStep, build: Build): Segment[]
       { text: '.' },
     ]
   }
-  return [{ text: `Show ${written}.` }]
+  return [{ text: `Build ${written}.` }]
 }
 
 /** After a decimal's place is shaded right: "0.9 shaded!" */
@@ -160,7 +162,30 @@ export type CompareHint = { text: string; pulse: boolean }
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** What the hint needs to know about the screen. */
-export type HintContext = { build?: Build; /** Compare: the first two numbers with the wrong sign between them, or that they aren't in order. */ missed?: [number, number] | 'order' }
+/** What's wrong with the number typed at Name, or null when there's nothing more to say than that it's wrong. */
+function nameHint(num: Num, named: Num): [string, string] | null {
+  const typed = formatNumber(named)
+  if (named.denominator && compareNums(named, num) === 0) {
+    const how = { fraction: 'a fraction', mixed: 'a mixed number', whole: 'a whole number', decimal: 'a decimal' }[num.form]
+    return [
+      `${typed} is at the dot too! Now write it the way the question does.`,
+      named.form === num.form ? `Look at how the question writes it: not ${typed}.` : `The question writes it as ${how}.`,
+    ]
+  }
+  if (named.negative !== num.negative) {
+    return ['Is the dot left or right of 0?', num.negative ? 'It’s left of 0, so it starts with a minus sign.' : 'It’s right of 0, so it has no minus sign.']
+  }
+  if (named.form !== num.form || (num.form !== 'fraction' && num.form !== 'mixed')) return null
+  const { whole, numerator, denominator } = num
+  if (named.whole !== whole) return ['Look at the wholes. How many are shaded all the way?', `${plural(whole, 'whole')} shaded all the way → start with ${whole}.`]
+  if (named.numerator === denominator && named.denominator === numerator) {
+    return ['Which number goes on the bottom?', 'The bottom is how many strips a whole is cut into. The top is how many are shaded.']
+  }
+  if (named.denominator !== denominator) return ['Look at the bottom number. How many strips is a whole cut into?', `A whole is cut into ${stripWord(denominator)} → ${denominator} on the bottom.`]
+  return ['Look at the top number. How many strips are shaded?', `${plural(numerator, 'strip')} shaded → ${numerator} on top.`]
+}
+
+export type HintContext = { build?: Build; /** Compare: the first two numbers with the wrong sign between them, or that they aren't in order. */ missed?: [number, number] | 'order'; /** Name: the number typed, or null when it isn't one. */ named?: Num | null }
 
 /**
  * Hints get more direct with each wrong try (attempt 1, 2, 3+), but never set the value.
@@ -256,6 +281,10 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
       ])
     }
     case 'name':
+      if (ctx.named) {
+        const wrong = nameHint(num, ctx.named)
+        if (wrong) return say(wrong)
+      }
       return say([
         'What number did you build? Write it like the question does.',
         num.form === 'decimal'
@@ -285,8 +314,8 @@ export type ComparePlayer = {
   subCut(delta: number): void
   /** Hundredths and thousandths shade: a tap on one of the sub's strips. */
   tapSub(strip: number): void
-  /** Name: fills the boxes. */
-  setName(boxes: { whole: string; numerator: string; denominator: string; single: string }): void
+  /** Name: types the number. */
+  setName(text: string): void
   /** Compare: a tap on a number's label. */
   pickLabel(n: number): void
   pickSign(sign: Sign): void
@@ -296,16 +325,6 @@ export type ComparePlayer = {
   wait(ms: number): Promise<void>
   /** False once the student has gone Back, so the rest of the step is dropped. */
   current(): boolean
-}
-
-/** The boxes for a number's name, as a student would fill them. */
-export function nameBoxes(num: Num) {
-  const minus = num.negative ? '-' : ''
-  if (num.form === 'fraction') return { whole: '', numerator: `${minus}${num.numerator}`, denominator: String(num.denominator), single: '' }
-  if (num.form === 'mixed') {
-    return { whole: `${minus}${num.whole}`, numerator: String(num.numerator), denominator: String(num.denominator), single: '' }
-  }
-  return { whole: '', numerator: '', denominator: '', single: formatNumber(num).replace('−', '-') }
 }
 
 /** Plays one step from wherever it stands to the step's own button. */
@@ -381,7 +400,7 @@ export async function playCompareStep(step: CompareStep, p: Comparing, player: C
       // The camera pulls back out and the other points come in first; then it's asked.
       await player.wait(1700)
       if (!player.current()) return
-      player.setName(nameBoxes(p.numbers[step.n]))
+      player.setName(plainNumber(p.numbers[step.n]))
       return done(700)
     }
     case 'compare': {
