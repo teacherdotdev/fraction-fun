@@ -1638,6 +1638,12 @@
     font: 800 19px/1.2 var(--font);
   }
 
+  @media (min-width: 1261px) {
+    #randomization-title {
+      font-size: 21px;
+    }
+  }
+
   .group {
     display: grid;
     gap: 14px;
@@ -1689,7 +1695,7 @@
   .setting-name,
   legend {
     padding: 0;
-    font: 700 15px/1.25 var(--font);
+    font: 600 15px/1.25 var(--font);
   }
 
   legend {
@@ -2166,10 +2172,18 @@
     }
   }
 
-  h3,
+  /* A section of the randomization settings: bigger and bolder than the settings' names. */
+  h3 {
+    margin: 0;
+    font: 800 18px/1.25 var(--font);
+  }
+
+  .forms + h3 {
+    margin-top: 16px;
+  }
+
   h4 {
     margin: 0;
-    font: 700 15px/1.25 var(--font);
   }
 
   /* One number type: its checkbox and name, and, while it's on, its own settings below. */
