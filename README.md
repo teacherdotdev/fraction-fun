@@ -7,7 +7,7 @@ Fraction practice that a teacher makes as **activities** and shares with student
 ## Pages
 
 - `/` **Home**: the teacher's activities, saved in this browser, newest first. New activity picks a kind and opens it in the editor; each card's ⋯ menu opens it, copies its student link or deletes it.
-- `/edit/:id` **Editor**: the title, the problem settings, the problems, the item (or the card and overlay colours) and the mode, with Try it and Copy student link. Every change saves as it happens.
+- `/edit/:id` **Editor**: the title, the activity settings on the left (the item or colors, the mode, Randomize per student), and the problems, whose randomization settings slide out from the gear on New problems, with Try it and Copy student link. Every change saves as it happens.
 - `/activity?a=…` the **student page**: the problem set, one problem after another, then an end screen.
 - `/settings` (backup and restore), `/about` and `/privacy`.
 
@@ -15,9 +15,9 @@ It's one Vite single-page app: `src/lib/route.ts` picks the page from the addres
 
 ## Making an activity
 
-A Fraction of a whole activity's problems come from its problem settings: a **Denominator** range (2–12, 2–6 to start), a **Whole** range (up to 60, up to 30 to start; only wholes that split evenly are used), **Unit fractions only**, and **How many** (5 to start, up to 20). Changing a setting or pressing New problems makes a new set, asking first if a problem was changed by hand. Any problem can be typed over; one that isn't a problem yet is flagged in place, with nearby wholes that split evenly, and there's no student link until it's fixed.
+A Fraction of a whole activity's problems come from its randomization settings: a **Denominator** range (2–12, 2–6 to start), a **Whole** range (up to 60, up to 30 to start; only wholes that split evenly are used), **Unit fractions only**, and **How many** (5 to start, up to 20). Changing a setting or pressing New problems makes a new set, asking first if a problem was changed by hand. Any problem can be typed over; one that isn't a problem yet is flagged in place, with nearby wholes that split evenly, and there's no student link until it's fixed.
 
-A Multiplying fractions activity's problems come from a **Card denominator** and an **Overlay denominator** range (1–12, 2–6 to start), **Unit fractions only**, **Mixed numbers** (the cards become a mixed number, with **Whole cards** 1–3; card denominator 1 makes whole numbers such as 3) and **How many**. With Mixed numbers on, the mixed number is written first or second at random. A row is typed as two factors, each `2/3`, `2 1/3` or `3` (`1` reads as 1/1); only one may be a mixed or whole number, and a fraction more than one is offered back as a mixed number. Instead of an item it has a **card colour** and an **overlay colour** (blue and yellow to start); the overlap's colour is the two multiplied, as a see-through sheet mixes them.
+A Multiplying fractions activity's problems come from a **Card denominator** and an **Overlay denominator** range (1–12, 2–6 to start), **Unit fractions only**, **Mixed numbers** (the cards become a mixed number, with **Whole cards** 1–3; card denominator 1 makes whole numbers such as 3) and **How many**. With Mixed numbers on, the mixed number is written first or second at random. A row is typed as two factors, each `2/3`, `2 1/3` or `3` (`1` reads as 1/1); only one may be a mixed or whole number, and a fraction more than one is offered back as a mixed number. Instead of an item it has a **card color** and an **overlay color** (blue and yellow to start); the overlap's color is the two multiplied, as a see-through sheet mixes them.
 
 Either kind of activity also has an optional title, an **item** (one food for every problem, or **Mixed**: donut, pizza, cookie, cake, watermelon, cheese in turn), a **mode** (Interactive, or Watch: each press of the step's button plays that step), and **Randomize per student**, which gives each student a fresh set of the same size from the settings.
 
@@ -64,7 +64,7 @@ The cards and the overlay lie side by side on one stage, and each step points a 
 ```bash
 npm install
 npm run dev
-npm test        # logic: activities and links, problem settings, backup, dealing, steps, hints, throws, products
+npm test        # logic: activities and links, randomization settings, backup, dealing, steps, hints, throws, products
 npm run check
 npm run build
 ```

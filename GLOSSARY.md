@@ -7,7 +7,7 @@ Fraction practice that a teacher makes as activities and shares with students as
 ### The site
 
 **Kind**:
-What sort of fraction practice an activity is, chosen from the New activity menu. Each kind has its own problems, problem settings and student screens. There are four: **Fraction of a whole**, **Multiplying fractions**, **Dividing fractions** and **Comparing numbers**.
+What sort of fraction practice an activity is, chosen from the New activity menu. Each kind has its own problems, randomization settings and student screens. There are four: **Fraction of a whole**, **Multiplying fractions**, **Dividing fractions** and **Comparing numbers**.
 _Avoid_: Activity type, type, game, mode
 
 **Fraction of a whole**:
@@ -26,12 +26,16 @@ _Avoid_: Share link, URL (in page copy)
 An activity's problems, worked one after another in order, with "Problem 3 of 5" showing and an end screen after the last. There's no score.
 _Avoid_: Practice set (Digit Drills' word, which keeps a score), quiz, round
 
-**Problem settings**:
-The editor's settings that make an activity's problems: for Fraction of a whole, a **Denominator** range, a **Total** range, **Unit fractions only** and **How many** (5 to start with); for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**; for Comparing numbers, **Numbers between** (−10 to 10, 0 to 3 to start with), then **Numbers** (Fractions, Mixed numbers, Whole numbers, Decimals; turning one on opens its own settings under it: a **Denominator** range each for Fractions and Mixed numbers, a **Decimal places** range of 1 to 3 for Decimals, none for Whole numbers), then, for every problem, **Numbers per problem** (2 to 4, or 1 to 4 with **Compare numbers** off), **Compare numbers** and **Include equal pairs**. Any problem can also be typed by hand; a Comparing numbers problem is typed as one comma-separated list ("1/2, 1.17, 0.2"), shown beside its **answer key**, the numbers in order ("0.2 < 1/2 < 1.17", with = for equal ones). Problems made from the settings are always in simplest form.
-_Avoid_: Generator, filters
+**Activity settings**:
+The settings down the left of the editor, for the whole activity whatever its problems are: the item, or the bar, square and overlay colors; **Strip labels**; **Compare numbers**; the mode; and **Randomize per student**. Changing one never makes new problems.
+_Avoid_: Settings (on its own, that's the site's backup page), options
+
+**Randomization settings**:
+The settings that make an activity's problems at random, in the panel that slides out beside them from the gear on the New problems button: for Fraction of a whole, a **Denominator** range, a **Total** range, **Unit fractions only** and **How many** (5 to start with); for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**; for Comparing numbers, **Numbers between** (−10 to 10, 0 to 3 to start with), then **Numbers** (Fractions, Mixed numbers, Whole numbers, Decimals; turning one on opens its own settings under it: a **Denominator** range each for Fractions and Mixed numbers, a **Decimal places** range of 1 to 3 for Decimals, none for Whole numbers), then, for every problem, **Numbers per problem** (2 to 4, or 1 to 4 with **Compare numbers** off) and **Include equal pairs**. Any problem can also be typed by hand; a Comparing numbers problem is typed as one comma-separated list ("1/2, 1.17, 0.2"), shown beside its **answer key**, the numbers in order ("0.2 < 1/2 < 1.17", with = for equal ones). Problems made from the settings are always in simplest form.
+_Avoid_: Problem settings, generator, filters
 
 **Randomize per student**:
-The switch that gives each student a fresh set of the same size, made from the activity's problem settings every time they open the link, instead of the teacher's own problems.
+The switch that gives each student a fresh set of the same size, made from the activity's randomization settings every time they open the link, instead of the teacher's own problems.
 _Avoid_: Shuffle, different problems for each student
 
 ### Models
@@ -135,7 +139,7 @@ _Avoid_: Distributing, dropping
 
 **Glazed group**:
 A group the student has picked to keep; the others fall away.
-_Avoid_: Highlighted, selected, coloured
+_Avoid_: Highlighted, selected, colored
 
 **Island**:
 The problem, pinned top-middle from the Groups step onward.
@@ -180,7 +184,7 @@ The site's front page: the teacher's activities, kept in their browser, and New 
 _Avoid_: Dashboard, library
 
 **Editor**:
-The page where a teacher makes or changes one activity: its kind, problem settings, problems, item and mode, and its student link.
+The page where a teacher makes or changes one activity: its activity settings, its problems, the randomization settings that make them, and its student link.
 _Avoid_: Teacher setup (the old one-problem page it replaced), builder, admin
 
 ### Scaffolds
@@ -220,10 +224,10 @@ One square of the grid that shows once the overlay is on a square. The cells of 
 _Avoid_: Box, square, piece
 
 **Overlap**:
-The cells shaded on both a square and its overlay, shown in the square colour and overlay colour mixed, as a see-through sheet mixes them. The overlap across every square makes the product's numerator, so a mixed number's product can be more than one whole.
+The cells shaded on both a square and its overlay, shown in the square color and overlay color mixed, as a see-through sheet mixes them. The overlap across every square makes the product's numerator, so a mixed number's product can be more than one whole.
 _Avoid_: Intersection, green part
 
-**Square colour**, **Overlay colour**:
+**Square color**, **Overlay color**:
 The two shades a teacher picks for an activity, blue and yellow to start with, to match the set their class uses. The overlap's shade comes from mixing them and is never picked.
 _Avoid_: Theme
 
@@ -268,8 +272,8 @@ _Avoid_: Measuring bar, whole (it's one group, not one whole)
 **Dividing fractions steps**:
 In order: **Question**, **Dividend bars**, **Dividend shade**, **Divisor bars**, **Divisor shade**, **Group**, **Leftover cut** and **Leftover shade** (only when there is a leftover), **Answer**.
 
-**Bar colour**:
-The shade a teacher picks for a Dividing fractions activity's bars, blue to start with, from the same colours as the square and overlay colours.
+**Bar color**:
+The shade a teacher picks for a Dividing fractions activity's bars, blue to start with, from the same colors as the square and overlay colors.
 _Avoid_: Theme
 
 **Divisor group**:
@@ -310,7 +314,7 @@ The point that shows where a number is. It's there from **Shade** on: a pink **g
 _Avoid_: Ball, marker, point
 
 **Negative number**:
-A number below 0, built leftward from 0: its wholes are added with the + spot left of 0, the last one is cut for the fraction part, and shading fills from 0 outward, so the dot moves left with it. Its bars are the same colour as a positive number's; the direction and the minus sign tell them apart.
+A number below 0, built leftward from 0: its wholes are added with the + spot left of 0, the last one is cut for the fraction part, and shading fills from 0 outward, so the dot moves left with it. Its bars are the same color as a positive number's; the direction and the minus sign tell them apart.
 _Avoid_: Minus number
 
 **Name**:

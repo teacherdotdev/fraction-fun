@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The editor: one activity's title, problem settings, problems, item (or for
-  // Multiplying fractions, its card and overlay colours; for Dividing fractions, its bar
-  // colour) and mode, and its student link. Every change is saved as it happens. Changing a setting or pressing
-  // New problems makes a new set, asking first if the problems were edited by hand;
-  // How many adds problems to the end or takes them off the end.
+  // The editor: one activity's title, its activity settings (how students work it: the
+  // item or colors, the mode…), its problems and its student link. The randomization
+  // settings, which make the problems, slide out beside them from the gear next to New
+  // problems. Every change is saved as it happens. Changing a randomization setting or
+  // pressing New problems makes a new set, asking first if the problems were edited by
+  // hand; How many adds problems to the end or takes them off the end.
   import { tick } from 'svelte'
   import { slide } from 'svelte/transition'
   import AreaSquare from '../components/AreaSquare.svelte'
@@ -108,6 +109,8 @@
   let pendingReplace = $state<(() => void) | null>(null)
   /** Shown when the settings allow no problems at all. */
   let nothingFits = $state(false)
+  /** The randomization panel, slid out to the right of the problems. */
+  let panelOpen = $state(false)
 
   /** Runs a change that makes a new set, asking first when there are hand edits to lose. */
   function replacing(change: () => void) {
@@ -398,6 +401,12 @@
   </span>
 {/snippet}
 
+{#snippet noFit()}
+  {#if nothingFits}
+    <p class="note" role="status">No problems fit these settings. These are the problems from before.</p>
+  {/if}
+{/snippet}
+
 {#snippet rangeRow(name: string, set: (from: number, to: number) => void, range: Range, limits: Range, help: string)}
   <div class="range-row" role="group" aria-label={name}>
     <span class="range-name">{name}</span>
@@ -475,247 +484,10 @@
     {/if}
 
     <div class="layout" use:fitToWindow>
-      <aside class="card settings" aria-labelledby="settings-title">
-        <h2 id="settings-title">Settings</h2>
+      <!-- How students work the problems, whatever the problems are. -->
+      <aside class="settings" aria-labelledby="settings-title">
+        <h2 id="settings-title">Activity settings</h2>
 
-        <!-- What the problems are: changing one makes a new set. -->
-        <div class="group">
-          {#key resetKey}
-            {#if fa}
-              {@render rangeRow(
-                'Denominator',
-                (from, to) => setRange('denominators', from, to),
-                fa.plan.denominators,
-                DENOMINATOR_LIMITS,
-                `How many equal groups, ${DENOMINATOR_LIMITS[0]} to ${DENOMINATOR_LIMITS[1]}.`,
-              )}
-              {@render rangeRow(
-                'Total',
-                (from, to) => setRange('wholes', from, to),
-                fa.plan.wholes,
-                WHOLE_LIMITS,
-                `What’s shared, up to ${WHOLE_LIMITS[1]}. Only totals that split evenly are used.`,
-              )}
-            {:else if pa}
-              {@render rangeRow(
-                'Square denominator',
-                (from, to) => setProductRange('cardDenominators', from, to),
-                pa.plan.cardDenominators,
-                PRODUCT_DENOMINATOR_LIMITS,
-                `How many strips the squares are cut into, ${PRODUCT_DENOMINATOR_LIMITS[0]} to ${PRODUCT_DENOMINATOR_LIMITS[1]}.`,
-              )}
-              {@render rangeRow(
-                'Overlay denominator',
-                (from, to) => setProductRange('overlayDenominators', from, to),
-                pa.plan.overlayDenominators,
-                PRODUCT_DENOMINATOR_LIMITS,
-                `How many strips the overlay is cut into, ${PRODUCT_DENOMINATOR_LIMITS[0]} to ${PRODUCT_DENOMINATOR_LIMITS[1]}.`,
-              )}
-            {:else if da}
-              {@render rangeRow(
-                'Dividend wholes',
-                (from, to) => setDivisionRange('wholes', from, to),
-                da.plan.wholes,
-                DIVIDEND_WHOLE_LIMITS,
-                `How many wholes the dividend has, ${DIVIDEND_WHOLE_LIMITS[0]} to ${DIVIDEND_WHOLE_LIMITS[1]}. 0 makes fractions, with Fraction part on.`,
-              )}
-              <label class="switch-row">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={da.plan.fraction}
-                  onchange={(event) => setDivisionSwitch('fraction', event.currentTarget.checked)}
-                />
-                <span class="switch" aria-hidden="true"></span>
-                <span class="switch-text">
-                  <strong>Fraction part</strong>
-                  The dividend has a fraction part, like 1 ½ or ¾, not only wholes. It’s always one the divisor’s
-                  strips can show.
-                </span>
-              </label>
-              {@render rangeRow(
-                'Divisor denominator',
-                (from, to) => setDivisionRange('divisorDenominators', from, to),
-                da.plan.divisorDenominators,
-                DIVISOR_DENOMINATOR_LIMITS,
-                `How many strips each whole is cut into for the divisor, ${DIVISOR_DENOMINATOR_LIMITS[0]} to ${DIVISOR_DENOMINATOR_LIMITS[1]}.`,
-              )}
-            {:else if ca}
-              <section class="forms" aria-labelledby="numbers-heading">
-                <h3 id="numbers-heading">Numbers</h3>
-                {@render rangeRow(
-                  'Numbers between',
-                  (from, to) => setCompareRange('between', from, to),
-                  ca.plan.between,
-                  BETWEEN_LIMITS,
-                  'Every number is in this range, −10 to 10. Below 0 makes negative numbers.',
-                )}
-                {#each FORMS as form (form)}
-                  {@const on = ca.plan.forms[form]}
-                  <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
-                    <h4>
-                      <label class="form-head">
-                        <input type="checkbox" checked={on} onchange={(event) => setForm(form, event.currentTarget.checked)} />
-                        {@render formGlyph(form)}
-                        {FORM_LABELS[form]}
-                      </label>
-                    </h4>
-                    <!-- Whole numbers have no settings of their own. -->
-                    {#if on && form !== 'whole'}
-                      <div class="form-settings" transition:slide={{ duration: slideTime() }}>
-                        {#if form === 'decimal'}
-                          {@render rangeRow(
-                            'Decimal places',
-                            (from, to) => setCompareRange('places', from, to),
-                            ca.plan.places,
-                            PLACES_LIMITS,
-                            'Tenths, hundredths or thousandths: 1 to 3 places.',
-                          )}
-                        {:else}
-                          {@const key = form === 'mixed' ? 'mixedDenominators' : 'denominators'}
-                          {@render rangeRow(
-                            'Denominator',
-                            (from, to) => setCompareRange(key, from, to),
-                            ca.plan[key],
-                            COMPARE_DENOMINATOR_LIMITS,
-                            `How many strips a whole is cut into, ${COMPARE_DENOMINATOR_LIMITS[0]} to ${COMPARE_DENOMINATOR_LIMITS[1]}.`,
-                          )}
-                        {/if}
-                      </div>
-                    {/if}
-                  </div>
-                {/each}
-              </section>
-              <h3>Every problem</h3>
-              <div class="range-row">
-                <label class="range-name" for="numbers-per-problem">Numbers per problem</label>
-                <span class="range-boxes">
-                  <input
-                    id="numbers-per-problem"
-                    class="box"
-                    type="number"
-                    inputmode="numeric"
-                    min={fewestNumbers(ca.compare)}
-                    max={MAX_NUMBERS}
-                    value={ca.plan.count}
-                    onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
-                  />
-                </span>
-                <span class="range-help">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}, all on one number line.</span>
-              </div>
-              <label class="switch-row">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={ca.plan.equal}
-                  onchange={(event) => setComparePlan({ equal: event.currentTarget.checked })}
-                />
-                <span class="switch" aria-hidden="true"></span>
-                <span class="switch-text">
-                  <strong>Include equal pairs</strong>
-                  Some problems compare two numbers that are equal but written differently, like ½ and 0.5. Needs
-                  Decimals on.
-                </span>
-              </label>
-              <label class="switch-row">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={ca.compare}
-                  onchange={(event) => setCompare(event.currentTarget.checked)}
-                />
-                <span class="switch" aria-hidden="true"></span>
-                <span class="switch-text">
-                  <strong>Compare numbers</strong>
-                  After plotting, students compare numbers two at a time with &lt;, = or &gt;. Off, they only build and
-                  plot them, and a problem can have just one number.
-                </span>
-              </label>
-            {/if}
-            {#if !ca}
-            <label class="switch-row">
-              <input
-                type="checkbox"
-                role="switch"
-                checked={'unitOnly' in activity.plan && activity.plan.unitOnly}
-                onchange={(event) => setUnitOnly(event.currentTarget.checked)}
-              />
-              <span class="switch" aria-hidden="true"></span>
-              <span class="switch-text">
-                <strong>Unit fractions only</strong>
-                {#if da}
-                  Every divisor is a unit fraction, like ÷ ⅓ or ÷ ¼, so every quotient is a whole number.
-                {:else if pa}
-                  Every numerator is 1: ⅓ × ¼, 2 ½ × ⅓.
-                {:else}
-                  Every numerator is 1: ¼ of 20, ⅓ of 12.
-                {/if}
-              </span>
-              {#if da}
-                <span class="picture-card" aria-hidden="true">
-                  <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={1} colour={COLOURS[da.colour].hex} /></span>
-                  <span class="picture-label">2 ÷ ⅓ = 6</span>
-                </span>
-              {/if}
-            </label>
-            {/if}
-            {#if da}
-              <label class="switch-row" class:off={da.plan.unitOnly}>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={da.plan.noLeftovers || da.plan.unitOnly}
-                  disabled={da.plan.unitOnly}
-                  onchange={(event) => setDivisionSwitch('noLeftovers', event.currentTarget.checked)}
-                />
-                <span class="switch" aria-hidden="true"></span>
-                <span class="switch-text">
-                  <strong>No leftovers</strong>
-                  {#if da.plan.unitOnly}
-                    Unit fractions never leave any. Turn off Unit fractions only for divisors like ⅔ that still divide
-                    evenly.
-                  {:else}
-                    Any divisor, but every quotient is a whole number, like 2 ÷ ⅔ = 3, so there’s never a Leftover step.
-                  {/if}
-                </span>
-                <span class="picture-card" aria-hidden="true">
-                  <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={2} colour={COLOURS[da.colour].hex} /></span>
-                  <span class="picture-label">2 ÷ ⅔ = 3</span>
-                </span>
-              </label>
-            {/if}
-            {#if pa}
-              <label class="switch-row">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={pa.plan.mixed}
-                  onchange={(event) => setMixed(event.currentTarget.checked)}
-                />
-                <span class="switch" aria-hidden="true"></span>
-                <span class="switch-text">
-                  <strong>Mixed numbers</strong>
-                  The squares are a mixed number, like 2 ⅓: wholes and one more square for its fraction. Square denominator 1
-                  makes whole numbers, like 3.
-                </span>
-              </label>
-              {#if pa.plan.mixed}
-                {@render rangeRow(
-                  'Wholes',
-                  (from, to) => setProductRange('wholeCards', from, to),
-                  pa.plan.wholeCards,
-                  WHOLE_CARD_LIMITS,
-                  `How many fully shaded wholes come before the fraction, ${WHOLE_CARD_LIMITS[0]} to ${WHOLE_CARD_LIMITS[1]}.`,
-                )}
-              {/if}
-            {/if}
-          {/key}
-          {#if nothingFits}
-            <p class="note" role="status">No problems fit these settings. These are the problems from before.</p>
-          {/if}
-        </div>
-
-        <!-- How students work them. -->
         {#if fa}
         <fieldset class="group choice">
           <legend>Item</legend>
@@ -748,7 +520,7 @@
         </fieldset>
         {:else if pa}
           {@const mix = shades(pa.colours)}
-          {#each [['card', 'Square colour'], ['overlay', 'Overlay colour']] as const as [which, name] (which)}
+          {#each [['card', 'Square color'], ['overlay', 'Overlay color']] as const as [which, name] (which)}
             <fieldset class="group choice">
               <legend>{name}</legend>
               <div class="swatches">
@@ -775,13 +547,13 @@
             <p class="help">
               <span class="key" style={`background: ${mix.card}`}></span> Square
               <span class="key" style={`background: ${mix.overlay}`}></span> Overlay
-              <span class="key" style={`background: ${mix.overlap}`}></span> Overlap, the two mixed. Pick the colours your
+              <span class="key" style={`background: ${mix.overlap}`}></span> Overlap, the two mixed. Pick the colors your
               class’s set uses.
             </p>
           </div>
         {:else if barred}
           <fieldset class="group choice">
-            <legend>Bar colour</legend>
+            <legend>Bar color</legend>
             <div class="swatches">
               {#each COLOUR_NAMES as colour (colour)}
                 <label class="swatch" class:on={barred.colour === colour} title={COLOURS[colour].label}>
@@ -805,6 +577,22 @@
                 A faint fraction in each strip, like ¼ in a whole cut into fourths.
               </span>
             </label>
+            {#if ca}
+              <label class="switch-row">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={ca.compare}
+                  onchange={(event) => setCompare(event.currentTarget.checked)}
+                />
+                <span class="switch" aria-hidden="true"></span>
+                <span class="switch-text">
+                  <strong>Compare numbers</strong>
+                  After plotting, students compare numbers two at a time with &lt;, = or &gt;. Off, they only build and
+                  plot them, and a problem can have just one number.
+                </span>
+              </label>
+            {/if}
           </fieldset>
         {/if}
 
@@ -834,229 +622,480 @@
           <span class="switch-text">
             <strong>Randomize per student</strong>
             Each student gets their own {activity.problems.length}
-            {activity.problems.length === 1 ? 'problem' : 'problems'}, made fresh from these settings every time
-            they open the link. Off, everyone works the problems here, in this order.
+            {activity.problems.length === 1 ? 'problem' : 'problems'}, made fresh from the randomization settings
+            every time they open the link. Off, everyone works the problems here, in this order.
           </span>
         </label>
       </aside>
 
-      <section class="card problems" aria-labelledby="problems-title">
-        <div class="problems-head">
-          <h2 id="problems-title">Problems</h2>
-          <div class="make">
-            <label class="count">
-              How many
-              {#key resetKey}
-                <input
-                  class="box"
-                  type="number"
-                  inputmode="numeric"
-                  min="1"
-                  max={MAX_PROBLEMS}
-                  value={activity.problems.length}
-                  onchange={(event) => setCount(Number(event.currentTarget.value))}
-                />
-              {/key}
-            </label>
-            <button type="button" class="btn-ghost" onclick={() => replacing(() => remake())}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"
-                ><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1" class="dot" /><circle
-                  cx="15"
-                  cy="15"
-                  r="1"
-                  class="dot"
-                /><circle cx="15" cy="9" r="1" class="dot" /><circle cx="9" cy="15" r="1" class="dot" /></svg
-              >
-              New problems
-            </button>
-          </div>
-        </div>
-        {#if activity.perStudent}
-          <p class="help">Each student gets a set like this one, made fresh from the settings.</p>
-        {/if}
-
-        <ol class="rows" bind:this={rows}>
-          {#if fa}
-          {#each fa.problems as problem, i (i)}
-            {@const issues = issuesFor(problem)}
-            <li class="row" class:faulty={issues.length > 0}>
-              <span class="n" aria-hidden="true">{i + 1}</span>
-              <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
-                <span>What is</span>
-                <span class="frac">
-                  {@render field(i, problem, 'numerator', 'Numerator', issues)}
-                  <span class="bar" aria-hidden="true"></span>
-                  {@render field(i, problem, 'denominator', 'Denominator', issues)}
-                </span>
-                <span>of</span>
-                {@render field(i, problem, 'whole', 'Total', issues)}
-                <span>?</span>
-              </span>
-              <span class="answer">
-                {#if isValidProblem(problem)}= <strong>{answerOf(problem)}</strong>{/if}
-              </span>
-              <button
-                type="button"
-                class="remove"
-                aria-label={`Remove problem ${i + 1}`}
-                disabled={fa.problems.length <= 1}
-                onclick={() => remove(i)}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
-              </button>
-              {#if issues.length}
-                <div class="issues" role="alert">
-                  {#each issues as issue (issue.field + issue.message)}
-                    <p class="issue">
-                      {issue.message}
-                      {#if issue.suggestions?.length}
-                        Try
-                        {#each issue.suggestions as suggestion, s (suggestion)}
-                          {#if s > 0}{' or '}{/if}<button type="button" class="suggestion" onclick={() => useWhole(i, suggestion)}
-                            >{suggestion}</button
-                          >
-                        {/each}
-                      {/if}
-                    </p>
-                  {/each}
+      <div class="workspace-slot" class:open={panelOpen}>
+        <div class="card workspace">
+          <section class="problems" aria-labelledby="problems-title">
+            <div class="problems-head">
+              <h2 id="problems-title">Problems</h2>
+              <div class="make">
+                <label class="count">
+                  How many
+                  {#key resetKey}
+                    <input
+                      class="box"
+                      type="number"
+                      inputmode="numeric"
+                      min="1"
+                      max={MAX_PROBLEMS}
+                      value={activity.problems.length}
+                      onchange={(event) => setCount(Number(event.currentTarget.value))}
+                    />
+                  {/key}
+                </label>
+                <div class="split">
+                  <button type="button" class="btn-ghost" onclick={() => replacing(() => remake())}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"
+                      ><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1" class="dot" /><circle
+                        cx="15"
+                        cy="15"
+                        r="1"
+                        class="dot"
+                      /><circle cx="15" cy="9" r="1" class="dot" /><circle cx="9" cy="15" r="1" class="dot" /></svg
+                    >
+                    New problems
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-ghost gear"
+                    aria-label="Randomization settings"
+                    title="Randomization settings"
+                    aria-expanded={panelOpen}
+                    aria-controls="randomization"
+                    onclick={() => (panelOpen = !panelOpen)}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="3" />
+                      <path
+                        d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+                      />
+                    </svg>
+                  </button>
                 </div>
+              </div>
+            </div>
+            {#if !panelOpen}{@render noFit()}{/if}
+            {#if activity.perStudent}
+              <p class="help">Each student gets a set like this one, made fresh from the randomization settings.</p>
+            {/if}
+
+            <ol class="rows" bind:this={rows}>
+              {#if fa}
+              {#each fa.problems as problem, i (i)}
+                {@const issues = issuesFor(problem)}
+                <li class="row" class:faulty={issues.length > 0}>
+                  <span class="n" aria-hidden="true">{i + 1}</span>
+                  <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
+                    <span>What is</span>
+                    <span class="frac">
+                      {@render field(i, problem, 'numerator', 'Numerator', issues)}
+                      <span class="bar" aria-hidden="true"></span>
+                      {@render field(i, problem, 'denominator', 'Denominator', issues)}
+                    </span>
+                    <span>of</span>
+                    {@render field(i, problem, 'whole', 'Total', issues)}
+                    <span>?</span>
+                  </span>
+                  <span class="answer">
+                    {#if isValidProblem(problem)}= <strong>{answerOf(problem)}</strong>{/if}
+                  </span>
+                  <button
+                    type="button"
+                    class="remove"
+                    aria-label={`Remove problem ${i + 1}`}
+                    disabled={fa.problems.length <= 1}
+                    onclick={() => remove(i)}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+                  </button>
+                  {#if issues.length}
+                    <div class="issues" role="alert">
+                      {#each issues as issue (issue.field + issue.message)}
+                        <p class="issue">
+                          {issue.message}
+                          {#if issue.suggestions?.length}
+                            Try
+                            {#each issue.suggestions as suggestion, s (suggestion)}
+                              {#if s > 0}{' or '}{/if}<button type="button" class="suggestion" onclick={() => useWhole(i, suggestion)}
+                                >{suggestion}</button
+                              >
+                            {/each}
+                          {/if}
+                        </p>
+                      {/each}
+                    </div>
+                  {/if}
+                </li>
+              {/each}
+              {:else if pa}
+                {#each pa.problems as row, i (i)}
+                  {@const issues = productIssues(row)}
+                  <li class="row" class:faulty={issues.length > 0}>
+                    <span class="n" aria-hidden="true">{i + 1}</span>
+                    <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
+                      <span>What is</span>
+                      {@render side(i, row, 'a', 'First number', issues)}
+                      <span>×</span>
+                      {@render side(i, row, 'b', 'Second number', issues)}
+                      <span>?</span>
+                    </span>
+                    <span class="answer">
+                      {#if !issues.length}= <strong>{productAnswer(row)}</strong>{/if}
+                    </span>
+                    <button
+                      type="button"
+                      class="remove"
+                      aria-label={`Remove problem ${i + 1}`}
+                      disabled={pa.problems.length <= 1}
+                      onclick={() => remove(i)}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+                    </button>
+                    {#if issues.length}
+                      <div class="issues" role="alert">
+                        {#each issues as issue (issue.side + issue.message)}
+                          <p class="issue">
+                            {issue.message}
+                            {#if issue.suggestion && issue.side !== 'both'}
+                              {@const fix = issue.suggestion}
+                              {@const where = issue.side}
+                              Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
+                            {/if}
+                          </p>
+                        {/each}
+                      </div>
+                    {/if}
+                  </li>
+                {/each}
+              {:else if da}
+                {#each da.problems as row, i (i)}
+                  {@const issues = divisionIssues(row)}
+                  <li class="row" class:faulty={issues.length > 0}>
+                    <span class="n" aria-hidden="true">{i + 1}</span>
+                    <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
+                      <span>What is</span>
+                      {@render side(i, row, 'a', 'Dividend', issues, '2')}
+                      <span>÷</span>
+                      {@render side(i, row, 'b', 'Divisor', issues, '3/4')}
+                      <span>?</span>
+                    </span>
+                    <span class="answer">
+                      {#if !issues.length}= <strong>{quotientAnswer(row)}</strong>{/if}
+                    </span>
+                    <button
+                      type="button"
+                      class="remove"
+                      aria-label={`Remove problem ${i + 1}`}
+                      disabled={da.problems.length <= 1}
+                      onclick={() => remove(i)}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+                    </button>
+                    {#if issues.length}
+                      <div class="issues" role="alert">
+                        {#each issues as issue (issue.side + issue.message)}
+                          <p class="issue">
+                            {issue.message}
+                            {#if issue.suggestion && issue.side !== 'both'}
+                              {@const fix = issue.suggestion}
+                              {@const where = issue.side}
+                              Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
+                            {/if}
+                          </p>
+                        {/each}
+                      </div>
+                    {/if}
+                  </li>
+                {/each}
+              {:else if ca}
+                {#each ca.problems as row, i (i)}
+                  {@const issues = compareIssues(row, ca.compare)}
+                  <li class="row compare-row" class:faulty={issues.length > 0}>
+                    <span class="n" aria-hidden="true">{i + 1}</span>
+                    <input
+                      class="list"
+                      class:invalid={issues.length > 0}
+                      type="text"
+                      autocomplete="off"
+                      spellcheck="false"
+                      placeholder="1/2, 1.17, 0.2"
+                      aria-label={`Problem ${i + 1}: numbers, separated by commas`}
+                      aria-invalid={issues.length ? 'true' : undefined}
+                      value={rowText(row)}
+                      oninput={(event) => setRowText(i, event.currentTarget.value)}
+                    />
+                    <span class="answer">
+                      {#if !issues.length && ca.compare}<strong>{answerKey(row)}</strong>{/if}
+                    </span>
+                    <button
+                      type="button"
+                      class="remove"
+                      aria-label={`Remove problem ${i + 1}`}
+                      disabled={ca.problems.length <= 1}
+                      onclick={() => remove(i)}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+                    </button>
+                    {#if issues.length}
+                      <div class="issues" role="alert">
+                        {#each issues as issue, n (n)}
+                          <p class="issue">
+                            {issue.message}
+                            {#if issue.suggestion && issue.index !== null}
+                              {@const fix = issue.suggestion}
+                              {@const at = issue.index}
+                              Try <button type="button" class="suggestion" onclick={() => setNumber(i, at, fix)}>{fix.replace('-', '−')}</button>
+                            {/if}
+                          </p>
+                        {/each}
+                      </div>
+                    {/if}
+                  </li>
+                {/each}
               {/if}
-            </li>
-          {/each}
-          {:else if pa}
-            {#each pa.problems as row, i (i)}
-              {@const issues = productIssues(row)}
-              <li class="row" class:faulty={issues.length > 0}>
-                <span class="n" aria-hidden="true">{i + 1}</span>
-                <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
-                  <span>What is</span>
-                  {@render side(i, row, 'a', 'First number', issues)}
-                  <span>×</span>
-                  {@render side(i, row, 'b', 'Second number', issues)}
-                  <span>?</span>
-                </span>
-                <span class="answer">
-                  {#if !issues.length}= <strong>{productAnswer(row)}</strong>{/if}
-                </span>
-                <button
-                  type="button"
-                  class="remove"
-                  aria-label={`Remove problem ${i + 1}`}
-                  disabled={pa.problems.length <= 1}
-                  onclick={() => remove(i)}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
-                </button>
-                {#if issues.length}
-                  <div class="issues" role="alert">
-                    {#each issues as issue (issue.side + issue.message)}
-                      <p class="issue">
-                        {issue.message}
-                        {#if issue.suggestion && issue.side !== 'both'}
-                          {@const fix = issue.suggestion}
-                          {@const where = issue.side}
-                          Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
+            </ol>
+            {#if activity.problems.length < MAX_PROBLEMS}
+              <button type="button" class="add" onclick={add}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                Add a problem
+              </button>
+            {/if}
+          </section>
+
+          <!-- What New problems makes: it slides out of the card's right side. -->
+          <aside id="randomization" class="panel" aria-labelledby="randomization-title" inert={!panelOpen}>
+            <div class="panel-inner">
+              <h2 id="randomization-title">Randomization settings</h2>
+              <p class="help">What New problems makes. Changing one makes a new set.</p>
+              <!-- What the problems are: changing one makes a new set. -->
+              <div class="group last">
+                {#key resetKey}
+                  {#if fa}
+                    {@render rangeRow(
+                      'Denominator',
+                      (from, to) => setRange('denominators', from, to),
+                      fa.plan.denominators,
+                      DENOMINATOR_LIMITS,
+                      `How many equal groups, ${DENOMINATOR_LIMITS[0]} to ${DENOMINATOR_LIMITS[1]}.`,
+                    )}
+                    {@render rangeRow(
+                      'Total',
+                      (from, to) => setRange('wholes', from, to),
+                      fa.plan.wholes,
+                      WHOLE_LIMITS,
+                      `What’s shared, up to ${WHOLE_LIMITS[1]}. Only totals that split evenly are used.`,
+                    )}
+                  {:else if pa}
+                    {@render rangeRow(
+                      'Square denominator',
+                      (from, to) => setProductRange('cardDenominators', from, to),
+                      pa.plan.cardDenominators,
+                      PRODUCT_DENOMINATOR_LIMITS,
+                      `How many strips the squares are cut into, ${PRODUCT_DENOMINATOR_LIMITS[0]} to ${PRODUCT_DENOMINATOR_LIMITS[1]}.`,
+                    )}
+                    {@render rangeRow(
+                      'Overlay denominator',
+                      (from, to) => setProductRange('overlayDenominators', from, to),
+                      pa.plan.overlayDenominators,
+                      PRODUCT_DENOMINATOR_LIMITS,
+                      `How many strips the overlay is cut into, ${PRODUCT_DENOMINATOR_LIMITS[0]} to ${PRODUCT_DENOMINATOR_LIMITS[1]}.`,
+                    )}
+                  {:else if da}
+                    {@render rangeRow(
+                      'Dividend wholes',
+                      (from, to) => setDivisionRange('wholes', from, to),
+                      da.plan.wholes,
+                      DIVIDEND_WHOLE_LIMITS,
+                      `How many wholes the dividend has, ${DIVIDEND_WHOLE_LIMITS[0]} to ${DIVIDEND_WHOLE_LIMITS[1]}. 0 makes fractions, with Fraction part on.`,
+                    )}
+                    <label class="switch-row">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={da.plan.fraction}
+                        onchange={(event) => setDivisionSwitch('fraction', event.currentTarget.checked)}
+                      />
+                      <span class="switch" aria-hidden="true"></span>
+                      <span class="switch-text">
+                        <strong>Fraction part</strong>
+                        The dividend has a fraction part, like 1 ½ or ¾, not only wholes. It’s always one the divisor’s
+                        strips can show.
+                      </span>
+                    </label>
+                    {@render rangeRow(
+                      'Divisor denominator',
+                      (from, to) => setDivisionRange('divisorDenominators', from, to),
+                      da.plan.divisorDenominators,
+                      DIVISOR_DENOMINATOR_LIMITS,
+                      `How many strips each whole is cut into for the divisor, ${DIVISOR_DENOMINATOR_LIMITS[0]} to ${DIVISOR_DENOMINATOR_LIMITS[1]}.`,
+                    )}
+                  {:else if ca}
+                    <section class="forms" aria-labelledby="numbers-heading">
+                      <h3 id="numbers-heading">Numbers</h3>
+                      {@render rangeRow(
+                        'Numbers between',
+                        (from, to) => setCompareRange('between', from, to),
+                        ca.plan.between,
+                        BETWEEN_LIMITS,
+                        'Every number is in this range, −10 to 10. Below 0 makes negative numbers.',
+                      )}
+                      {#each FORMS as form (form)}
+                        {@const on = ca.plan.forms[form]}
+                        <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
+                          <h4>
+                            <label class="form-head">
+                              <input type="checkbox" checked={on} onchange={(event) => setForm(form, event.currentTarget.checked)} />
+                              {@render formGlyph(form)}
+                              {FORM_LABELS[form]}
+                            </label>
+                          </h4>
+                          <!-- Whole numbers have no settings of their own. -->
+                          {#if on && form !== 'whole'}
+                            <div class="form-settings" transition:slide={{ duration: slideTime() }}>
+                              {#if form === 'decimal'}
+                                {@render rangeRow(
+                                  'Decimal places',
+                                  (from, to) => setCompareRange('places', from, to),
+                                  ca.plan.places,
+                                  PLACES_LIMITS,
+                                  'Tenths, hundredths or thousandths: 1 to 3 places.',
+                                )}
+                              {:else}
+                                {@const key = form === 'mixed' ? 'mixedDenominators' : 'denominators'}
+                                {@render rangeRow(
+                                  'Denominator',
+                                  (from, to) => setCompareRange(key, from, to),
+                                  ca.plan[key],
+                                  COMPARE_DENOMINATOR_LIMITS,
+                                  `How many strips a whole is cut into, ${COMPARE_DENOMINATOR_LIMITS[0]} to ${COMPARE_DENOMINATOR_LIMITS[1]}.`,
+                                )}
+                              {/if}
+                            </div>
+                          {/if}
+                        </div>
+                      {/each}
+                    </section>
+                    <h3>Every problem</h3>
+                    <div class="range-row">
+                      <label class="range-name" for="numbers-per-problem">Numbers per problem</label>
+                      <span class="range-boxes">
+                        <input
+                          id="numbers-per-problem"
+                          class="box"
+                          type="number"
+                          inputmode="numeric"
+                          min={fewestNumbers(ca.compare)}
+                          max={MAX_NUMBERS}
+                          value={ca.plan.count}
+                          onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
+                        />
+                      </span>
+                      <span class="range-help">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}, all on one number line.</span>
+                    </div>
+                    <label class="switch-row">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={ca.plan.equal}
+                        onchange={(event) => setComparePlan({ equal: event.currentTarget.checked })}
+                      />
+                      <span class="switch" aria-hidden="true"></span>
+                      <span class="switch-text">
+                        <strong>Include equal pairs</strong>
+                        Some problems compare two numbers that are equal but written differently, like ½ and 0.5. Needs
+                        Decimals on.
+                      </span>
+                    </label>
+                  {/if}
+                  {#if !ca}
+                  <label class="switch-row">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={'unitOnly' in activity.plan && activity.plan.unitOnly}
+                      onchange={(event) => setUnitOnly(event.currentTarget.checked)}
+                    />
+                    <span class="switch" aria-hidden="true"></span>
+                    <span class="switch-text">
+                      <strong>Unit fractions only</strong>
+                      {#if da}
+                        Every divisor is a unit fraction, like ÷ ⅓ or ÷ ¼, so every quotient is a whole number.
+                      {:else if pa}
+                        Every numerator is 1: ⅓ × ¼, 2 ½ × ⅓.
+                      {:else}
+                        Every numerator is 1: ¼ of 20, ⅓ of 12.
+                      {/if}
+                    </span>
+                    {#if da}
+                      <span class="picture-card" aria-hidden="true">
+                        <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={1} colour={COLOURS[da.colour].hex} /></span>
+                        <span class="picture-label">2 ÷ ⅓ = 6</span>
+                      </span>
+                    {/if}
+                  </label>
+                  {/if}
+                  {#if da}
+                    <label class="switch-row" class:off={da.plan.unitOnly}>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={da.plan.noLeftovers || da.plan.unitOnly}
+                        disabled={da.plan.unitOnly}
+                        onchange={(event) => setDivisionSwitch('noLeftovers', event.currentTarget.checked)}
+                      />
+                      <span class="switch" aria-hidden="true"></span>
+                      <span class="switch-text">
+                        <strong>No leftovers</strong>
+                        {#if da.plan.unitOnly}
+                          Unit fractions never leave any. Turn off Unit fractions only for divisors like ⅔ that still divide
+                          evenly.
+                        {:else}
+                          Any divisor, but every quotient is a whole number, like 2 ÷ ⅔ = 3, so there’s never a Leftover step.
                         {/if}
-                      </p>
-                    {/each}
-                  </div>
-                {/if}
-              </li>
-            {/each}
-          {:else if da}
-            {#each da.problems as row, i (i)}
-              {@const issues = divisionIssues(row)}
-              <li class="row" class:faulty={issues.length > 0}>
-                <span class="n" aria-hidden="true">{i + 1}</span>
-                <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
-                  <span>What is</span>
-                  {@render side(i, row, 'a', 'Dividend', issues, '2')}
-                  <span>÷</span>
-                  {@render side(i, row, 'b', 'Divisor', issues, '3/4')}
-                  <span>?</span>
-                </span>
-                <span class="answer">
-                  {#if !issues.length}= <strong>{quotientAnswer(row)}</strong>{/if}
-                </span>
-                <button
-                  type="button"
-                  class="remove"
-                  aria-label={`Remove problem ${i + 1}`}
-                  disabled={da.problems.length <= 1}
-                  onclick={() => remove(i)}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
-                </button>
-                {#if issues.length}
-                  <div class="issues" role="alert">
-                    {#each issues as issue (issue.side + issue.message)}
-                      <p class="issue">
-                        {issue.message}
-                        {#if issue.suggestion && issue.side !== 'both'}
-                          {@const fix = issue.suggestion}
-                          {@const where = issue.side}
-                          Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
-                        {/if}
-                      </p>
-                    {/each}
-                  </div>
-                {/if}
-              </li>
-            {/each}
-          {:else if ca}
-            {#each ca.problems as row, i (i)}
-              {@const issues = compareIssues(row, ca.compare)}
-              <li class="row compare-row" class:faulty={issues.length > 0}>
-                <span class="n" aria-hidden="true">{i + 1}</span>
-                <input
-                  class="list"
-                  class:invalid={issues.length > 0}
-                  type="text"
-                  autocomplete="off"
-                  spellcheck="false"
-                  placeholder="1/2, 1.17, 0.2"
-                  aria-label={`Problem ${i + 1}: numbers, separated by commas`}
-                  aria-invalid={issues.length ? 'true' : undefined}
-                  value={rowText(row)}
-                  oninput={(event) => setRowText(i, event.currentTarget.value)}
-                />
-                <span class="answer">
-                  {#if !issues.length && ca.compare}<strong>{answerKey(row)}</strong>{/if}
-                </span>
-                <button
-                  type="button"
-                  class="remove"
-                  aria-label={`Remove problem ${i + 1}`}
-                  disabled={ca.problems.length <= 1}
-                  onclick={() => remove(i)}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
-                </button>
-                {#if issues.length}
-                  <div class="issues" role="alert">
-                    {#each issues as issue, n (n)}
-                      <p class="issue">
-                        {issue.message}
-                        {#if issue.suggestion && issue.index !== null}
-                          {@const fix = issue.suggestion}
-                          {@const at = issue.index}
-                          Try <button type="button" class="suggestion" onclick={() => setNumber(i, at, fix)}>{fix.replace('-', '−')}</button>
-                        {/if}
-                      </p>
-                    {/each}
-                  </div>
-                {/if}
-              </li>
-            {/each}
-          {/if}
-        </ol>
-        {#if activity.problems.length < MAX_PROBLEMS}
-          <button type="button" class="add" onclick={add}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            Add a problem
-          </button>
-        {/if}
-      </section>
+                      </span>
+                      <span class="picture-card" aria-hidden="true">
+                        <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={2} colour={COLOURS[da.colour].hex} /></span>
+                        <span class="picture-label">2 ÷ ⅔ = 3</span>
+                      </span>
+                    </label>
+                  {/if}
+                  {#if pa}
+                    <label class="switch-row">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={pa.plan.mixed}
+                        onchange={(event) => setMixed(event.currentTarget.checked)}
+                      />
+                      <span class="switch" aria-hidden="true"></span>
+                      <span class="switch-text">
+                        <strong>Mixed numbers</strong>
+                        The squares are a mixed number, like 2 ⅓: wholes and one more square for its fraction. Square denominator 1
+                        makes whole numbers, like 3.
+                      </span>
+                    </label>
+                    {#if pa.plan.mixed}
+                      {@render rangeRow(
+                        'Wholes',
+                        (from, to) => setProductRange('wholeCards', from, to),
+                        pa.plan.wholeCards,
+                        WHOLE_CARD_LIMITS,
+                        `How many fully shaded wholes come before the fraction, ${WHOLE_CARD_LIMITS[0]} to ${WHOLE_CARD_LIMITS[1]}.`,
+                      )}
+                    {/if}
+                  {/if}
+                {/key}
+                {@render noFit()}
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
     </div>
   </Page>
 
@@ -1195,8 +1234,8 @@
 
   .layout {
     display: grid;
-    grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
-    gap: 20px;
+    grid-template-columns: minmax(0, 310px) minmax(0, 1fr);
+    gap: 28px;
     align-items: start;
   }
 
@@ -1206,21 +1245,163 @@
     }
   }
 
-  /* Side by side, Settings and Problems each scroll on their own, each as tall as the
-     window leaves room for under the title, so the page itself never has to scroll. */
+  .settings,
+  .problems,
+  .panel-inner {
+    display: grid;
+    gap: 18px;
+    align-content: start;
+  }
+
+  .settings {
+    padding-top: 22px;
+  }
+
+  .problems,
+  .panel-inner {
+    padding: 22px;
+  }
+
+  /* The problems, and the randomization panel that slides out of their right side, in one
+     card. Opening it, the card grows into the empty margin beside the page as far as there
+     is room, and the problems give up the rest; nothing to the left moves. */
+  .workspace-slot {
+    --panel: 360px;
+    container-type: inline-size;
+    transition: margin-right 0.22s ease-out;
+  }
+
+  .workspace-slot.open {
+    margin-right: calc(-1 * clamp(0px, (100vw - 1120px) / 2, var(--panel)));
+  }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 0px;
+    overflow: hidden;
+    transition: grid-template-columns 0.22s ease-out;
+  }
+
+  .open .workspace {
+    grid-template-columns: minmax(0, 1fr) var(--panel);
+  }
+
+  .problems {
+    container-type: inline-size;
+    border-right: 1px solid transparent;
+  }
+
+  .open .problems {
+    border-right-color: #2b2b3a26;
+  }
+
+  /* Its height opens with its width, so a panel taller than the problems doesn't make the
+     card jump. */
+  .panel {
+    min-width: 0;
+    max-height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    transition:
+      max-height 0.22s ease-out,
+      visibility 0.22s;
+  }
+
+  .open .panel {
+    max-height: var(--room, 1200px);
+    overflow-y: auto;
+    visibility: visible;
+  }
+
+  .panel-inner {
+    box-sizing: border-box;
+    width: var(--panel);
+  }
+
+  .panel .box {
+    width: 60px;
+  }
+
+  /* No room beside the problems: the panel opens under the buttons' row, above the
+     problems, and the card scrolls as one. */
+  @container (max-width: 739px) {
+    .workspace,
+    .open .workspace {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 18px;
+      padding: 22px;
+    }
+
+    /* Not a container any more, so what's inside measures the card. */
+    .problems {
+      display: contents;
+      container-type: normal;
+    }
+
+    .problems > :global(*) {
+      order: 2;
+    }
+
+    .problems > .problems-head {
+      order: 0;
+    }
+
+    .panel {
+      display: none;
+      order: 1;
+    }
+
+    .open .panel {
+      display: block;
+      max-height: none;
+      border: 1px solid #2b2b3a26;
+      border-radius: 10px;
+    }
+
+    .panel-inner {
+      width: auto;
+      padding: 16px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .workspace-slot,
+    .workspace,
+    .panel {
+      transition: none;
+    }
+  }
+
+  /* Side by side, the settings, the problems and the panel each scroll on their own, each
+     as tall as the window leaves room for under the title, so the page never has to. */
   @media (min-width: 901px) {
-    .layout > .card {
+    .settings,
+    .problems {
       max-height: var(--room, none);
       overflow-y: auto;
       overscroll-behavior: contain;
-      align-content: start;
+    }
+
+    /* Room for focus rings, which scrolling would cut off. */
+    .settings {
+      margin: 0 -6px;
+      padding-inline: 6px;
+    }
+
+    .panel {
+      overscroll-behavior: contain;
+    }
+
+    @container (max-width: 739px) {
+      .workspace {
+        max-height: var(--room, none);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
     }
   }
 
   .card {
-    display: grid;
-    gap: 18px;
-    padding: 22px;
     border: 1px solid #2b2b3a1f;
     border-radius: 12px;
     background: #fff;
@@ -1238,6 +1419,11 @@
     padding: 0 0 18px;
     border: none;
     border-bottom: 2px solid #2b2b3a0f;
+  }
+
+  .group.last {
+    padding-bottom: 0;
+    border-bottom: none;
   }
 
   .range-row {
@@ -1483,7 +1669,7 @@
   .item.on,
   .mode.on {
     border-color: var(--go);
-    background: #1f7ae00f;
+    background: #eff6fe;
     color: var(--ink);
   }
 
@@ -1502,8 +1688,8 @@
   .mode {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
+    gap: 8px;
+    padding: 10px;
   }
 
   .mode svg {
@@ -1549,6 +1735,28 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 12px;
+  }
+
+  /* New problems and its settings: one button in two parts. */
+  .split {
+    display: flex;
+  }
+
+  .split .btn-ghost:first-child {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .split .gear {
+    margin-left: -1px;
+    padding-inline: 11px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  .split .gear[aria-expanded='true'] {
+    background: #1f7ae014;
+    color: var(--go);
   }
 
   .count {
@@ -1833,6 +2041,33 @@
     font-size: 17px;
   }
 
+  /* With the panel open on a small laptop, a long answer goes under its problem. */
+  @container (max-width: 500px) {
+    .sentence {
+      font-size: 16px;
+      gap: 6px;
+    }
+
+    .num.factor {
+      width: 84px;
+    }
+
+    .compare-row,
+    .row:has(.factor) {
+      grid-template-columns: 32px minmax(0, 1fr) 36px;
+    }
+
+    .compare-row .answer,
+    .row:has(.factor) .answer {
+      grid-column: 2;
+      grid-row: 2;
+    }
+
+    .row .answer:empty {
+      display: none;
+    }
+  }
+
   .swatches {
     display: flex;
     flex-wrap: wrap;
@@ -1909,8 +2144,12 @@
   }
 
   @media (max-width: 520px) {
-    .card {
+    .workspace-slot .workspace {
       padding: 16px;
+    }
+
+    .panel .box {
+      width: 50px;
     }
 
     .row {
@@ -1931,19 +2170,17 @@
       gap: 6px;
     }
 
-    .compare-row {
+    .compare-row,
+    .row:has(.factor) {
       grid-template-columns: minmax(0, 1fr) 32px;
     }
 
-    .compare-row .answer {
+    .compare-row .answer,
+    .row:has(.factor) .answer {
       grid-column: 1 / -1;
       grid-row: 2;
       white-space: normal;
       line-height: 1.3;
-    }
-
-    .compare-row .answer:empty {
-      display: none;
     }
 
     .modes {
