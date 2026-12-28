@@ -7,6 +7,7 @@
   // them in place of the teacher's own problems, which are kept.
   // Every change is saved as it happens.
   import { tick, untrack } from 'svelte'
+  import { IMPORT_EXAMPLES, readProblems } from '../lib/importProblems'
   import { MediaQuery } from 'svelte/reactivity'
   import { slide } from 'svelte/transition'
   import Donut, { type LandedSprinkle } from '../components/Donut.svelte'
@@ -177,6 +178,7 @@
   function insert() {
     if (!activity || !made.length) return
     insertProblems(activity, made)
+    importNote = ''
     inserted = made.length
     previewing = false
     spare = []
@@ -446,6 +448,7 @@
   async function add() {
     if (!activity || !room) return
     spare = []
+    importNote = ''
     addProblems(activity, 1)
     save()
     await tick()
@@ -454,9 +457,68 @@
     box?.select()
   }
 
+  // ——— importing ———
+
+  /** What the last import or paste did, in place of the hint. */
+  let importNote = $state('')
+  let filePicker: HTMLInputElement | undefined = $state()
+
+  /** Adds the problems written in some text to the end of the set. False when it has none. */
+  async function importText(text: string, from: string): Promise<boolean> {
+    if (!activity) return false
+    const { problems, skipped } = readProblems(activity.kind, text, ca ? fewestNumbers(ca.compare) : 2)
+    const before = activity.problems.length
+    insertProblems(activity, problems)
+    const added = activity.problems.length - before
+    if (!added) {
+      importNote = problems.length
+        ? `The set is full at ${MAX_PROBLEMS} problems.`
+        : `No problems found in ${from}. Write one per line, like ${IMPORT_EXAMPLES[activity.kind]}.`
+      return false
+    }
+    const lost = problems.length - added
+    importNote = [
+      `Added ${added} problem${added === 1 ? '' : 's'}.`,
+      ...(lost ? [`${lost} didn’t fit.`] : []),
+      ...(skipped.length ? [`Skipped ${skipped.length} line${skipped.length === 1 ? '' : 's'} that ${skipped.length === 1 ? 'isn’t a problem' : 'aren’t problems'}.`] : []),
+    ].join(' ')
+    spare = []
+    save()
+    await tick()
+    rows?.children[before]?.scrollIntoView({ block: 'nearest' })
+    return true
+  }
+
+  async function importFile(box: HTMLInputElement) {
+    const file = box.files?.[0]
+    // So that picking the same file again still counts as a change.
+    box.value = ''
+    if (!file) return
+    if (file.size > 1_000_000) importNote = `${file.name} is too big. Import a text or CSV file.`
+    else await importText(await file.text(), file.name)
+  }
+
+  /**
+   * Pasting problems anywhere on the page adds them. Text pasted into a box goes in the box,
+   * unless it's a list of problems, and the title keeps whatever is pasted into it.
+   */
+  function onpaste(event: ClipboardEvent) {
+    if (!activity || activity.perStudent || document.querySelector('dialog[open], [role="dialog"]')) return
+    const text = event.clipboardData?.getData('text/plain') ?? ''
+    const box = (event.target as Element | null)?.closest?.('input, textarea')
+    if (!text.trim() || box?.closest('.topbar')) return
+    if (box) {
+      const several = text.trim().split(/[\r\n]+/).length > 1
+      if (!several || !readProblems(activity.kind, text).problems.length) return
+    }
+    event.preventDefault()
+    importText(text, 'what you pasted')
+  }
+
   function remove(index: number) {
     if (!activity) return
     activity.problems.splice(index, 1)
+    importNote = ''
     save()
   }
 
@@ -464,6 +526,7 @@
     if (!activity) return
     activity.problems = []
     spare = []
+    importNote = ''
     askRemoveAll = false
     save()
   }
@@ -548,6 +611,8 @@
     return out
   })
 </script>
+
+<svelte:window {onpaste} />
 
 <!-- What each number type allows, written small: ½ stacked, 1½, 3, 0.5. -->
 {#snippet formGlyph(form: Form)}
@@ -1024,7 +1089,7 @@
               onclick={() => (panelOpen ? closePanel() : openPanel())}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-              <span>Add<span class="roomy"> problems</span></span>
+              <span>Add<span class="roomy">&nbsp;problems</span></span>
             </button>
           {/if}
         </div>
@@ -1040,7 +1105,7 @@
         {:else}
         {#if !activity.problems.length && !made.length}
           <button type="button" class="empty" onclick={openPanel}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            <span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></span>
             <strong>Add your first problems</strong>
             <span>Choose what they’re like and insert a few at once, or write your own.</span>
           </button>
@@ -1223,6 +1288,26 @@
         <!-- No room beside the sheet: the panel opens under the problems, where it adds them. -->
         {#if narrow.current && panelOpen}
           <div class="make inside" transition:slide={{ duration: slideTime() }}>{@render randomization()}</div>
+        {/if}
+        {#if !activity.perStudent}
+          <div class="sheet-foot">
+            <button type="button" class="btn-ghost" disabled={!room} onclick={() => filePicker?.click()}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"
+                ><path d="M12 13v8M8 17l4-4 4 4M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" /></svg
+              >
+              Import
+            </button>
+            <input
+              class="visually-hidden"
+              type="file"
+              accept=".txt,.csv,.tsv,.md,text/plain,text/csv"
+              tabindex="-1"
+              aria-hidden="true"
+              bind:this={filePicker}
+              onchange={(event) => importFile(event.currentTarget)}
+            />
+            <p role="status">{importNote || `or paste problems, one per line, like ${IMPORT_EXAMPLES[activity.kind]}`}</p>
+          </div>
         {/if}
       </section>
       </div>
@@ -1654,6 +1739,22 @@
     border-bottom: 1px solid #2b2b3a1f;
   }
 
+  /* Under them: another way in, for problems written somewhere else. */
+  .sheet-foot {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0 -28px;
+    padding: 14px 28px;
+    border-top: 1px solid #2b2b3a1f;
+  }
+
+  .sheet-foot p {
+    margin: 0;
+    color: var(--ink-soft);
+    font: 500 15px/1.35 var(--font-text);
+  }
+
   .quiet {
     padding: 10px 8px;
     border: none;
@@ -1843,12 +1944,14 @@
 
   /* No problems yet: the whole area opens Add problems. */
   .empty {
+    flex: 1;
     display: grid;
+    align-content: center;
     justify-items: center;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
-    padding: 60px 24px;
-    border: 1.5px dashed #2b2b3a40;
+    padding: 40px 24px;
+    border: none;
     border-radius: 14px;
     background: none;
     color: var(--ink-soft);
@@ -1857,22 +1960,29 @@
     cursor: pointer;
   }
 
-  .empty:hover {
-    border-color: var(--go);
-    background: #eff6fe;
+  .empty .plus {
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    margin-bottom: 12px;
+    border-radius: 50%;
+    background: #e6f0fd;
+    color: var(--go);
+  }
+
+  .empty:hover .plus {
+    background: var(--go);
+    color: #fff;
   }
 
   .empty svg {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     fill: none;
     stroke: currentColor;
     stroke-width: 2.4;
     stroke-linecap: round;
-  }
-
-  .empty:hover svg {
-    color: var(--go);
   }
 
   .empty strong {
@@ -2435,7 +2545,7 @@
   .num {
     width: 58px;
     height: 42px;
-    border: 2px dashed #2b2b3a40;
+    border: 2px solid #2b2b3a1f;
     border-radius: 12px;
     background: #fff;
     color: var(--ink);
@@ -2529,7 +2639,7 @@
     min-width: 0;
     height: 42px;
     padding: 0 12px;
-    border: 2px dashed #2b2b3a40;
+    border: 2px solid #2b2b3a1f;
     border-radius: 12px;
     background: #fff;
     color: var(--ink);
@@ -2858,7 +2968,8 @@
     }
 
     .problems > .sheet-scroll,
-    .sheet-head {
+    .sheet-head,
+    .sheet-foot {
       margin-inline: -14px;
       padding: 14px;
     }

@@ -294,7 +294,7 @@
   .empty {
     padding: 36px 24px;
     text-align: center;
-    border: 2px dashed #2b2b3a33;
+    border: 2px solid #2b2b3a1f;
     border-radius: 12px;
     color: var(--ink-soft);
     font: 400 17px/1.45 var(--font-text);

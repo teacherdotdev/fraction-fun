@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { IMPORT_EXAMPLES, readProblems } from './importProblems'
+
+const read = (...args: Parameters<typeof readProblems>) => readProblems(...args).problems
+
+describe('importing problems', () => {
+  it('reads its own examples', () => {
+    expect(read('fractionOfWhole', IMPORT_EXAMPLES.fractionOfWhole)).toEqual([{ numerator: 3, denominator: 4, whole: 20 }])
+    expect(read('multiplying', IMPORT_EXAMPLES.multiplying)).toEqual([{ a: '1/2', b: '3/4' }])
+    expect(read('dividing', IMPORT_EXAMPLES.dividing)).toEqual([{ a: '2', b: '1/3' }])
+    expect(read('comparing', IMPORT_EXAMPLES.comparing)).toEqual([{ numbers: ['1/2', '1.17', '0.2'] }])
+  })
+
+  it('reads problems the ways people write them', () => {
+    const a = { a: '1/2', b: '3/4' }
+    const text = '\uFEFF1. 1/2 × 3/4 = ___\r\n2) 1/2x3/4\n• What is ½ * ¾?\n1/2\t3/4\n"1/2","3/4"\n1/2 of 3/4 = 3/8'
+    expect(read('multiplying', text)).toEqual([a, a, a, a, a, a])
+    expect(read('multiplying', '1½ × 2 2/3')).toEqual([{ a: '1 1/2', b: '2 2/3' }])
+    expect(read('dividing', '2 / 1/3\n1 1/2 ÷ 1/4')).toEqual([{ a: '2', b: '1/3' }, { a: '1 1/2', b: '1/4' }])
+    expect(read('fractionOfWhole', '3,4,20\n3/4,20')).toEqual(Array(2).fill({ numerator: 3, denominator: 4, whole: 20 }))
+  })
+
+  it('reads lists of numbers, negatives and answer keys', () => {
+    expect(read('comparing', '−1/2, 0.5\n- 1/4, 3\n1.17, 0.2\n2. 1.17, 0.2\n0.2 < 1/2 = 0.5')).toEqual([
+      { numbers: ['-1/2', '0.5'] },
+      { numbers: ['1/4', '3'] },
+      { numbers: ['1.17', '0.2'] },
+      { numbers: ['1.17', '0.2'] },
+      { numbers: ['0.2', '1/2', '0.5'] },
+    ])
+    expect(read('comparing', '1/2')).toEqual([])
+    expect(read('comparing', '1/2', 1)).toEqual([{ numbers: ['1/2'] }])
+  })
+
+  it('says which lines are not problems, and skips blank ones', () => {
+    const { problems, skipped } = readProblems('multiplying', 'Friday review\n\n1/2 × 3/4\n1/2 × 3/4 × 1/5\n1.5 × 2\nbox × fox')
+    expect(problems).toHaveLength(1)
+    expect(skipped).toEqual(['Friday review', '1/2 × 3/4 × 1/5', '1.5 × 2', 'box × fox'])
+  })
+})
