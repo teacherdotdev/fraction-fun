@@ -4,7 +4,7 @@
   // settings, which make the problems, slide out beside them from the gear next to New
   // problems. Every change is saved as it happens. Changing a randomization setting or
   // pressing New problems makes a new set, asking first if the problems were edited by
-  // hand; How many adds problems to the end or takes them off the end.
+  // hand; it's always the same size as the set it replaces.
   import { tick } from 'svelte'
   import { slide } from 'svelte/transition'
   import Donut, { type LandedSprinkle } from '../components/Donut.svelte'
@@ -219,6 +219,8 @@
   function setPerStudent(on: boolean) {
     if (!activity) return
     activity.perStudent = on
+    // Those settings make every student's problems now, so show them.
+    if (on) panelOpen = true
     save()
   }
 
@@ -268,16 +270,6 @@
     changeSettings(() => (pa.plan = { ...pa.plan, mixed: on }))
   }
 
-  function setCount(n: number) {
-    if (!activity || !Number.isFinite(n)) return
-    const count = Math.min(MAX_PROBLEMS, Math.max(1, Math.round(n)))
-    const now = activity.problems.length
-    if (count > now) addProblems(activity, count - now)
-    else activity.problems.splice(count)
-    resetKey += 1
-    save()
-  }
-
   // ——— the problems, by hand ———
 
   const FIELDS: ProblemField[] = ['numerator', 'denominator', 'whole']
@@ -324,8 +316,8 @@
 
   async function add() {
     if (!activity || activity.problems.length >= MAX_PROBLEMS) return
+    // Made from the settings, so there's nothing by hand to lose until it's typed over.
     addProblems(activity, 1)
-    activity.edited = true
     save()
     await tick()
     rows?.querySelector<HTMLInputElement>('li:last-of-type input')?.focus()
@@ -615,50 +607,34 @@
           <section class="problems" aria-labelledby="problems-title">
             <div class="problems-head">
               <h2 id="problems-title">Problems</h2>
-              <div class="make">
-                <label class="count">
-                  How many
-                  {#key resetKey}
-                    <input
-                      class="box"
-                      type="number"
-                      inputmode="numeric"
-                      min="1"
-                      max={MAX_PROBLEMS}
-                      value={activity.problems.length}
-                      onchange={(event) => setCount(Number(event.currentTarget.value))}
-                    />
-                  {/key}
-                </label>
-                <div class="split">
-                  <button type="button" class="btn-ghost" onclick={() => replacing(() => remake())}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"
-                      ><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1" class="dot" /><circle
-                        cx="15"
-                        cy="15"
-                        r="1"
-                        class="dot"
-                      /><circle cx="15" cy="9" r="1" class="dot" /><circle cx="9" cy="15" r="1" class="dot" /></svg
-                    >
-                    New problems
-                  </button>
-                  <button
-                    type="button"
-                    class="btn-ghost gear"
-                    aria-label="Randomization settings"
-                    title="Randomization settings"
-                    aria-expanded={panelOpen}
-                    aria-controls="randomization"
-                    onclick={() => (panelOpen = !panelOpen)}
+              <div class="split">
+                <button type="button" class="btn-ghost" onclick={() => replacing(() => remake())}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"
+                    ><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1" class="dot" /><circle
+                      cx="15"
+                      cy="15"
+                      r="1"
+                      class="dot"
+                    /><circle cx="15" cy="9" r="1" class="dot" /><circle cx="9" cy="15" r="1" class="dot" /></svg
                   >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <circle cx="12" cy="12" r="3" />
-                      <path
-                        d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
-                      />
-                    </svg>
-                  </button>
-                </div>
+                  New problems
+                </button>
+                <button
+                  type="button"
+                  class="btn-ghost gear"
+                  aria-label="Randomization settings"
+                  title="Randomization settings"
+                  aria-expanded={panelOpen}
+                  aria-controls="randomization"
+                  onclick={() => (panelOpen = !panelOpen)}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3" />
+                    <path
+                      d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+                    />
+                  </svg>
+                </button>
               </div>
             </div>
             {#if !panelOpen}{@render noFit()}{/if}
@@ -847,6 +823,12 @@
                 Add a problem
               </button>
             {/if}
+            <p class="total">
+              {activity.problems.length}
+              {activity.problems.length === 1 ? 'problem' : 'problems'}{activity.problems.length >= MAX_PROBLEMS
+                ? ', the most an activity can have'
+                : ''}
+            </p>
           </section>
 
           <!-- What New problems makes: it slides out of the card's right side. -->
@@ -1107,6 +1089,13 @@
     padding-top: 22px;
   }
 
+  /* How many problems there are, at the foot of the card however few or many. */
+  .total {
+    margin: 0;
+    color: var(--ink-soft);
+    font: 500 13px/1.3 var(--font-text);
+  }
+
   .problems,
   .panel-inner {
     padding: 22px;
@@ -1117,6 +1106,7 @@
      is room, and the problems give up the rest; nothing to the left moves. */
   .workspace-slot {
     --panel: 360px;
+    container-name: slot;
     container-type: inline-size;
     transition: margin-right 0.22s ease-out;
   }
@@ -1175,7 +1165,7 @@
 
   /* No room beside the problems: the panel opens under the buttons' row, above the
      problems, and the card scrolls as one. */
-  @container (max-width: 739px) {
+  @container slot (max-width: 739px) {
     .workspace,
     .open .workspace {
       grid-template-columns: minmax(0, 1fr);
@@ -1257,7 +1247,22 @@
     }
 
     .problems {
+      display: flex;
+      flex-direction: column;
+      padding-bottom: 0;
       overflow-y: auto;
+    }
+
+    .problems > :global(*) {
+      flex: none;
+    }
+
+    .total {
+      position: sticky;
+      bottom: 0;
+      margin-top: auto;
+      padding: 10px 0 16px;
+      background: #fff;
     }
 
     .panel,
@@ -1265,7 +1270,17 @@
       max-height: none;
     }
 
-    @container (max-width: 739px) {
+    @container slot (max-width: 739px) {
+      .problems {
+        display: contents;
+      }
+
+      .total {
+        position: static;
+        margin: 0;
+        padding: 0;
+      }
+
       .workspace {
         grid-template-rows: none;
         align-content: start;
@@ -1583,13 +1598,6 @@
     gap: 12px;
   }
 
-  .make {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-  }
-
   /* New problems and its settings: one button in two parts. */
   .split {
     display: flex;
@@ -1612,14 +1620,7 @@
     color: var(--go);
   }
 
-  .count {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font: 600 14px/1 var(--font);
-  }
-
-  .make .btn-ghost .dot {
+  .split .btn-ghost .dot {
     fill: currentColor;
     stroke: none;
   }
@@ -1771,6 +1772,7 @@
   }
 
   .add {
+    align-self: start;
     justify-self: start;
     display: inline-flex;
     align-items: center;
