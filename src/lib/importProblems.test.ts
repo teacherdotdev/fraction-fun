@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { IMPORT_EXAMPLES, readProblems } from './importProblems'
+import { isReady, newActivity, type Activity } from './activity'
+import { aiInstructions, IMPORT_EXAMPLES, readProblems } from './importProblems'
 
 const read = (...args: Parameters<typeof readProblems>) => readProblems(...args).problems
 
@@ -30,6 +31,18 @@ describe('importing problems', () => {
     ])
     expect(read('comparing', '1/2')).toEqual([])
     expect(read('comparing', '1/2', 1)).toEqual([{ numbers: ['1/2'] }])
+  })
+
+  it('gives an AI assistant examples that all import and work', () => {
+    for (const kind of ['fractionOfWhole', 'multiplying', 'dividing', 'comparing'] as const) {
+      const text = aiInstructions(kind)
+      const block = text.slice(text.indexOf('```'))
+      const { problems, skipped } = readProblems(kind, block)
+      expect(skipped).toEqual([])
+      expect(problems).toHaveLength(3)
+      expect(isReady({ ...newActivity(kind), problems } as Activity)).toBe(true)
+    }
+    expect(aiInstructions('comparing', false)).toContain('list of 1 to 4 numbers')
   })
 
   it('says which lines are not problems, and skips blank ones', () => {

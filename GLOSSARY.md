@@ -35,7 +35,7 @@ The left side of the editor, titled "Problem Set": how many problems there are a
 _Avoid_: Overview, stats
 
 **Activity settings**:
-The settings in the pop-up the summary's **Settings** button opens, for the whole activity whatever its problems are: the item, or the square and overlay colors; **Strip labels**; **Compare numbers**; the mode; **Randomize per student**; and **Problems per student** (any number: more adds problems at the end, fewer takes them off it). The last two are also in the editor's top bar. Changing one never replaces the problems. Each setting, here and in the randomization settings, has only a few words under its name; its ⓘ explains the rest, with a picture.
+The settings in the pop-up the summary's **Settings** button opens, for the whole activity whatever its problems are: the item, or the square and overlay colors; **Strip labels**; **Compare numbers**; the mode; **Randomize per student**; and **Problems per student** (any number: more adds problems at the end, fewer takes them off it). Changing one never replaces the problems. Each setting, here and in the randomization settings, has only a few words under its name; its ⓘ explains the rest, with a picture.
 _Avoid_: Settings (on its own, that's the site's backup page), options
 
 **Add problems**:
@@ -43,7 +43,7 @@ The button over the problems, and the panel it slides in from the right: how man
 _Avoid_: New problems, generate, replace
 
 **Import**:
-The button under the problems, with a hint beside it: adds the problems written in a text or CSV file, one per line ("1/2 × 3/4"), to the end of the problem set. Pasting problems anywhere in the editor does the same. Lines that aren't problems are skipped, and the hint says how many; a problem the activity can't use comes in marked, to fix.
+The button under the problems, with a hint beside it, and the pop-up it opens: drag in, choose or paste a text or CSV file's problems, one per line ("1/2 × 3/4"), and they're added to the end of the problem set. The pop-up also has instructions to copy for an AI assistant, which say how to write problems this activity can use. Pasting problems anywhere in the editor adds them too. Lines that aren't problems are skipped, and the hint says how many; a problem the activity can't use comes in marked, to fix.
 _Avoid_: Upload
 
 **Randomization settings**:
@@ -51,7 +51,7 @@ The settings that make an activity's problems at random, in the Add problems pan
 _Avoid_: Problem settings, generator, filters
 
 **Randomize per student**:
-The switch, in the editor's top bar and the activity settings, that gives each student a fresh set of the same size, made from the activity's randomization settings every time they open the link, instead of the teacher's own problems. While it's on the editor shows an example of what a student gets in place of the teacher's own problems, which come back when it's off (**Problems per student** sets how many). Turning it on also opens the randomization settings.
+The switch in the activity settings that gives each student a fresh set of the same size, made from the activity's randomization settings every time they open the link, instead of the teacher's own problems. While it's on the editor shows an example of what a student gets in place of the teacher's own problems, which come back when it's off (**Problems per student** sets how many). Turning it on also opens the randomization settings.
 _Avoid_: Shuffle, different problems for each student
 
 ### Models

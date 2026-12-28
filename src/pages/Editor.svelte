@@ -7,10 +7,11 @@
   // them in place of the teacher's own problems, which are kept.
   // Every change is saved as it happens.
   import { tick, untrack } from 'svelte'
-  import { IMPORT_EXAMPLES, readProblems } from '../lib/importProblems'
+  import { IMPORT_EXAMPLES, isAiInstructions, readProblems } from '../lib/importProblems'
   import { MediaQuery } from 'svelte/reactivity'
   import { slide } from 'svelte/transition'
   import Donut, { type LandedSprinkle } from '../components/Donut.svelte'
+  import ImportDialog from '../components/ImportDialog.svelte'
   import Modal from '../components/Modal.svelte'
   import Page from '../components/Page.svelte'
   import QrDialog from '../components/QrDialog.svelte'
@@ -461,20 +462,20 @@
 
   /** What the last import or paste did, in place of the hint. */
   let importNote = $state('')
-  let filePicker: HTMLInputElement | undefined = $state()
+  let showImport = $state(false)
 
-  /** Adds the problems written in some text to the end of the set. False when it has none. */
-  async function importText(text: string, from: string): Promise<boolean> {
-    if (!activity) return false
+  /** Adds the problems written in some text to the end of the set. Says what's wrong when it can't add any. */
+  function importText(text: string, from: string): string {
+    if (!activity) return ''
+    if (isAiInstructions(text)) return 'Those are the instructions. Give them to an AI assistant, then paste its answer here.'
     const { problems, skipped } = readProblems(activity.kind, text, ca ? fewestNumbers(ca.compare) : 2)
     const before = activity.problems.length
     insertProblems(activity, problems)
     const added = activity.problems.length - before
     if (!added) {
-      importNote = problems.length
+      return problems.length
         ? `The set is full at ${MAX_PROBLEMS} problems.`
         : `No problems found in ${from}. Write one per line, like ${IMPORT_EXAMPLES[activity.kind]}.`
-      return false
     }
     const lost = problems.length - added
     importNote = [
@@ -484,18 +485,8 @@
     ].join(' ')
     spare = []
     save()
-    await tick()
-    rows?.children[before]?.scrollIntoView({ block: 'nearest' })
-    return true
-  }
-
-  async function importFile(box: HTMLInputElement) {
-    const file = box.files?.[0]
-    // So that picking the same file again still counts as a change.
-    box.value = ''
-    if (!file) return
-    if (file.size > 1_000_000) importNote = `${file.name} is too big. Import a text or CSV file.`
-    else await importText(await file.text(), file.name)
+    tick().then(() => rows?.children[before]?.scrollIntoView({ block: 'nearest' }))
+    return ''
   }
 
   /**
@@ -512,7 +503,8 @@
       if (!several || !readProblems(activity.kind, text).problems.length) return
     }
     event.preventDefault()
-    importText(text, 'what you pasted')
+    const wrong = importText(text, 'what you pasted')
+    if (wrong) importNote = wrong
   }
 
   function remove(index: number) {
@@ -1000,24 +992,6 @@
           bind:value={activity.title}
           oninput={save}
         />
-        <!-- Both are in the activity settings too. -->
-        <div class="quick">
-          <label class="switch-row">
-            <input
-              id="bar-perStudent"
-              type="checkbox"
-              role="switch"
-              checked={activity.perStudent}
-              onchange={(event) => setPerStudent(event.currentTarget.checked)}
-            />
-            <span class="switch" aria-hidden="true"></span>
-            <span class="setting-name">Randomize<span class="extra">{' '}per student</span></span>
-          </label>
-          <div class="count-row">
-            <label class="setting-name" for="bar-count">Problems<span class="extra">{' '}per student</span></label>
-            {@render countBox('bar-count')}
-          </div>
-        </div>
         <div class="actions">
           <button type="button" class="btn-ghost" title="Try it" disabled={!link} onclick={() => window.open(link, '_blank', 'noopener')}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
@@ -1291,21 +1265,12 @@
         {/if}
         {#if !activity.perStudent}
           <div class="sheet-foot">
-            <button type="button" class="btn-ghost" disabled={!room} onclick={() => filePicker?.click()}>
+            <button type="button" class="btn-ghost" disabled={!room} aria-haspopup="dialog" onclick={() => (showImport = true)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"
                 ><path d="M12 13v8M8 17l4-4 4 4M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" /></svg
               >
               Import
             </button>
-            <input
-              class="visually-hidden"
-              type="file"
-              accept=".txt,.csv,.tsv,.md,text/plain,text/csv"
-              tabindex="-1"
-              aria-hidden="true"
-              bind:this={filePicker}
-              onchange={(event) => importFile(event.currentTarget)}
-            />
             <p role="status">{importNote || `or paste problems, one per line, like ${IMPORT_EXAMPLES[activity.kind]}`}</p>
           </div>
         {/if}
@@ -1422,6 +1387,15 @@
 
     {#if showQr && link}
       <QrDialog {link} title={displayTitle(activity)} onclose={() => (showQr = false)} />
+    {/if}
+
+    {#if showImport}
+      <ImportDialog
+        kind={activity.kind}
+        compare={!!ca?.compare}
+        onimport={importText}
+        onclose={() => (showImport = false)}
+      />
     {/if}
 
     {#if askRemoveAll}
@@ -1560,33 +1534,6 @@
     background: #fff;
   }
 
-  .quick {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    margin-right: 8px;
-  }
-
-  .quick .switch-row {
-    position: relative;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-  }
-
-  .quick .switch {
-    margin: 0;
-  }
-
-  .quick .count-row {
-    gap: 10px;
-  }
-
-  .quick .setting-name {
-    white-space: pre;
-  }
-
   .actions {
     flex: none;
     display: flex;
@@ -1714,7 +1661,7 @@
     margin-bottom: 16px;
     padding: 0 16px 14px;
     border: none;
-    scroll-margin-top: 150px;
+    scroll-margin-top: 110px;
     overflow: visible;
     border-radius: 10px;
     background: var(--bg);
@@ -1942,7 +1889,12 @@
     font: 500 14px/1.4 var(--font-text);
   }
 
-  /* No problems yet: the whole area opens Add problems. */
+  /* No problems yet: everything between the buttons and Import opens Add problems. */
+  .problems > .sheet-scroll:has(.empty) {
+    gap: 0;
+    padding: 0;
+  }
+
   .empty {
     flex: 1;
     display: grid;
@@ -1952,7 +1904,7 @@
     width: 100%;
     padding: 40px 24px;
     border: none;
-    border-radius: 14px;
+    border-radius: 0;
     background: none;
     color: var(--ink-soft);
     font: 500 15px/1.4 var(--font-text);
@@ -1969,6 +1921,14 @@
     border-radius: 50%;
     background: #e6f0fd;
     color: var(--go);
+  }
+
+  .empty:hover {
+    background: #eff6fe;
+  }
+
+  .empty:focus-visible {
+    outline-offset: -4px;
   }
 
   .empty:hover .plus {
@@ -2000,10 +1960,6 @@
   .examples .row.made {
     background: #2b2b3a08;
     box-shadow: none;
-  }
-
-  #add-count {
-    background: #fff;
   }
 
   .num.fixed {
@@ -2088,17 +2044,7 @@
   }
 
   /* A shorter bar as the window narrows: shorter names first, then icons for the buttons. */
-  @media (width <= 1380px) {
-    .topbar .extra {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-  }
-
-  @media (901px <= width <= 1180px) or (width <= 600px) {
+  @media (width <= 760px) {
     .topbar .label {
       position: absolute;
       width: 1px;
@@ -2136,7 +2082,7 @@
     }
   }
 
-  @media (max-width: 900px) {
+  @media (max-width: 600px) {
     .topbar {
       flex-wrap: wrap;
       gap: 6px 12px;
@@ -2145,28 +2091,11 @@
 
     .title {
       order: 1;
-      flex-basis: calc(100% - 370px);
-    }
-
-    .quick {
-      order: 1;
-      margin: 0;
+      flex-basis: 100%;
     }
 
     .actions {
       margin-left: auto;
-    }
-
-  }
-
-  @media (max-width: 600px) {
-    .title,
-    .quick {
-      flex-basis: 100%;
-    }
-
-    .quick {
-      justify-content: space-between;
     }
   }
 
@@ -2278,17 +2207,12 @@
     height: 38px;
     border: 2px solid #2b2b3a26;
     border-radius: 12px;
-    background: var(--bg);
+    background: #fff;
     color: var(--ink);
     text-align: center;
     font: 600 17px/1 var(--font);
     -moz-appearance: textfield;
     appearance: textfield;
-  }
-
-  .make .group > .range-row .box,
-  .forms > .range-row .box {
-    background: #fff;
   }
 
   .box:focus,
