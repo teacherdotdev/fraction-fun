@@ -1699,13 +1699,6 @@
         {#if narrow.current && panelOpen}
           <div class="make inside" transition:slide={{ duration: slideTime() }}>{@render randomization()}</div>
         {/if}
-        {#if !activity.perStudent && activity.problems.length && !(narrow.current && panelOpen)}
-          <p class="keys">
-            <span><kbd>Enter</kbd> next problem</span>
-            <span><kbd>↑</kbd> <kbd>↓</kbd> move between problems</span>
-            <span><kbd>Alt</kbd> + <kbd>↑</kbd> <kbd>↓</kbd> reorder</span>
-          </p>
-        {/if}
         <div class="sheet-foot">
           {#if activity.perStudent}
             <button type="button" class="btn-ghost" aria-expanded={panelOpen} bind:this={panelButton} onclick={() => (panelOpen ? closePanel() : openPanel())}>
@@ -2303,33 +2296,6 @@
     align-self: flex-start;
     gap: 7px;
     margin: -6px 0 0 4px;
-  }
-
-  /* A strip of its own over the foot, always in view. */
-  .keys {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 16px;
-    margin: 0 -28px;
-    padding: 10px 28px;
-    border-top: 1px solid #2b2b3a1f;
-    color: var(--ink-soft);
-    font: 400 13px/1.4 var(--font-text);
-  }
-
-  .keys kbd {
-    padding: 1px 5px;
-    border: 1px solid #2b2b3a26;
-    border-radius: 5px;
-    font: inherit;
-    font-size: 12px;
-  }
-
-  /* Not where there's most likely no keyboard. */
-  @media (hover: none) {
-    .keys {
-      display: none;
-    }
   }
 
   .write svg {
@@ -3704,14 +3670,9 @@
 
     .problems > .sheet-scroll,
     .sheet-head,
-    .keys,
     .sheet-foot {
       margin-inline: -14px;
       padding: 14px;
-    }
-
-    .keys {
-      padding-block: 10px;
     }
 
     .topbar {
