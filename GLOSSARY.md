@@ -31,7 +31,7 @@ An activity's problems, worked one after another in order, with "Problem 3 of 5"
 _Avoid_: Practice set (Digit Drills' word, which keeps a score), quiz, round
 
 **Summary**:
-The left side of the editor, titled "Problem Set": how many problems there are; **What students do**, the steps of a problem in a few words with a small picture each ("What students watch" in Watch mode); and **Settings**, each of the activity settings as a sentence with an icon, with an **Edit** button beside them.
+The left side of the editor, in two parts: **Activity instructions**, the steps of a problem in a few words with a small picture each; and **Activity settings**, how many problems there are and each of the settings as a sentence with an icon, with an **Edit** button beside the title.
 _Avoid_: Overview, stats
 
 **Activity settings**:

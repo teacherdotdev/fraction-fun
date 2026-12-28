@@ -562,15 +562,12 @@
     watch: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5v7l6-3.5z',
   }
 
-  const countText = $derived.by(() => {
-    const count = activity?.problems.length ?? 0
-    return `${count} problem${count === 1 ? '' : 's'}${activity?.perStudent ? ' for each student' : ''}`
-  })
-
   /** Each of the activity's settings as a sentence. */
   const facts = $derived.by(() => {
     if (!activity) return []
+    const count = activity.problems.length
     const out: { icon: keyof typeof ICONS; text: string }[] = [
+      { icon: 'list', text: `${count} problem${count === 1 ? '' : 's'}${activity.perStudent ? ' for each student' : ''}` },
       activity.perStudent
         ? { icon: 'different', text: 'Every student gets different problems' }
         : { icon: 'same', text: 'Every student gets the same problems' },
@@ -1013,19 +1010,15 @@
 
     <div class="layout" class:open={panelOpen}>
       <div class="work">
-      <section class="summary" aria-labelledby="problems-title">
-        <div class="summary-top">
-          <h2 id="problems-title">Problem Set</h2>
-          <p class="fact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.list} /></svg>{countText}</p>
-        </div>
+      <section class="summary" aria-label="About this activity">
         <div class="summary-part">
-          <h3>{activity.mode === 'watch' ? 'What students watch' : 'What students do'}</h3>
+          <h2>Activity instructions</h2>
           <StudentSteps {activity} />
         </div>
         <div class="summary-part">
         <div class="summary-head">
-          <h3>Settings</h3>
-          <button type="button" class="btn-ghost small" aria-label="Edit settings" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
+          <h2>Activity settings</h2>
+          <button type="button" class="edit" aria-label="Edit settings" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"
                 ><circle cx="12" cy="12" r="3" /><path
                   d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
@@ -1586,19 +1579,18 @@
     overflow-y: auto;
   }
 
-  .summary h3 {
-    font: 700 15px/1.3 var(--font);
-  }
-
-  .summary-top {
-    display: grid;
-    gap: 10px;
+  .summary h2 {
+    margin: 0;
+    font: 800 17px/1.3 var(--font);
   }
 
   .summary-part {
     display: grid;
     gap: 12px;
     width: 100%;
+  }
+
+  .summary-part + .summary-part {
     padding-top: 16px;
     border-top: 1px solid #2b2b3a1f;
   }
@@ -1610,15 +1602,34 @@
     gap: 12px;
   }
 
-  .btn-ghost.small {
+  /* No box around it until it's pointed at; its words line up with the edge of the summary. */
+  .edit {
+    display: inline-flex;
+    align-items: center;
     gap: 5px;
-    padding: 6px 9px;
-    font-size: 13px;
+    margin-right: -9px;
+    padding: 7px 9px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink-soft);
+    font: 600 13px/1 var(--font);
+    cursor: pointer;
   }
 
-  .btn-ghost.small svg {
+  .edit:hover {
+    background: #2b2b3a12;
+    color: var(--ink);
+  }
+
+  .edit svg {
     width: 14px;
     height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .facts {
