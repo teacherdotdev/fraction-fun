@@ -23,6 +23,8 @@
     addProblems,
     displayTitle,
     insertProblems,
+    blankProblem,
+    isBlank,
     isReady,
     madeProblems,
     studentLink,
@@ -50,7 +52,7 @@
   import { compareIssues, MAX_NUMBERS, replaceNumber, parseCompareRow, tidyRow, type CompareRow, type Form } from '../lib/compare'
   import FractionLine from '../components/FractionLine.svelte'
   import InfoTip from '../components/InfoTip.svelte'
-  import MathBox from '../components/MathBox.svelte'
+  import MathBox, { focusMathBox, movesInFraction } from '../components/MathBox.svelte'
   import {
     BETWEEN_LIMITS,
     askedPairings,
@@ -444,37 +446,136 @@
     box.value = String(activity?.problems.length)
   }
 
-  /** The problem just added by hand, to type over. */
-  let fresh = $state(-1)
-
   /** Write your own: a fresh one, ready to type over. */
   async function add() {
     if (!activity || !room) return
     spare = []
     importNote = ''
-    // A math box selects what's in it itself, once it's there.
-    fresh = activity.problems.length
     addProblems(activity, 1)
     save()
     await tick()
-    fresh = -1
-    if (ca) return
-    const box = [...(rows?.children ?? [])].findLast((row) => row.querySelector('input'))?.querySelector('input')
-    box?.focus()
-    box?.select()
+    focusBox(boxesIn(activity.problems.length - 1)[0], true)
+  }
+
+  // ——— writing them with the keyboard ———
+
+  /** An empty problem Enter or ↓ added, which goes away if it's left empty. */
+  let blank: Row | null = null
+
+  /** What's typed in in a problem: its boxes in order. */
+  const boxesIn = (index: number) => [...(rows?.children[index]?.querySelectorAll<HTMLElement>('.sentence input, .math-box') ?? [])]
+
+  function focusBox(box: HTMLElement | undefined, all = false) {
+    if (!box) return
+    if (!(box instanceof HTMLInputElement)) return focusMathBox(box, all)
+    box.focus()
+    box.select()
+  }
+
+  async function addBlank(at: number) {
+    if (!activity || !room) return
+    const problems = activity.problems as Row[]
+    spare = []
+    importNote = ''
+    problems.splice(at, 0, blankProblem(activity))
+    typing = blank = problems[at]
+    await tick()
+    focusBox(boxesIn(at)[0])
+  }
+
+  /**
+   * Enter goes on to the next empty box, or an empty problem below. ↑ and ↓ go to the box
+   * above or below, and ↓ from the last problem to a new one. With Alt they move the problem.
+   */
+  function typeKey(event: KeyboardEvent) {
+    if (!activity || event.isComposing || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const box = (event.target as Element).closest<HTMLElement>('.sentence input, .math-box')
+    if (!box) return
+    const index = [...rows!.children].indexOf(box.closest('.row')!)
+    const own = boxesIn(index)
+    const at = own.indexOf(box)
+    const { key } = event
+    const problems = activity.problems as Row[]
+    const last = index === problems.length - 1
+    const take = () => {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+
+    if (event.altKey) {
+      if (key !== 'ArrowUp' && key !== 'ArrowDown') return
+      take()
+      stepProblem(index, key === 'ArrowUp' ? -1 : 1, () => boxesIn(index + (key === 'ArrowUp' ? -1 : 1))[at])
+    } else if (key === 'Enter') {
+      take()
+      const empty = own.slice(at + 1).find((next) => next instanceof HTMLInputElement && !next.value.trim())
+      if (empty) focusBox(empty)
+      else if (isBlank(problems[index])) return
+      else if (!last && isBlank(problems[index + 1])) focusBox(boxesIn(index + 1)[0])
+      else addBlank(index + 1)
+    } else if (key === '/' && fa && at === 0) {
+      // 3/4 typed straight through.
+      take()
+      focusBox(own[1])
+    } else if (key === 'Escape' && problems[index] === blank && isBlank(blank)) {
+      take()
+      if (index) focusBox(boxesIn(index - 1)[0])
+      else box.querySelector('textarea')?.blur()
+    } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+      if (box.matches('.math-box') && movesInFraction(box, key)) return
+      take()
+      const down = key === 'ArrowDown'
+      // A fraction's top and bottom are over each other; any other box is over the next problem's.
+      if (fa && at === (down ? 0 : 1)) focusBox(own[down ? 1 : 0])
+      else if (down && last) {
+        if (!isBlank(problems[index])) addBlank(index + 1)
+      } else focusBox(boxesIn(index + (down ? 1 : -1))[fa && at < 2 ? (down ? 0 : 1) : at])
+    }
+  }
+
+  /** From the title on to the first problem. */
+  function titleKey(event: KeyboardEvent) {
+    if ((event.key !== 'Enter' && event.key !== 'ArrowDown') || event.isComposing || !activity || activity.perStudent) return
+    event.preventDefault()
+    if (activity.problems.length) focusBox(boxesIn(0)[0])
+    else addBlank(0)
   }
 
   // ——— what's wrong with them ———
 
   /** The problem being typed: nothing's wrong with it until the caret leaves it. */
-  let typing = $state(-1)
+  let typing: Row | null = $state.raw(null)
+
+  let pressed = false
 
   /** The caret left a problem's boxes, not just one for another. */
   function leaveRow(event: FocusEvent) {
+    // Not when it's the window that was left, or the problem is on the move.
+    if (moving || !document.hasFocus()) return
     const from = (event.target as Element).closest('.row')
-    const to = (event.relatedTarget as Element | null)?.closest('.sentence, .math-box')
-    if (to && to.closest('.row') === from) return
-    typing = -1
+    const to = event.relatedTarget as Element | null
+    const same = !!to && to.closest('.row') === from
+    if (same && to.closest('.sentence, .math-box')) return
+    const left = (activity!.problems as Row[])[[...rows!.children].indexOf(from!)]
+    const going = !same && !!left && left === blank && isBlank(left)
+    if (typing === left && !going) typing = null
+    if (same || !left || left !== blank) return
+    blank = null
+    if (!going) return
+    const drop = () => {
+      const at = (activity!.problems as Row[]).indexOf(left)
+      if (at < 0 || !isBlank(left)) return
+      // Gone back to in the meantime.
+      if (rows?.children[at]?.contains(document.activeElement)) {
+        typing = blank = left
+        return
+      }
+      activity!.problems.splice(at, 1)
+      save()
+    }
+    // Left with a click: what's under the pointer stays there until the click has landed.
+    if (pressed) addEventListener('pointerup', () => setTimeout(drop), { once: true })
+    else drop()
   }
 
   // ——— putting them in order ———
@@ -561,16 +662,28 @@
     }, { signal })
   }
 
-  /** ↑ and ↓ on a handle move its problem, and stay with it. */
-  async function keyMove(event: KeyboardEvent, index: number) {
-    const to = index + (event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0)
-    if (to === index || drag || !activity) return
-    event.preventDefault()
-    if (to < 0 || to >= activity.problems.length) return
+  let moving = false
+
+  /** Moves a problem up or down a place from the keyboard, and the focus with it. */
+  async function stepProblem(index: number, by: number, focused: () => HTMLElement | null | undefined) {
+    const to = index + by
+    if (drag || !activity || to < 0 || to >= activity.problems.length) return
+    moving = true
     moveProblem(index, to)
     save()
     await tick()
-    rows?.children[to]?.querySelector<HTMLElement>('.grip')?.focus()
+    const box = focused()
+    if (box?.matches('.grip')) box.focus()
+    else if (box) focusBox(box)
+    moving = false
+  }
+
+  /** ↑ and ↓ on a handle move its problem. */
+  function keyMove(event: KeyboardEvent, index: number) {
+    const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+    if (!by) return
+    event.preventDefault()
+    stepProblem(index, by, () => rows?.children[index + by]?.querySelector<HTMLElement>('.grip'))
   }
 
   // ——— importing ———
@@ -723,7 +836,7 @@
   })
 </script>
 
-<svelte:window {onpaste} />
+<svelte:window {onpaste} onpointerdowncapture={() => (pressed = true)} onpointerupcapture={() => (pressed = false)} onpointercancelcapture={() => (pressed = false)} />
 
 <!-- What each number type allows, written small: ½ stacked, 1½, 3, 0.5. -->
 {#snippet formGlyph(form: Form)}
@@ -1163,6 +1276,7 @@
           maxlength="80"
           bind:value={activity.title}
           oninput={save}
+          onkeydown={titleKey}
         />
         <div class="actions">
           <button type="button" class="btn-ghost" title="Activity settings" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
@@ -1254,11 +1368,11 @@
             <span>Choose what they’re like and insert a few at once.</span>
           </button>
         {/if}
-        <ol class="rows" bind:this={rows} onfocusout={leaveRow}>
+        <ol class="rows" bind:this={rows} onfocusout={leaveRow} onkeydowncapture={typeKey}>
           {#if fa}
-          {#each fa.problems as problem, i (i)}
+          {#each fa.problems as problem, i (problem)}
             {@const issues = issuesFor(problem)}
-            {@const shown = typing === i ? [] : issues}
+            {@const shown = typing === problem ? [] : issues}
             <li class="row" class:faulty={shown.length > 0} class:dragged={drag?.index === i} style:translate={drag?.index === i ? `0 ${drag.y}px` : null}>
               {#snippet fixes()}
               {#each shown as issue (issue.field + issue.message)}
@@ -1302,9 +1416,9 @@
             </li>
           {/each}
           {:else if pa}
-            {#each pa.problems as row, i (i)}
+            {#each pa.problems as row, i (row)}
               {@const issues = productIssues(row)}
-              {@const shown = typing === i ? [] : issues}
+              {@const shown = typing === row ? [] : issues}
               <li class="row product-row" class:faulty={shown.length > 0} class:dragged={drag?.index === i} style:translate={drag?.index === i ? `0 ${drag.y}px` : null}>
                 {#snippet fixes()}
                 {#each shown as issue (issue.side + issue.message)}
@@ -1341,9 +1455,9 @@
               </li>
             {/each}
           {:else if da}
-            {#each da.problems as row, i (i)}
+            {#each da.problems as row, i (row)}
               {@const issues = divisionIssues(row)}
-              {@const shown = typing === i ? [] : issues}
+              {@const shown = typing === row ? [] : issues}
               <li class="row" class:faulty={shown.length > 0} class:dragged={drag?.index === i} style:translate={drag?.index === i ? `0 ${drag.y}px` : null}>
                 {#snippet fixes()}
                 {#each shown as issue (issue.side + issue.message)}
@@ -1380,9 +1494,9 @@
               </li>
             {/each}
           {:else if ca}
-            {#each ca.problems as row, i (i)}
+            {#each ca.problems as row, i (row)}
               {@const issues = compareIssues(row, ca.compare)}
-              {@const shown = typing === i ? [] : issues}
+              {@const shown = typing === row ? [] : issues}
               <li class="row compare-row" class:faulty={shown.length > 0} class:dragged={drag?.index === i} style:translate={drag?.index === i ? `0 ${drag.y}px` : null}>
                 {#snippet fixes()}
                 {#each shown as issue, n (n)}
@@ -1403,9 +1517,8 @@
                   label={`Problem ${i + 1}: numbers and comparisons, separated by commas`}
                   placeholder={IMPORT_EXAMPLES.comparing}
                   invalid={shown.length > 0}
-                  selected={fresh === i}
                   ontext={(text) => {
-                    typing = i
+                    typing = row
                     setRowText(i, text)
                   }}
                   onleave={() => tidyProblem(i)}
@@ -1430,6 +1543,13 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
             Write your own
           </button>
+          {#if activity.problems.length}
+            <p class="keys">
+              <span><kbd>Enter</kbd> next problem</span>
+              <span><kbd>↑</kbd> <kbd>↓</kbd> move between problems</span>
+              <span><kbd>Alt</kbd> + <kbd>↑</kbd> <kbd>↓</kbd> reorder</span>
+            </p>
+          {/if}
         {/if}
         {/if}
         </div>
@@ -1630,7 +1750,7 @@
     aria-invalid={bad ? 'true' : undefined}
     value={row[name]}
     oninput={(event) => {
-      typing = index
+      typing = row
       setSide(index, name, event.currentTarget.value)
     }}
   />
@@ -1648,7 +1768,7 @@
     aria-invalid={bad ? 'true' : undefined}
     value={shown(problem[name])}
     oninput={(event) => {
-      typing = index
+      typing = problem
       setField(index, name, event.currentTarget.value)
     }}
   />
@@ -2026,6 +2146,30 @@
     align-self: flex-start;
     gap: 7px;
     margin: -6px 0 0 4px;
+  }
+
+  .keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin: 0 0 0 14px;
+    color: var(--ink-soft);
+    font: 400 13px/1.4 var(--font-text);
+  }
+
+  .keys kbd {
+    padding: 1px 5px;
+    border: 1px solid #2b2b3a26;
+    border-radius: 5px;
+    font: inherit;
+    font-size: 12px;
+  }
+
+  /* Not where there's most likely no keyboard. */
+  @media (hover: none) {
+    .keys {
+      display: none;
+    }
   }
 
   .write svg {

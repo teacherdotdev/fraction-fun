@@ -186,7 +186,7 @@ export function madeProblems(activity: Activity, count: number, random: () => nu
 }
 
 /** A row with nothing typed in it yet. */
-function blankProblem(activity: Activity): Activity['problems'][number] {
+export function blankProblem(activity: Activity): Activity['problems'][number] {
   if (activity.kind === 'comparing') return { text: '' }
   if (activity.kind === 'fractionOfWhole') return { numerator: NaN, denominator: NaN, whole: NaN }
   return { a: '', b: '' }
@@ -197,6 +197,10 @@ export function addProblems(activity: Activity, count: number, random: () => num
   const made = madeProblems(activity, count, random)
   insertProblems(activity, made.length ? made : [blankProblem(activity)])
 }
+
+/** True when nothing's typed in a problem. */
+export const isBlank = (problem: Activity['problems'][number]) =>
+  Object.values(problem).every((value) => (typeof value === 'string' ? !value.trim() : Number.isNaN(value)))
 
 /** Puts problems of the activity's own kind at the end of its set, up to the most it can hold. */
 export function insertProblems(activity: Activity, made: Activity['problems'][number][]) {

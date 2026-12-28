@@ -2,8 +2,21 @@
   A box for a line of numbers and comparisons, with real fractions as they're typed: a
   bamboo-math input that takes and gives plain text, "1 1/2 < 2, 0.5".
 -->
+<script lang="ts" module>
+  type Box = { focus: (all: boolean) => void; inFraction: (key: string) => boolean }
+
+  /** Every math box on the page, by its element. */
+  const boxes = new WeakMap<Element, Box>()
+
+  /** Puts the caret at the end of a math box, or selects everything in it. */
+  export const focusMathBox = (box: Element, all = false) => boxes.get(box)?.focus(all)
+
+  /** Whether ↑ or ↓ goes between the top and bottom of the fraction the caret is in. */
+  export const movesInFraction = (box: Element, key: string) => boxes.get(box)?.inFraction(key) ?? false
+</script>
+
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { MathInput } from '@bamboo-math/input-svelte'
   import type { Input } from '@bamboo-math/input/dom'
   import '@bamboo-math/input/dom/base.css'
@@ -17,8 +30,6 @@
     label: string
     placeholder?: string
     invalid?: boolean
-    /** Starts with the caret in it and everything selected, to type over. */
-    selected?: boolean
     ontext: (text: string) => void
     /** The caret has left the box. */
     onleave?: () => void
@@ -26,7 +37,7 @@
     onlines?: (text: string) => boolean
   }
 
-  let { text, label, placeholder = '', invalid = false, selected = false, ontext, onleave, onlines }: Props = $props()
+  let { text, label, placeholder = '', invalid = false, ontext, onleave, onlines }: Props = $props()
 
   /** The text the box last gave or was given: any other is a change from outside. */
   let known = untrack(() => text)
@@ -43,7 +54,7 @@
    * A real input only once it's been on screen: a set can have a thousand problems. Until
    * then the same math is only drawn.
    */
-  let live = $state(untrack(() => selected))
+  let live = $state(false)
   let place: HTMLElement | undefined = $state()
   $effect(() => {
     if (live || !place) return
@@ -55,13 +66,23 @@
     return () => watcher.disconnect()
   })
 
-  let started = false
   $effect(() => {
-    if (!input || started) return
-    started = true
-    if (!untrack(() => selected)) return
-    input.focus()
-    input.act((tx) => tx.select({ anchor: { path: [], gap: 0 }, head: { path: [], gap: tx.state.root.length } }))
+    if (!place) return
+    boxes.set(place, {
+      focus: async (all) => {
+        live = true
+        await tick()
+        input?.focus()
+        input?.act((tx) => {
+          const end = { path: [], gap: tx.state.root.length }
+          tx.select(all ? { anchor: { path: [], gap: 0 }, head: end } : end)
+        })
+      },
+      inFraction: (key) => {
+        const slot = input?.state.selection.head.path[0]?.slot
+        return slot === (key === 'ArrowDown' ? 'numerator' : 'denominator')
+      },
+    })
   })
 
   function onpaste(event: ClipboardEvent) {
