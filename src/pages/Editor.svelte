@@ -1,8 +1,8 @@
 <script lang="ts">
   // The editor: a bar across the top (back, the title, the activity settings, sharing) over
   // the problem set, on a sheet in the middle. The button joined to New problems slides the
-  // randomization settings in from the right: how many problems, and what makes them. With
-  // Randomize per student on (there and in the activity settings) the problems are only an example,
+  // randomization settings in from the right: what makes the problems. With Randomize per
+  // student on (in the bar and the activity settings) the problems are only an example,
   // so they're gray and can't be edited, and
   // turning it on opens the panel.
   // Every change is saved as it happens. Changing a randomization setting or
@@ -209,6 +209,9 @@
   /** How long settings take to open under their switch: at once with reduced motion. */
   const slideTime = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
 
+  /** The number types whose settings are showing. Turning a type on doesn't open it. */
+  const openForms: Record<Form, boolean> = $state({ fraction: false, mixed: false, whole: false, decimal: false })
+
   function setForm(form: Form, on: boolean) {
     if (!ca) return
     setComparePlan({ forms: { ...ca.plan.forms, [form]: on } })
@@ -216,7 +219,14 @@
 
   function setCompareRange(key: 'denominators' | 'mixedDenominators' | 'places' | 'between', from: number, to: number) {
     const limits = key === 'places' ? PLACES_LIMITS : key === 'between' ? BETWEEN_LIMITS : COMPARE_DENOMINATOR_LIMITS
-    setComparePlan({ [key]: fitRange([from, to], limits) })
+    const range = fitRange([from, to], limits)
+    const form = key === 'places' ? 'decimal' : key === 'mixedDenominators' ? 'mixed' : 'fraction'
+    if (ca && key !== 'between' && !ca.plan.forms[form]) {
+      // No problem uses a number type that's off, so the problems stay.
+      ca.plan = { ...ca.plan, [key]: range }
+      resetKey += 1
+      save()
+    } else setComparePlan({ [key]: range })
   }
 
   function setNumberCount(n: number) {
@@ -472,11 +482,11 @@
   </div>
 {/snippet}
 
-{#snippet switchRow(tip: Tip, name: string, short: string, on: boolean, set: (on: boolean) => void, disabled = false, id = `setting-${tip}`)}
+{#snippet switchRow(tip: Tip, name: string, short: string, on: boolean, set: (on: boolean) => void, disabled = false)}
   <div class="switch-row" class:off={disabled}>
     <label class="switch-box">
       <input
-        {id}
+        id={`setting-${tip}`}
         type="checkbox"
         role="switch"
         checked={on}
@@ -486,16 +496,51 @@
       <span class="switch" aria-hidden="true"></span>
     </label>
     <span class="setting-text">
-      <span class="setting-name"><label for={id}>{name}</label>{@render info(tip, name)}</span>
+      <span class="setting-name"><label for={`setting-${tip}`}>{name}</label>{@render info(tip, name)}</span>
       <span class="short">{short}</span>
     </span>
   </div>
 {/snippet}
 
-<!-- In the activity settings and the randomization settings, which can both be open. -->
-{#snippet perStudentRow(id: string)}
-  {@const on = !!activity?.perStudent}
-  {@render switchRow('perStudent', 'Randomize per student', 'Different problems for each.', on, setPerStudent, false, id)}
+<!-- How many problems, in the bar and in the activity settings. -->
+{#snippet countBox(id: string)}
+  {#if activity}
+    <span class="count">
+      <input
+        {id}
+        class="box"
+        type="number"
+        inputmode="numeric"
+        min="1"
+        max={MAX_PROBLEMS}
+        value={activity.problems.length}
+        onfocus={(event) => event.currentTarget.select()}
+        onchange={(event) => typeCount(event.currentTarget)}
+        onkeydown={(event) => {
+          if (event.key === 'Enter') typeCount(event.currentTarget)
+          const by = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0
+          if (!by) return
+          event.preventDefault()
+          stepCount(event.currentTarget, by)
+        }}
+      />
+      <!-- Only while the box is selected, and pressing one keeps it selected. The keyboard has ↑ and ↓. -->
+      {#each [1, -1] as by (by)}
+        <button
+          type="button"
+          class="arrow"
+          class:down={by < 0}
+          tabindex="-1"
+          aria-hidden="true"
+          onpointerdown={(event) => event.preventDefault()}
+          onmousedown={(event) => event.preventDefault()}
+          onclick={(event) => stepCount(event.currentTarget.parentElement!.querySelector('input')!, by)}
+        >
+          <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
+        </button>
+      {/each}
+    </span>
+  {/if}
 {/snippet}
 
 <!-- What the problems are: changing one makes a new set. -->
@@ -506,47 +551,6 @@
       <button type="button" class="close" aria-label="Close randomization settings" onclick={closePanel}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
-    </div>
-    <div class="group">
-      <div class="count-row">
-        <label class="setting-name" for="problem-count">Problems per student</label>
-        <span class="count">
-          <input
-            id="problem-count"
-            class="box"
-            type="number"
-            inputmode="numeric"
-            min="1"
-            max={MAX_PROBLEMS}
-            value={activity.problems.length}
-            onfocus={(event) => event.currentTarget.select()}
-            onchange={(event) => typeCount(event.currentTarget)}
-            onkeydown={(event) => {
-              if (event.key === 'Enter') typeCount(event.currentTarget)
-              const by = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0
-              if (!by) return
-              event.preventDefault()
-              stepCount(event.currentTarget, by)
-            }}
-          />
-          <!-- Only while the box is selected, and pressing one keeps it selected. The keyboard has ↑ and ↓. -->
-          {#each [1, -1] as by (by)}
-            <button
-              type="button"
-              class="arrow"
-              class:down={by < 0}
-              tabindex="-1"
-              aria-hidden="true"
-              onpointerdown={(event) => event.preventDefault()}
-              onmousedown={(event) => event.preventDefault()}
-              onclick={(event) => stepCount(event.currentTarget.parentElement!.querySelector('input')!, by)}
-            >
-              <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
-            </button>
-          {/each}
-        </span>
-      </div>
-      {@render perStudentRow('panel-perStudent')}
     </div>
     <p class="help">Changing one of these makes new problems.</p>
     <div class="group last">
@@ -583,18 +587,31 @@
             {#each FORMS as form (form)}
               {@const on = ca.plan.forms[form]}
               <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
-                <h4>
-                  <label class="form-head">
-                    <input type="checkbox" checked={on} onchange={(event) => setForm(form, event.currentTarget.checked)} />
-                    {@render formGlyph(form)}
-                    {FORM_LABELS[form]}
-                  </label>
-                </h4>
-                <!-- Whole numbers have no settings of their own. -->
-                {#if on && form !== 'whole'}
+                <div class="form-top">
+                  <h4>
+                    <label class="form-head">
+                      <input type="checkbox" checked={on} onchange={(event) => setForm(form, event.currentTarget.checked)} />
+                      {@render formGlyph(form)}
+                      {FORM_LABELS[form]}
+                    </label>
+                  </h4>
+                  <button
+                    type="button"
+                    class="form-open"
+                    aria-label={`${FORM_LABELS[form]} settings`}
+                    aria-expanded={openForms[form]}
+                    onclick={() => (openForms[form] = !openForms[form])}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+                  </button>
+                </div>
+                {#if openForms[form]}
                   <div class="form-settings" transition:slide={{ duration: slideTime() }}>
                     {#if form === 'decimal'}
                       {@render rangeRow('places', 'Decimal places', (from, to) => setCompareRange('places', from, to), ca.plan.places, PLACES_LIMITS)}
+                    {:else if form === 'whole'}
+                      <!-- They have no settings of their own. -->
+                      <p class="help">Any from {ca.plan.between.join(' to ').replaceAll('-', '−')}, set by Numbers between.</p>
                     {:else}
                       {@const key = form === 'mixed' ? 'mixedDenominators' : 'denominators'}
                       {@render rangeRow('strips', 'Denominator', (from, to) => setCompareRange(key, from, to), ca.plan[key], COMPARE_DENOMINATOR_LIMITS)}
@@ -664,6 +681,24 @@
           bind:value={activity.title}
           oninput={save}
         />
+        <!-- Both are in the activity settings too. -->
+        <div class="quick">
+          <label class="switch-row">
+            <input
+              id="bar-perStudent"
+              type="checkbox"
+              role="switch"
+              checked={activity.perStudent}
+              onchange={(event) => setPerStudent(event.currentTarget.checked)}
+            />
+            <span class="switch" aria-hidden="true"></span>
+            <span class="setting-name">Randomize<span class="extra">{' '}per student</span></span>
+          </label>
+          <div class="count-row">
+            <label class="setting-name" for="bar-count">Problems<span class="extra">{' '}per student</span></label>
+            {@render countBox('bar-count')}
+          </div>
+        </div>
         <div class="actions">
           <button type="button" class="btn-ghost" title="Activity settings" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"
@@ -952,7 +987,17 @@
       <Modal title="Activity settings" closeLabel="Close settings" onclose={() => (showSettings = false)}>
         <div class="settings">
           <div class="group">
-            {@render perStudentRow('setting-perStudent')}
+            {@render switchRow(
+              'perStudent',
+              'Randomize per student',
+              'Different problems for each.',
+              activity.perStudent,
+              setPerStudent,
+            )}
+            <div class="count-row">
+              <label class="setting-name" for="setting-count">Problems per student</label>
+              {@render countBox('setting-count')}
+            </div>
           </div>
           {#if fa}
           <fieldset class="group choice">
@@ -1175,6 +1220,33 @@
     outline: none;
     border-color: var(--go);
     background: #fff;
+  }
+
+  .quick {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-right: 8px;
+  }
+
+  .quick .switch-row {
+    position: relative;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  .quick .switch {
+    margin: 0;
+  }
+
+  .quick .count-row {
+    gap: 10px;
+  }
+
+  .quick .setting-name {
+    white-space: pre;
   }
 
   .actions {
@@ -1487,6 +1559,27 @@
     }
   }
 
+  /* A shorter bar as the window narrows: shorter names first, then icons for the buttons. */
+  @media (width <= 1480px) {
+    .topbar .extra {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
+  @media (901px <= width <= 1300px) or (width <= 600px) {
+    .topbar .label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
   /* No room for the drawer: its settings go on the sheet, and the page scrolls. */
   @media (max-width: 900px) {
     .topbar {
@@ -1497,7 +1590,12 @@
 
     .title {
       order: 1;
-      flex-basis: 100%;
+      flex-basis: calc(100% - 370px);
+    }
+
+    .quick {
+      order: 1;
+      margin: 0;
     }
 
     .actions {
@@ -1518,14 +1616,16 @@
   }
 
   @media (max-width: 600px) {
-    .topbar .label {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
+    .title,
+    .quick {
+      flex-basis: 100%;
+    }
+
+    .quick {
+      justify-content: space-between;
     }
   }
+
 
   .card {
     border: 1px solid #2b2b3a1f;
@@ -2092,8 +2192,58 @@
     cursor: pointer;
   }
 
+  /* The name turns the type on or off; the arrow opens its settings. */
+  .form-top {
+    display: flex;
+  }
+
+  .form-top h4 {
+    flex: 1;
+  }
+
+  .form-open {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    padding: 0;
+    border: none;
+    border-radius: 10px;
+    background: none;
+    color: var(--ink-soft);
+  }
+
+  .form-open:hover {
+    color: var(--ink);
+  }
+
+  .form-open svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: rotate 0.18s;
+  }
+
+  .form-open[aria-expanded='true'] svg {
+    rotate: -90deg;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .form-open svg {
+      transition: none;
+    }
+  }
+
   .form-settings {
     padding: 4px 12px 12px;
+  }
+
+  /* Room for the ⓘ on a phone. */
+  .inside .form-settings .box {
+    width: 46px;
   }
 
   .glyph {
