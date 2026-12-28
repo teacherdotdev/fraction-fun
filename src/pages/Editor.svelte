@@ -1,7 +1,7 @@
 <script lang="ts">
   // The editor: a bar across the top (back, the title, sharing), a summary of the activity on
-  // the right, and its problems on a sheet in the middle. Add bulk slides a panel in from
-  // the left and turns into Insert where it is: the panel's settings make
+  // the left, and its problems on a sheet in the middle. Add bulk slides a panel in from
+  // the left, over the summary, and turns into Insert where it is: the panel's settings make
   // problems, which show in the sheet, highlighted, and only
   // join the set when they're inserted. With Randomize per student on, the same panel holds
   // the settings every student's problems are made from, and the sheet shows an example of
@@ -132,7 +132,7 @@
   /** How many problems to add at once. */
   let addCount = $state(SET_SIZE)
 
-  /** The panel at the left of the window: Add problems, or the randomization settings. */
+  /** The panel over the summary: Add problems, or the randomization settings. */
   let panelOpen = $state(untrack(() => !!activity?.perStudent))
   let panelButton: HTMLButtonElement | undefined = $state()
   let scroller: HTMLElement | undefined = $state()
@@ -1014,7 +1014,7 @@
     {/snippet}
 
     <div class="work" class:open={panelOpen}>
-      <section class="summary" aria-label="About this activity">
+      <section class="summary" aria-label="About this activity" inert={panelOpen && !narrow.current}>
         <div class="summary-part">
           <h2>Activity instructions</h2>
           <StudentSteps {activity} />
@@ -1042,7 +1042,7 @@
         </div>
       </section>
 
-      <!-- Slides in from the window's left edge. The sheet makes room on that side only. -->
+      <!-- Slides in from the window's left edge, over the summary. -->
       {#if !narrow.current}
         <aside class="drawer" aria-labelledby="panel-title" inert={!panelOpen}>
           <div class="make">{@render randomization()}</div>
@@ -1265,9 +1265,12 @@
               Randomization settings
             </button>
           {:else}
+            <!--
+              Add bulk turns into Insert, and Import into Cancel, so the mouse can stay where it is.
+              The second click of a double click on Add bulk neither inserts nor cancels.
+            -->
             {#if panelOpen}
-              <p role="status">{importNote}</p>
-              <button type="button" class="btn-ghost" onclick={closePanel}>Cancel</button>
+              <button type="button" class="btn-ghost" onclick={(event) => event.detail > 1 || closePanel()}>Cancel</button>
             {:else}
               <button type="button" class="btn-ghost" disabled={!room} aria-haspopup="dialog" onclick={() => (showImport = true)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"
@@ -1275,12 +1278,7 @@
                 >
                 Import
               </button>
-              <p role="status">{importNote || `or paste problems, one per line, like ${IMPORT_EXAMPLES[activity.kind]}`}</p>
             {/if}
-            <!--
-              One button that turns from Add bulk into Insert, so the mouse can stay where it is.
-              A double click only opens the panel.
-            -->
             <button
               type="button"
               class="btn-primary"
@@ -1299,6 +1297,7 @@
                 Add bulk
               {/if}
             </button>
+            <p role="status">{importNote || (panelOpen ? '' : `or paste problems, one per line, like ${IMPORT_EXAMPLES[activity.kind]}`)}</p>
           {/if}
         </div>
       </section>
@@ -1571,21 +1570,23 @@
   }
 
   /*
-    The sheet in the middle, and the summary to its right. The panel opens on the left, and the
-    sheet's left side moves in as far as it needs: its right side, with Add bulk, stays put.
+    The summary and the sheet, in the middle of the window together. The panel covers the
+    summary, and where that isn't enough room the sheet's left side moves in: its right side
+    stays put.
   */
   .work {
-    --drawer: clamp(364px, 28vw, 440px);
-    --right: max(296px, (100vw - 780px) / 2);
-    --left: max(28px, 100vw - 780px - var(--right));
+    /* The summary is 268px without the space before it, and the sheet 780px at most. */
+    --side: max(28px, (100vw - 1048px) / 2);
+    --left: calc(268px + var(--side));
+    --drawer: clamp(364px, var(--left) - 28px, 440px);
     display: grid;
-    grid-template-columns: var(--left) minmax(0, 1fr) var(--right);
+    grid-template-columns: var(--left) minmax(0, 1fr) var(--side);
     align-items: start;
     transition: grid-template-columns 0.25s ease-out;
   }
 
   .work.open {
-    grid-template-columns: max(var(--left), var(--drawer) + 28px) minmax(0, 1fr) var(--right);
+    grid-template-columns: max(var(--left), var(--drawer) + 28px) minmax(0, 1fr) var(--side);
   }
 
   .work > * {
@@ -1599,13 +1600,23 @@
   .summary {
     display: grid;
     gap: 16px;
-    grid-column: 3;
+    grid-column: 1;
+    justify-self: end;
     justify-items: start;
     box-sizing: border-box;
     width: 296px;
     max-height: calc(100dvh - 64px - 60px);
     padding: 44px 20px 12px 28px;
     overflow-y: auto;
+    transition:
+      opacity 0.2s,
+      visibility 0.2s;
+  }
+
+  /* Out of sight behind the panel, which can be narrower than the space it's in. */
+  .open .summary {
+    opacity: 0;
+    visibility: hidden;
   }
 
   .summary h2 {
@@ -1740,6 +1751,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .work,
+    .summary,
     .drawer {
       transition: none;
     }
@@ -1766,11 +1778,10 @@
     margin-left: auto;
   }
 
-  /* Under them: the ways to add several at once. Add bulk, and Insert in its place, are always at the right end. */
+  /* Under them: the ways to add several at once. */
   .sheet-foot {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
     gap: 10px;
     margin: 0 -28px;
     padding: 14px 28px;
@@ -2175,6 +2186,11 @@
     .work > * {
       grid-row: auto;
       grid-column: 1;
+    }
+
+    .open .summary {
+      opacity: 1;
+      visibility: visible;
     }
 
     .summary {
@@ -2897,13 +2913,8 @@
     }
 
     .sheet-foot p {
-      order: 1;
       flex-basis: 100%;
       margin: 0;
-    }
-
-    .sheet-foot > button:has(+ p) {
-      margin-right: auto;
     }
 
     .sheet-foot p:empty {
