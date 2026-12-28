@@ -6,7 +6,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { CompareActivity } from '../lib/activity'
-  import { formatNumber, lineRange, parseCompareRow, signFor, valueOf, type Comparing } from '../lib/compare'
+  import { formatNumber, lineRange, parseCompareRow, valueOf, type Comparing } from '../lib/compare'
   import { BAR_COLOR } from '../lib/product'
   import FractionLine from './FractionLine.svelte'
 
@@ -19,18 +19,18 @@
 
   let { activity, first = false, onclose }: Props = $props()
 
-  const SLIDES = ['What students do', 'Tip: signs decide what students compare']
+  const SLIDES = ['What students do', 'Tip: use signs to have students compare']
 
   const STEPS = [
     { title: 'Build each number', text: 'Students cut a bar into equal parts and shade them to show the number.' },
     { title: 'Graph each number', text: 'The end of the shading marks its point on the number line. Students type its name.' },
-    { title: 'Compare the numbers', text: 'Students pick two points on the line, then choose <, = or >.' },
+    { title: 'Compare the numbers', text: 'Students pick numbers from the line, then choose <, = or >.' },
   ]
 
   /** The same numbers both times, one of each type. */
   const WAYS = [
-    { name: 'Just plotting', text: '1/2, 0.5, 1 1/4, 2' },
-    { name: 'Plotting and comparing', text: '1/2 = 0.5, 1 1/4 < 2' },
+    { name: 'With commas', text: '1/2, 0.5, 2', does: 'Students plot the numbers.' },
+    { name: 'With signs', text: '1/2 = 0.5 < 2', does: 'Students plot the numbers, then compare them.' },
   ].map((way) => ({ ...way, problem: parseCompareRow(way, true)! }))
 
   let dialog: HTMLDialogElement
@@ -147,42 +147,31 @@
           </ol>
         {:else}
           <div class="ways">
-            {#each WAYS as { name, text, problem } (name)}
+            {#each WAYS as { name, text, does, problem } (name)}
               {@const line = dots(problem)}
               <section class="way" aria-label={name}>
                 <h3>{name}</h3>
-                <div>
-                  <h4>You type</h4>
-                  <div class="typed"><FractionLine {text} /></div>
+                <div class="typed" role="img" aria-label={text}>
+                  {#each text.split(/ ([<=>]) /) as piece, i (i)}{#if i % 2}<i>{piece}</i>{:else}<FractionLine text={piece} />{/if}{/each}
                 </div>
-                <div>
-                  <h4>Students plot</h4>
-                  <div class="number-line" style:--rows={line.rows}>
-                    <span class="end" style:left="0">{line.from}</span>
-                    <span class="end" style:left="100%">{line.to}</span>
-                    {#each line.placed as dot (dot.name)}
-                      <span class="dot" style:left={`${dot.at}%`}></span>
-                      <span class="name" style:left={`${dot.at}%`} style:--row={dot.row}><FractionLine text={dot.name} /></span>
-                    {/each}
+                <p>{does}</p>
+                <div class="number-line" style:--rows={line.rows}>
+                  <span class="end" style:left="0">{line.from}</span>
+                  <span class="end" style:left="100%">{line.to}</span>
+                  {#each line.placed as dot (dot.name)}
+                    <span class="dot" style:left={`${dot.at}%`}></span>
+                    <span class="name" style:left={`${dot.at}%`} style:--row={dot.row}><FractionLine text={dot.name} /></span>
+                  {/each}
+                </div>
+                {#each problem.comparisons as chain (chain.join())}
+                  <!-- The signs are the students' to choose. -->
+                  <div class="sentence">
+                    {#each chain as n, i (n)}{#if i}<i>?</i>{/if}<FractionLine text={formatNumber(problem.numbers[n])} />{/each}
                   </div>
-                </div>
-                <div>
-                  <h4>Students compare</h4>
-                  <div class="pairs">
-                    {#each problem.comparisons.map((chain) => chain.map((n) => problem.numbers[n])) as [a, b] (formatNumber(a))}
-                      <span class="pair"><FractionLine text={formatNumber(a)} /><i>{signFor(a, b)}</i><FractionLine text={formatNumber(b)} /></span>
-                    {:else}
-                      <span class="nothing">Nothing</span>
-                    {/each}
-                  </div>
-                </div>
+                {/each}
               </section>
             {/each}
           </div>
-          <ul>
-            <li><span><FractionLine text="1/2 < 0.75, 2" /></span> does both: students compare the first two and only plot the 2.</li>
-            <li><span><FractionLine text="1/2 < 0.75 < 2" /></span> is one longer comparison, which students build all at once.</li>
-          </ul>
         {/if}
         {#if !activity.compare}
           <p>Compare numbers is off in this activity’s settings, so here students only plot the numbers.</p>
@@ -342,7 +331,7 @@
     align-content: safe center;
     gap: 16px;
     box-sizing: border-box;
-    min-height: min(478px, 100dvh - 180px);
+    min-height: min(366px, 100dvh - 180px);
     padding: 6px 24px 4px;
     overflow-y: auto;
   }
@@ -359,12 +348,6 @@
     gap: 9px;
     margin: 0;
     font: 700 17px/1.25 var(--font);
-  }
-
-  h4 {
-    margin: 0 0 6px;
-    color: var(--ink-soft);
-    font: 500 13px/1.3 var(--font);
   }
 
   .steps,
@@ -471,67 +454,45 @@
     background: var(--bg);
   }
 
+  .way p {
+    color: var(--ink);
+  }
+
   .typed {
     display: flex;
     align-items: center;
+    gap: 10px;
     box-sizing: border-box;
-    min-height: 54px;
+    min-height: 56px;
     padding: 4px 14px;
     border: 2px solid #2b2b3a1f;
     border-radius: 12px;
     background: #fff;
-    font: 600 19px/1.2 var(--font);
+    font: 600 21px/1.2 var(--font);
   }
 
-  .pairs {
+  .sentence {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    min-height: 46px;
-  }
-
-  .pair {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
+    justify-self: center;
+    gap: 10px;
     box-sizing: border-box;
-    min-height: 46px;
-    padding: 4px 14px;
+    min-height: 48px;
+    padding: 4px 16px;
     border-radius: 10px;
     background: #fff;
-    font: 600 18px/1 var(--font);
+    font: 600 19px/1 var(--font);
   }
 
-  .pair i {
+  .typed i,
+  .sentence i {
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     border-radius: 7px;
     background: #ffd23f;
     font-style: normal;
-  }
-
-  .nothing {
-    font: 600 17px/1 var(--font);
-  }
-
-  ul {
-    display: grid;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    color: var(--ink-soft);
-    font: 400 15px/1.45 var(--font-text);
-  }
-
-  ul span {
-    display: inline-block;
-    vertical-align: middle;
-    color: var(--ink);
-    font: 600 16px/1.2 var(--font);
   }
 
   @media (max-width: 700px) {

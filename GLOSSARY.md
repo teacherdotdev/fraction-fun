@@ -43,7 +43,7 @@ The button under the problems, and the panel it slides in from the left, over th
 _Avoid_: New problems, generate, replace
 
 **Help** (in the editor):
-The button beside the activity instructions, for Comparing numbers so far, and the two slides it opens: what students do, in pictures (build each number, graph it, compare); and a tip that sets two problems with the same numbers side by side, "1/2, 0.5, 1 1/4, 2", which students only plot, and "1/2 = 0.5, 1 1/4 < 2", which they plot and compare. It opens by itself once, on the first activity of its kind a teacher makes.
+The button beside the activity instructions, for Comparing numbers so far, and the two slides it opens: what students do, in pictures (build each number, graph it, compare); and a tip that sets two problems with the same numbers side by side, "1/2, 0.5, 2", which students only plot, and "1/2 = 0.5 < 2", which they plot and compare. It opens by itself once, on the first activity of its kind a teacher makes.
 _Avoid_: Tutorial, tour, onboarding
 
 **Keyboard** (in the editor):
