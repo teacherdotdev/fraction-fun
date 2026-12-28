@@ -1,7 +1,8 @@
 <script lang="ts">
   // The editor: a bar across the top (back, the title, sharing), a summary of the activity on
-  // the left, and its problems on a sheet in the middle. Add problems slides a panel in from
-  // the right: its settings make problems, which show in the sheet, highlighted, and only
+  // the left, and its problems on a sheet in the middle. Add bulk slides a panel in from
+  // the right, and the sheet moves over the summary to make room: the panel's settings make
+  // problems, which show in the sheet, highlighted, and only
   // join the set when they're inserted. With Randomize per student on, the same panel holds
   // the settings every student's problems are made from, and the sheet shows an example of
   // them in place of the teacher's own problems, which are kept.
@@ -506,9 +507,11 @@
     save()
   }
 
+  /** The panel stays open if it is, with the same new problems, or all it asks for if they didn't all fit. */
   function removeAll() {
     if (!activity) return
     activity.problems = []
+    if (panelOpen && made.length < addCount) remake()
     spare = []
     importNote = ''
     askRemoveAll = false
@@ -550,7 +553,6 @@
   // ——— the summary ———
 
   const ICONS = {
-    list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
     different: 'M4 7h3l9 10h4M17.5 14.5L20 17l-2.5 2.5M4 17h3l2.5-2.8M13 9.8L16 7h4M17.5 4.5L20 7l-2.5 2.5',
     same: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19.5a6 6 0 0 1 12 0M16 5.3a3 3 0 0 1 0 5.4M18 14.2a6 6 0 0 1 3 5.3',
     item: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
@@ -562,12 +564,15 @@
     watch: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5v7l6-3.5z',
   }
 
+  const countText = $derived.by(() => {
+    const count = activity?.problems.length ?? 0
+    return `${count} problem${count === 1 ? '' : 's'}${activity?.perStudent ? ' for each student' : ''}`
+  })
+
   /** Each of the activity's settings as a sentence. */
   const facts = $derived.by(() => {
     if (!activity) return []
-    const count = activity.problems.length
     const out: { icon: keyof typeof ICONS; text: string }[] = [
-      { icon: 'list', text: `${count} problem${count === 1 ? '' : 's'}${activity.perStudent ? ' for each student' : ''}` },
       activity.perStudent
         ? { icon: 'different', text: 'Every student gets different problems' }
         : { icon: 'same', text: 'Every student gets the same problems' },
@@ -1008,9 +1013,8 @@
       </header>
     {/snippet}
 
-    <div class="layout" class:open={panelOpen}>
-      <div class="work">
-      <section class="summary" aria-label="About this activity">
+    <div class="work" class:open={panelOpen}>
+      <section class="summary" aria-label="About this activity" inert={panelOpen && !narrow.current}>
         <div class="summary-part">
           <h2>Activity instructions</h2>
           <StudentSteps {activity} />
@@ -1038,29 +1042,12 @@
         </div>
       </section>
 
-      <section class="card problems" aria-label="Problems">
+      <section class="card problems" aria-labelledby="problems-title">
         <div class="sheet-head">
-          {#if activity.perStudent}
-            <button type="button" class="btn-ghost" aria-expanded={panelOpen} bind:this={panelButton} onclick={() => (panelOpen ? closePanel() : openPanel())}>
-              Randomization settings
-            </button>
-          {:else}
-            {#if activity.problems.length}
-              <button type="button" class="quiet start" onclick={() => (askRemoveAll = true)}>Remove all</button>
-            {/if}
-            <button type="button" class="quiet" disabled={!room} onclick={add}>Write <span class="wide">your own</span><span class="slim">one</span></button>
-            <button
-              type="button"
-              class="btn-primary"
-              aria-label="Add problems"
-              aria-expanded={panelOpen}
-              disabled={!room}
-              bind:this={panelButton}
-              onclick={() => (panelOpen ? closePanel() : openPanel())}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-              <span>Add<span class="roomy">&nbsp;problems</span></span>
-            </button>
+          <h2 id="problems-title">Problem Set</h2>
+          <span class="count">{countText}</span>
+          {#if !activity.perStudent && activity.problems.length}
+            <button type="button" class="btn-ghost" aria-haspopup="dialog" onclick={() => (askRemoveAll = true)}>Clear</button>
           {/if}
         </div>
         <div class="sheet-scroll" bind:this={scroller}>
@@ -1077,7 +1064,7 @@
           <button type="button" class="empty" onclick={openPanel}>
             <span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></span>
             <strong>Add your first problems</strong>
-            <span>Choose what they’re like and insert a few at once, or write your own.</span>
+            <span>Choose what they’re like and insert a few at once.</span>
           </button>
         {:else if activity.problems.length && !ready}
           <p class="no-link" role="status">Fix the marked problems to get a student link.</p>
@@ -1253,14 +1240,35 @@
           <!-- What Insert would add. -->
           {#each made as row, i (i)}{@render madeRow(row, activity.problems.length + i + 1)}{/each}
         </ol>
+        {#if !made.length}
+          <button type="button" class="quiet write" disabled={!room} onclick={add}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            Write your own
+          </button>
+        {/if}
         {/if}
         </div>
         <!-- No room beside the sheet: the panel opens under the problems, where it adds them. -->
         {#if narrow.current && panelOpen}
           <div class="make inside" transition:slide={{ duration: slideTime() }}>{@render randomization()}</div>
         {/if}
-        {#if !activity.perStudent}
-          <div class="sheet-foot">
+        <div class="sheet-foot">
+          {#if activity.perStudent}
+            <button type="button" class="btn-ghost" aria-expanded={panelOpen} bind:this={panelButton} onclick={() => (panelOpen ? closePanel() : openPanel())}>
+              Randomization settings
+            </button>
+          {:else}
+            <button
+              type="button"
+              class="btn-primary"
+              aria-expanded={panelOpen}
+              disabled={!room}
+              bind:this={panelButton}
+              onclick={() => (panelOpen ? closePanel() : openPanel())}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              Add bulk
+            </button>
             <button type="button" class="btn-ghost" disabled={!room} aria-haspopup="dialog" onclick={() => (showImport = true)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"
                 ><path d="M12 13v8M8 17l4-4 4 4M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" /></svg
@@ -1268,12 +1276,11 @@
               Import
             </button>
             <p role="status">{importNote || `or paste problems, one per line, like ${IMPORT_EXAMPLES[activity.kind]}`}</p>
-          </div>
-        {/if}
+          {/if}
+        </div>
       </section>
-      </div>
 
-      <!-- Slides in from the window's right edge, and the rest moves over to make room. -->
+      <!-- Slides in from the window's right edge, and the sheet moves over the summary to make room. -->
       {#if !narrow.current}
         <aside class="drawer" aria-labelledby="panel-title" inert={!panelOpen}>
           <div class="make">{@render randomization()}</div>
@@ -1547,36 +1554,57 @@
     font: 400 14px/1.45 var(--font-text);
   }
 
-  .layout {
-    /* Narrower where the sheet would have to shrink for it. */
-    --drawer: clamp(364px, 100vw - 836px, 440px);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 0px;
-    align-items: start;
-    transition: grid-template-columns 0.25s ease-out;
-  }
-
-  .layout.open {
-    grid-template-columns: minmax(0, 1fr) var(--drawer);
-  }
-
-  /* The summary and the sheet: the sheet in the middle while there's room to its right. */
+  /*
+    The summary and the sheet, in the middle while there's room on both sides. With the panel
+    open the sheet is in the middle of what's left, over the summary, which stays where it was.
+  */
   .work {
+    /* Narrower where the sheet would have to shrink for it. */
+    --drawer: clamp(364px, 100vw - 868px, 440px);
     display: grid;
     grid-template-columns: minmax(296px, 1fr) minmax(0, 780px) minmax(28px, 1fr);
     align-items: start;
+    transition:
+      grid-template-columns 0.25s ease-out,
+      padding-right 0.25s ease-out;
+  }
+
+  .work.open {
+    /* Clear of the help button, in the window's corner. */
+    grid-template-columns: minmax(60px, 1fr) minmax(0, 780px) minmax(28px, 1fr);
+    padding-right: var(--drawer);
+  }
+
+  .work > * {
+    grid-row: 1;
+  }
+
+  .problems {
+    grid-column: 2;
+    z-index: 1;
   }
 
   .summary {
     display: grid;
     gap: 16px;
-    justify-self: end;
+    grid-column: 1;
+    /* Up against the sheet as it is with the panel closed. */
+    margin-left: max(0px, (100vw - 780px) / 2 - 296px);
     justify-items: start;
     box-sizing: border-box;
     width: 296px;
     max-height: calc(100dvh - 64px - 60px);
     padding: 44px 20px 12px 28px;
     overflow-y: auto;
+    transition:
+      opacity 0.2s,
+      visibility 0.2s;
+  }
+
+  /* Out of sight once the sheet is over it, which can leave some of it showing. */
+  .open .summary {
+    opacity: 0;
+    visibility: hidden;
   }
 
   .summary h2 {
@@ -1665,21 +1693,25 @@
     align-content: start;
   }
 
-  /* As tall as the window under the bar, and as wide as it's in so far, its left side first. */
+  /* As tall as the window under the bar. */
   .drawer {
-    position: sticky;
+    position: fixed;
     top: 64px;
-    min-width: 0;
-    height: calc(100dvh - 64px);
+    right: 0;
+    bottom: 0;
+    z-index: 2;
     display: flex;
-    overflow: hidden;
     background: #fffdf9;
     visibility: hidden;
-    transition: visibility 0.25s;
+    transform: translateX(100%);
+    transition:
+      transform 0.25s ease-out,
+      visibility 0.25s;
   }
 
   .open .drawer {
     visibility: visible;
+    transform: none;
   }
 
   .make {
@@ -1706,7 +1738,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .layout,
+    .work,
+    .summary,
     .drawer {
       transition: none;
     }
@@ -1715,27 +1748,36 @@
   /* Over the problems, always in view. */
   .sheet-head {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
-    gap: 8px 12px;
+    gap: 12px;
+    box-sizing: border-box;
+    min-height: 68px;
     margin: 0 -28px;
     padding: 14px 28px;
     border-bottom: 1px solid #2b2b3a1f;
   }
 
-  /* Under them: another way in, for problems written somewhere else. */
+  .count {
+    color: var(--ink-soft);
+    font: 500 15px/1.2 var(--font-text);
+  }
+
+  .sheet-head .btn-ghost {
+    margin-left: auto;
+  }
+
+  /* Under them: the ways to add several at once. */
   .sheet-foot {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
     margin: 0 -28px;
     padding: 14px 28px;
     border-top: 1px solid #2b2b3a1f;
   }
 
   .sheet-foot p {
-    margin: 0;
+    margin: 0 0 0 4px;
     color: var(--ink-soft);
     font: 500 15px/1.35 var(--font-text);
   }
@@ -1759,12 +1801,22 @@
     opacity: 0.45;
   }
 
-  .slim {
-    display: none;
+  /* At the end of the problems, where the new one goes. */
+  .write {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 7px;
+    margin: -6px 0 0 4px;
   }
 
-  .quiet.start {
-    margin: 0 auto 0 -8px;
+  .write svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
   }
 
   /* The panel's Insert, always in view under its settings. */
@@ -1927,7 +1979,7 @@
     font: 500 14px/1.4 var(--font-text);
   }
 
-  /* No problems yet: everything between the buttons and Import opens Add problems. */
+  /* No problems yet: everything between the header and the foot opens Add problems. */
   .problems > .sheet-scroll:has(.empty) {
     gap: 0;
     padding: 0;
@@ -1940,7 +1992,7 @@
     justify-items: center;
     gap: 6px;
     width: 100%;
-    padding: 40px 24px;
+    padding: 40px 24px 72px;
     border: none;
     border-radius: 0;
     background: none;
@@ -1948,6 +2000,19 @@
     font: 500 15px/1.4 var(--font-text);
     text-align: center;
     cursor: pointer;
+  }
+
+  /* Over the empty area, which is a button all the way across. */
+  .problems > .sheet-scroll:has(.empty) {
+    position: relative;
+  }
+
+  .empty ~ .write {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    margin: 0;
+    transform: translateX(-50%);
   }
 
   .empty .plus {
@@ -2094,15 +2159,26 @@
 
   /* No room for three columns: the summary, the sheet and its panel go one under another, and the page scrolls. */
   @media (max-width: 1100px) {
-    .layout,
-    .layout.open,
-    .work {
+    .work,
+    .work.open {
       grid-template-columns: minmax(0, 1fr);
+      padding-right: 0;
       transition: none;
+    }
+
+    .work > * {
+      grid-row: auto;
+      grid-column: 1;
+    }
+
+    .open .summary {
+      opacity: 1;
+      visibility: visible;
     }
 
     .summary {
       justify-self: stretch;
+      margin-left: 0;
       width: auto;
       max-height: none;
       padding: 24px 20px 0;
@@ -2814,39 +2890,10 @@
     }
   }
 
-  /* A phone, where the buttons over the problems only just fit. */
-  @container (max-width: 380px) {
-    .sheet-head .roomy {
-      display: none;
-    }
-  }
-
-  /* Narrower still, the other long answers do too. */
+  /* Narrower still, the other long answers do too, and the hint goes under its buttons. */
   @container (max-width: 500px) {
-    .sheet-head {
-      gap: 4px;
-    }
-
-    .sheet-head .wide {
-      display: none;
-    }
-
-    .sheet-head .slim {
-      display: inline;
-    }
-
-    .sheet-head .quiet {
-      padding-inline: 6px;
-      font-size: 14px;
-    }
-
-    .sheet-head .quiet.start {
-      margin-left: -6px;
-    }
-
-    .sheet-head .btn-primary {
-      padding-inline: 12px;
-      font-size: 14px;
+    .sheet-foot {
+      flex-wrap: wrap;
     }
 
     .sentence {
