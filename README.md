@@ -7,7 +7,7 @@ Fraction practice that a teacher makes as **activities** and shares with student
 ## Pages
 
 - `/` **Home**: the teacher's activities, saved in this browser, newest first. New activity picks a kind and opens it in the editor; each card's ⋯ menu opens it, copies its student link or deletes it.
-- `/edit/:id` **Editor**: the title over three columns: New problems and Randomize per student, which shows the randomization settings; the problems; and Copy student link, Try it and the QR code over the activity settings (the item or colors, the mode…). Every change saves as it happens.
+- `/edit/:id` **Editor**: a bar across the top (back to the activities, the title, Settings for the item or colors and the mode, Try it, QR code and Copy student link) over the problems, with New problems and Randomize per student, which shows the randomization settings, beside them. While Randomize per student is on the problems are a grayed-out example; editing one offers to turn it off. Every change saves as it happens.
 - `/activity?a=…` the **student page**: the problem set, one problem after another, then an end screen.
 - `/settings` (backup and restore), `/about` and `/privacy`.
 

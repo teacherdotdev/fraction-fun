@@ -1,14 +1,26 @@
 <!--
   The frame for a teacher page (Home, the editor, Settings, About, Privacy): it scrolls,
   unlike the student page, with the Fraction Fun box linking home and the teacher.dev
-  corners scrolling with it.
+  corners scrolling with it. The editor gives a bar of its own instead of the brand.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import BrandBox from './BrandBox.svelte'
+  import HelpButton from './HelpButton.svelte'
   import SiteChrome from './SiteChrome.svelte'
 
-  let { title, wide = false, full = false, children }: { title: string; wide?: boolean; full?: boolean; children: Snippet } = $props()
+  let {
+    title,
+    wide = false,
+    bar,
+    children,
+  }: {
+    title: string
+    wide?: boolean
+    /** Goes across the top in place of the brand, and the page fills the window under it. */
+    bar?: Snippet
+    children: Snippet
+  } = $props()
 </script>
 
 <svelte:head>
@@ -17,11 +29,19 @@
 
 <div class="scroller">
   <div class="page">
-    <BrandBox href="/" scrolls />
-    <main class:wide class:full>
-      {@render children()}
-    </main>
-    <SiteChrome scrolls />
+    {#if bar}
+      {@render bar()}
+      <main class="under-bar">
+        {@render children()}
+      </main>
+      <HelpButton scrolls />
+    {:else}
+      <BrandBox href="/" scrolls />
+      <main class:wide>
+        {@render children()}
+      </main>
+      <SiteChrome scrolls />
+    {/if}
   </div>
 </div>
 
@@ -56,14 +76,15 @@
     max-width: 1120px;
   }
 
-  /* The editor's three columns. */
-  main.full {
-    max-width: 1440px;
-  }
-
   @media (max-width: 520px) {
     main {
       padding-inline: 16px;
     }
+  }
+
+  main.under-bar {
+    display: block;
+    max-width: none;
+    padding: 0;
   }
 </style>

@@ -31,7 +31,7 @@ An activity's problems, worked one after another in order, with "Problem 3 of 5"
 _Avoid_: Practice set (Digit Drills' word, which keeps a score), quiz, round
 
 **Activity settings**:
-The settings on the right of the editor, under the student link, for the whole activity whatever its problems are: the item, or the square and overlay colors; **Strip labels**; **Compare numbers**; and the mode. Changing one never makes new problems. Each setting, here and in the randomization settings, has only a few words under its name; its ⓘ explains the rest, with a picture.
+The settings in the pop-up the editor's **Settings** button opens, for the whole activity whatever its problems are: the item, or the square and overlay colors; **Strip labels**; **Compare numbers**; and the mode. Changing one never makes new problems. Each setting, here and in the randomization settings, has only a few words under its name; its ⓘ explains the rest, with a picture.
 _Avoid_: Settings (on its own, that's the site's backup page), options
 
 **Randomization settings**:
@@ -40,7 +40,7 @@ New problems makes as many as the activity has now (5 to start with, 20 at most)
 _Avoid_: Problem settings, generator, filters
 
 **Randomize per student**:
-The switch, at the top left of the editor, that gives each student a fresh set of the same size, made from the activity's randomization settings every time they open the link, instead of the teacher's own problems. Turning it on shows the randomization settings.
+The switch, at the top left of the editor, that gives each student a fresh set of the same size, made from the activity's randomization settings every time they open the link, instead of the teacher's own problems. Turning it on shows the randomization settings and grays out the problem set, which is then only an example (how many problems each student gets is still set there). Editing a problem first asks to turn it off.
 _Avoid_: Shuffle, different problems for each student
 
 ### Models

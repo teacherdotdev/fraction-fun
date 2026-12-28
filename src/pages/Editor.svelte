@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The editor: one activity's title, and three columns. On the left, New problems and
-  // Randomize per student, which shows the randomization settings that make the problems; in the middle, the problems; on the
-  // right, sharing (the student link and its QR code) and the activity settings: how
-  // students work it (the item or colors, the mode…).
+  // The editor: a bar across the top (back, the title, the activity settings, sharing) over
+  // the problems, on a sheet in the middle. Beside them, New problems and Randomize per
+  // student, which shows the randomization settings that make the problems. While it's on
+  // the problems are only an example, so they're gray, and editing one offers to turn it off.
   // Every change is saved as it happens. Changing a randomization setting or
   // pressing New problems makes a new set, asking first if the problems were edited by
   // hand; it's always the same size as the set it replaces.
@@ -110,6 +110,42 @@
   /** Shown when the settings allow no problems at all. */
   let nothingFits = $state(false)
   let showQr = $state(false)
+  let showSettings = $state(false)
+
+  // ——— editing while each student gets their own problems ———
+
+  let askEdit = $state(false)
+  /** The box to type in once Randomize per student is off. */
+  let editTarget = $state.raw<HTMLElement | null>(null)
+
+  /** Asks to turn Randomize per student off, remembering the box that was pressed. */
+  function startEdit(event?: MouseEvent) {
+    const boxes = [...(rows?.querySelectorAll<HTMLInputElement>('input') ?? [])]
+    const under = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return !!event && event.clientY >= r.top && event.clientY <= r.bottom && event.clientX >= r.left && event.clientX <= r.right
+    }
+    const row = [...(rows?.children ?? [])].find(under)
+    editTarget = boxes.find(under) ?? row?.querySelector('input') ?? boxes[0] ?? null
+    askEdit = true
+  }
+
+  function keepRandomizing() {
+    editTarget = null
+    askEdit = false
+  }
+
+  function stopRandomizing() {
+    setPerStudent(false)
+    askEdit = false
+  }
+
+  /** One problem fewer for each student. */
+  function removeLast() {
+    if (!activity || activity.problems.length <= 1) return
+    activity.problems.pop()
+    save()
+  }
 
   /** Runs a change that makes a new set, asking first when there are hand edits to lose. */
   function replacing(change: () => void) {
@@ -360,25 +396,6 @@
   }))
 
   const issuesFor = (problem: Problem) => problemIssues(problem)
-
-  /** Sets --room on the two columns: the window's height below where they start. */
-  function fitToWindow(node: HTMLElement) {
-    const fit = () => {
-      const scroller = node.closest('.scroller')
-      const top = node.getBoundingClientRect().top + (scroller?.scrollTop ?? 0)
-      node.style.setProperty('--room', `${Math.max(320, window.innerHeight - top - 24)}px`)
-    }
-    fit()
-    const watch = new ResizeObserver(fit)
-    if (node.parentElement) watch.observe(node.parentElement)
-    window.addEventListener('resize', fit)
-    return {
-      destroy() {
-        watch.disconnect()
-        window.removeEventListener('resize', fit)
-      },
-    }
-  }
 </script>
 
 <!-- What each number type allows, written small: ½ stacked, 1½, 3, 0.5. -->
@@ -474,22 +491,55 @@
     </p>
   </Page>
 {:else}
-  <Page title={`${displayTitle(activity)} · Fraction Fun`} full>
-    <header class="top">
-      <a class="back-icon" href="/" aria-label="Your activities">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-      </a>
-      <input
-        class="title"
-        type="text"
-        placeholder={kind(activity.kind).title}
-        aria-label="Title"
-        maxlength="80"
-        bind:value={activity.title}
-        oninput={save}
-      />
-    </header>
-    <div class="layout" use:fitToWindow>
+  <Page title={`${displayTitle(activity)} · Fraction Fun`}>
+    {#snippet bar()}
+      <header class="topbar">
+        <a class="back" href="/">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+          <span class="label">Activities</span>
+        </a>
+        <input
+          class="title"
+          type="text"
+          placeholder={kind(activity.kind).title}
+          aria-label="Title"
+          maxlength="80"
+          bind:value={activity.title}
+          oninput={save}
+        />
+        <div class="actions">
+          <button type="button" class="btn-ghost" title="Activity settings" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"
+              ><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg
+            >
+            <span class="label">Settings</span>
+          </button>
+          <button type="button" class="btn-ghost" title="Try it" disabled={!link} onclick={() => window.open(link, '_blank', 'noopener')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+            <span class="label">Try it</span>
+          </button>
+          <button type="button" class="btn-ghost" title="QR code" disabled={!link} onclick={() => (showQr = true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"
+              ><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5M20 14v6h-6M20 14h-.5" /></svg
+            >
+            <span class="label">QR code</span>
+          </button>
+          <button type="button" class="btn-primary" disabled={!link} onclick={copyLink}>
+            {#if copied}
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
+              Copied
+            {:else}
+              <svg viewBox="0 0 24 24" aria-hidden="true"
+                ><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></svg
+              >
+              <span>Copy <span class="label">student</span> link</span>
+            {/if}
+          </button>
+        </div>
+      </header>
+    {/snippet}
+
+    <div class="layout">
       <!-- What makes the problems. -->
       <section class="make" aria-labelledby="problems-title">
         <div class="make-head">
@@ -614,10 +664,25 @@
 
       <section class="card problems" aria-label="Problem list">
         {#if activity.perStudent}
-          <p class="help">Each student gets a set like this one, made fresh from the randomization settings.</p>
+          <div class="example">
+            <p>
+              {#if activity.edited}
+                Each student gets their own problems, made from the randomization settings, not these.
+              {:else}
+                Each student gets their own problems. These are an example.
+              {/if}
+            </p>
+            <button type="button" class="btn-ghost" onclick={() => startEdit()}>Edit problems</button>
+          </div>
+        {/if}
+        {#if !ready}
+          <p class="no-link" role="status">Fix the marked problems to get a student link.</p>
         {/if}
 
-        <ol class="rows" bind:this={rows}>
+        <!-- Inert rows let a press through to here; the keyboard has the Edit problems button. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="rows-wrap" class:locked={activity.perStudent} onclick={activity.perStudent ? startEdit : undefined}>
+        <ol class="rows" bind:this={rows} inert={activity.perStudent}>
           {#if fa}
           {#each fa.problems as problem, i (i)}
             {@const issues = issuesFor(problem)}
@@ -792,54 +857,42 @@
             {/each}
           {/if}
         </ol>
-        {#if activity.problems.length < MAX_PROBLEMS}
-          <button type="button" class="add" onclick={add}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            Add a problem
-          </button>
-        {/if}
-        <p class="total">
-          {activity.problems.length}
-          {activity.problems.length === 1 ? 'problem' : 'problems'}{activity.problems.length >= MAX_PROBLEMS
-            ? ', the most an activity can have'
-            : ''}
-        </p>
-      </section>
-
-      <!-- Sharing the activity, and how students work it, whatever the problems are. -->
-      <aside class="card activity">
-        <div class="share" role="group" aria-label="Share">
-          <button type="button" class="btn-primary" disabled={!link} onclick={copyLink}>
-            {#if copied}
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
-              Copied
-            {:else}
-              <svg viewBox="0 0 24 24" aria-hidden="true"
-                ><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></svg
-              >
-              Copy student link
-            {/if}
-          </button>
-          <div class="share-row">
-            <button type="button" class="btn-ghost" disabled={!link} onclick={() => window.open(link, '_blank', 'noopener')}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
-              Try it
+        </div>
+        {#if activity.perStudent}
+          <div class="per-student" role="group" aria-label="Problems per student">
+            <button type="button" aria-label="One fewer" disabled={activity.problems.length <= 1} onclick={removeLast}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
             </button>
-            <button type="button" class="btn-ghost" disabled={!link} onclick={() => (showQr = true)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"
-                ><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5M20 14v6h-6M20 14h-.5" /></svg
-              >
-              QR code
+            <span aria-live="polite"
+              ><strong>{activity.problems.length}</strong>
+              {activity.problems.length === 1 ? 'problem' : 'problems'} per student</span
+            >
+            <button type="button" aria-label="One more" disabled={activity.problems.length >= MAX_PROBLEMS} onclick={add}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
             </button>
           </div>
-          {#if !ready}
-            <p class="no-link" role="status">Fix the marked problems to get a student link.</p>
+        {:else}
+          {#if activity.problems.length < MAX_PROBLEMS}
+            <button type="button" class="add" onclick={add}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              Add a problem
+            </button>
           {/if}
-        </div>
+          <p class="total">
+            {activity.problems.length}
+            {activity.problems.length === 1 ? 'problem' : 'problems'}{activity.problems.length >= MAX_PROBLEMS
+              ? ', the most an activity can have'
+              : ''}
+          </p>
+        {/if}
+      </section>
 
-        <section class="settings" aria-labelledby="settings-title">
-          <h2 id="settings-title">Activity settings</h2>
+    </div>
 
+    <!-- How students work the problems, whatever the problems are. -->
+    {#if showSettings}
+      <Modal title="Activity settings" closeLabel="Close settings" onclose={() => (showSettings = false)}>
+        <div class="settings">
           {#if fa}
           <fieldset class="group choice">
             <legend>Item{@render info('item', 'Item')}</legend>
@@ -916,24 +969,37 @@
               </label>
             </div>
           </fieldset>
-        </section>
-      </aside>
-    </div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn-primary" onclick={() => (showSettings = false)}>Done</button>
+        </div>
+      </Modal>
+    {/if}
+
+    {#if askEdit}
+      <Modal title="Turn off randomizing?" closeLabel="Keep randomizing" returnTo={editTarget} onclose={keepRandomizing}>
+        <p>To edit these problems, every student has to get the same ones. You can turn randomizing back on anytime.</p>
+        <div class="dialog-actions">
+          <button type="button" class="btn-ghost" onclick={keepRandomizing}>Keep randomizing</button>
+          <button type="button" class="btn-primary" onclick={stopRandomizing}>Turn off and edit</button>
+        </div>
+      </Modal>
+    {/if}
+
+    {#if showQr && link}
+      <QrDialog {link} title={displayTitle(activity)} onclose={() => (showQr = false)} />
+    {/if}
+
+    {#if pendingReplace}
+      <Modal title="Replace your problems?" closeLabel="Keep my problems" onclose={keepProblems}>
+        <p>This will replace your problems, including the changes you made by hand.</p>
+        <div class="dialog-actions">
+          <button type="button" class="btn-ghost" onclick={keepProblems}>Keep my problems</button>
+          <button type="button" class="btn-primary" onclick={confirmReplace}>Replace them</button>
+        </div>
+      </Modal>
+    {/if}
   </Page>
-
-  {#if showQr && link}
-    <QrDialog {link} title={displayTitle(activity)} onclose={() => (showQr = false)} />
-  {/if}
-
-  {#if pendingReplace}
-    <Modal title="Replace your problems?" closeLabel="Keep my problems" onclose={keepProblems}>
-      <p>This will replace your problems, including the changes you made by hand.</p>
-      <div class="dialog-actions">
-        <button type="button" class="btn-ghost" onclick={keepProblems}>Keep my problems</button>
-        <button type="button" class="btn-primary" onclick={confirmReplace}>Replace them</button>
-      </div>
-    </Modal>
-  {/if}
 {/if}
 
 {#snippet side(index: number, row: ProductRow, name: keyof ProductRow, label: string, issues: { side: string }[], example = '2/3')}
@@ -990,45 +1056,59 @@
     color: var(--go);
   }
 
-  .top {
+  /* Across the top, staying put as the page scrolls. */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
+    box-sizing: border-box;
+    min-height: 64px;
+    padding: 10px 24px;
+    border-bottom: 1px solid #2b2b3a1f;
+    background: #fffdf9;
   }
 
-  .back-icon {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
+  .back {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px 8px 4px;
+    border-radius: 10px;
     color: var(--go);
+    font: 600 15px/1 var(--font);
+    text-decoration: none;
   }
 
-  .back-icon:hover {
-    background: #1f7ae014;
+  .back:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
-  .back-icon svg {
-    width: 26px;
-    height: 26px;
+  .back svg {
+    width: 18px;
+    height: 18px;
     fill: none;
     stroke: currentColor;
-    stroke-width: 2.6;
+    stroke-width: 2.4;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
 
   .title {
-    flex: 1 1 260px;
+    flex: 1 1 200px;
     min-width: 0;
-    padding: 6px 12px;
-    border: 2px solid transparent;
-    border-radius: 14px;
+    box-sizing: border-box;
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: 10px;
     background: transparent;
     color: var(--ink);
-    font: 800 clamp(22px, 3.4vw, 28px) / 1.2 var(--font);
+    font: 700 20px/1.2 var(--font);
+    text-overflow: ellipsis;
   }
 
   .title::placeholder {
@@ -1046,6 +1126,17 @@
     background: #fff;
   }
 
+  .actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .actions .btn-ghost {
+    padding-inline: 12px;
+  }
+
   .no-link {
     margin: 0;
     color: #a3261f;
@@ -1054,8 +1145,7 @@
 
   .layout {
     display: grid;
-    grid-template-columns: 310px minmax(0, 1fr) 310px;
-    gap: 24px;
+    grid-template-columns: 338px minmax(0, 1fr);
     align-items: start;
   }
 
@@ -1067,11 +1157,29 @@
     align-content: start;
   }
 
+  /* Beside the sheet, holding its place while the page scrolls. It stops short of the window's
+     foot, where the help button is. */
+  .make {
+    position: sticky;
+    top: 64px;
+    box-sizing: border-box;
+    max-height: calc(100dvh - 64px - 60px);
+    padding: 0 4px 12px 28px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .make-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    margin-bottom: -8px;
+    padding: 28px 0 8px;
+    background: var(--bg);
   }
 
   .make-head .dot {
@@ -1089,130 +1197,147 @@
     gap: 2px;
   }
 
+  /* The sheet: the problems, in the middle of the room beside the settings. */
   .problems {
     container-type: inline-size;
-    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: min(780px, 100% - 56px);
+    min-height: calc(100dvh - 64px - 56px);
+    margin: 28px auto;
+    padding: 28px;
+    box-shadow: 0 16px 44px #2b2b3a0f;
   }
 
-  /* How many problems there are, at the foot of the card however few or many. */
+  .problems > :global(*) {
+    flex: none;
+  }
+
+  /* How many problems there are, at the foot of the sheet however few or many. */
   .total {
-    margin: 0;
+    margin: auto 0 0;
     color: var(--ink-soft);
     font: 500 13px/1.3 var(--font-text);
   }
 
-  .share {
-    display: grid;
-    gap: 8px;
-    padding: 20px;
-    border-bottom: 1px solid #2b2b3a1f;
+  /* While each student gets their own, the problems are only an example. */
+  .example {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 10px 10px 10px 16px;
+    border-radius: 10px;
+    background: #eff6fe;
   }
 
-  .share-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+  .example p {
+    flex: 1 1 220px;
+    margin: 0;
+    font: 500 14px/1.4 var(--font-text);
   }
 
-  .share .btn-ghost {
-    padding-inline: 8px;
+  .locked {
+    cursor: pointer;
+  }
+
+  .locked .rows {
+    opacity: 0.5;
+    filter: grayscale(1);
+  }
+
+  .per-student {
+    align-self: start;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 500 15px/1.3 var(--font-text);
+  }
+
+  .per-student button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid #2b2b3a33;
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+  }
+
+  .per-student button:hover:not(:disabled) {
+    border-color: var(--go);
+    color: var(--go);
+  }
+
+  .per-student button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .per-student svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
   }
 
   .settings {
-    padding: 20px;
+    color: var(--ink);
   }
 
-  /* Side by side, the columns each scroll on their own, and the cards are always as tall
-     as the window leaves room for under the title, so the page never has to scroll. */
-  @media (min-width: 1101px) {
-    .make,
-    .problems,
-    .settings {
-      overflow-y: auto;
-      overscroll-behavior: contain;
+  /* No room side by side: the settings go above the sheet and scroll with it. */
+  @media (max-width: 900px) {
+    .topbar {
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      padding: 8px 16px;
     }
 
-    /* Room for focus rings, which scrolling would cut off. */
+    .title {
+      order: 1;
+      flex-basis: 100%;
+    }
+
+    .actions {
+      margin-left: auto;
+    }
+
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
     .make {
-      max-height: var(--room, none);
-      margin: 0 -6px;
-      padding: 0 6px 6px;
-    }
-
-    .make-head,
-    .settings h2 {
-      position: sticky;
-      top: 0;
-      z-index: 1;
+      position: static;
+      max-height: none;
+      padding: 0 20px;
+      overflow: visible;
     }
 
     .make-head {
-      margin: 0 -6px -8px;
-      padding: 20px 6px 8px;
-      background: var(--bg);
+      position: static;
+      padding-top: 20px;
     }
 
-    .settings {
-      flex: 1;
+    .problems {
+      width: calc(100% - 40px);
       min-height: 0;
-      padding-top: 0;
-    }
-
-    .settings h2 {
-      margin: 0 -6px -8px;
-      padding: 18px 6px 8px;
-      background: #fff;
-    }
-
-    .problems,
-    .activity {
-      display: flex;
-      flex-direction: column;
-      box-sizing: border-box;
-      height: var(--room, auto);
-      overflow-x: hidden;
-    }
-
-    .problems {
-      padding-bottom: 0;
-    }
-
-    .problems > :global(*) {
-      flex: none;
-    }
-
-    .total {
-      position: sticky;
-      bottom: 0;
-      margin-top: auto;
-      padding: 10px 0 16px;
-      background: #fff;
+      margin: 20px 20px 88px;
     }
   }
 
-  /* No room for three: sharing and the activity settings go under the randomization
-     settings, and the page scrolls. */
-  @media (max-width: 1100px) {
-    .layout {
-      grid-template-columns: 310px minmax(0, 1fr);
-      grid-template-rows: auto 1fr;
-    }
-
-    .problems {
-      grid-row: 1 / 3;
-      grid-column: 2;
-    }
-  }
-
-  @media (max-width: 720px) {
-    .layout {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: none;
-    }
-
-    .problems {
-      grid-row: auto;
-      grid-column: auto;
+  @media (max-width: 600px) {
+    .topbar .label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
   }
 
@@ -1415,7 +1540,7 @@
 
   .items {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
     gap: 8px;
   }
 
@@ -1799,7 +1924,7 @@
     font-size: 17px;
   }
 
-  /* With the panel open, a product's long answer ("85/36 = 2 13/36") goes under it. */
+  /* On a narrow sheet, a product's long answer ("85/36 = 2 13/36") goes under it. */
   @container (max-width: 640px) {
     .product-row {
       grid-template-columns: 32px minmax(0, 1fr) 36px;
@@ -1811,7 +1936,7 @@
     }
   }
 
-  /* With the panel open on a small laptop, the other long answers do too. */
+  /* Narrower still, the other long answers do too. */
   @container (max-width: 500px) {
     .sentence {
       font-size: 16px;
@@ -1891,6 +2016,10 @@
   @media (max-width: 520px) {
     .problems {
       padding: 14px;
+    }
+
+    .topbar {
+      padding-inline: 10px;
     }
 
     .row {
