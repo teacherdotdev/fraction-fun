@@ -1555,19 +1555,19 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
             Write your own
           </button>
-          {#if activity.problems.length}
-            <p class="keys">
-              <span><kbd>Enter</kbd> next problem</span>
-              <span><kbd>↑</kbd> <kbd>↓</kbd> move between problems</span>
-              <span><kbd>Alt</kbd> + <kbd>↑</kbd> <kbd>↓</kbd> reorder</span>
-            </p>
-          {/if}
         {/if}
         {/if}
         </div>
         <!-- No room beside the sheet: the panel opens under the problems, where it adds them. -->
         {#if narrow.current && panelOpen}
           <div class="make inside" transition:slide={{ duration: slideTime() }}>{@render randomization()}</div>
+        {/if}
+        {#if !activity.perStudent && activity.problems.length && !(narrow.current && panelOpen)}
+          <p class="keys">
+            <span><kbd>Enter</kbd> next problem</span>
+            <span><kbd>↑</kbd> <kbd>↓</kbd> move between problems</span>
+            <span><kbd>Alt</kbd> + <kbd>↑</kbd> <kbd>↓</kbd> reorder</span>
+          </p>
         {/if}
         <div class="sheet-foot">
           {#if activity.perStudent}
@@ -2168,11 +2168,14 @@
     margin: -6px 0 0 4px;
   }
 
+  /* A strip of its own over the foot, always in view. */
   .keys {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 16px;
-    margin: 0 0 0 14px;
+    margin: 0 -28px;
+    padding: 10px 28px;
+    border-top: 1px solid #2b2b3a1f;
     color: var(--ink-soft);
     font: 400 13px/1.4 var(--font-text);
   }
@@ -3542,9 +3545,14 @@
 
     .problems > .sheet-scroll,
     .sheet-head,
+    .keys,
     .sheet-foot {
       margin-inline: -14px;
       padding: 14px;
+    }
+
+    .keys {
+      padding-block: 10px;
     }
 
     .topbar {
