@@ -2,7 +2,7 @@
   // The editor: a bar across the top (back, the title, the activity settings, sharing) over
   // the problem set, on a sheet in the middle. The button joined to New problems slides the
   // randomization settings in from the right: how many problems, and what makes them. With
-  // Randomize per student on (in the activity settings) the problems are only an example,
+  // Randomize per student on (there and in the activity settings) the problems are only an example,
   // so they're gray and can't be edited, and
   // turning it on opens the panel.
   // Every change is saved as it happens. Changing a randomization setting or
@@ -472,11 +472,11 @@
   </div>
 {/snippet}
 
-{#snippet switchRow(tip: Tip, name: string, short: string, on: boolean, set: (on: boolean) => void, disabled = false)}
+{#snippet switchRow(tip: Tip, name: string, short: string, on: boolean, set: (on: boolean) => void, disabled = false, id = `setting-${tip}`)}
   <div class="switch-row" class:off={disabled}>
     <label class="switch-box">
       <input
-        id={`setting-${tip}`}
+        {id}
         type="checkbox"
         role="switch"
         checked={on}
@@ -486,10 +486,16 @@
       <span class="switch" aria-hidden="true"></span>
     </label>
     <span class="setting-text">
-      <span class="setting-name"><label for={`setting-${tip}`}>{name}</label>{@render info(tip, name)}</span>
+      <span class="setting-name"><label for={id}>{name}</label>{@render info(tip, name)}</span>
       <span class="short">{short}</span>
     </span>
   </div>
+{/snippet}
+
+<!-- In the activity settings and the randomization settings, which can both be open. -->
+{#snippet perStudentRow(id: string)}
+  {@const on = !!activity?.perStudent}
+  {@render switchRow('perStudent', 'Randomize per student', 'Different problems for each.', on, setPerStudent, false, id)}
 {/snippet}
 
 <!-- What the problems are: changing one makes a new set. -->
@@ -540,6 +546,7 @@
           {/each}
         </span>
       </div>
+      {@render perStudentRow('panel-perStudent')}
     </div>
     <p class="help">Changing one of these makes new problems.</p>
     <div class="group last">
@@ -945,13 +952,7 @@
       <Modal title="Activity settings" closeLabel="Close settings" onclose={() => (showSettings = false)}>
         <div class="settings">
           <div class="group">
-            {@render switchRow(
-              'perStudent',
-              'Randomize per student',
-              'Different problems for each.',
-              activity.perStudent,
-              setPerStudent,
-            )}
+            {@render perStudentRow('setting-perStudent')}
           </div>
           {#if fa}
           <fieldset class="group choice">
