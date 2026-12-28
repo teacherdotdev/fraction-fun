@@ -9,10 +9,11 @@
 import { ITEMS, itemFromParams, type Item } from './items'
 import { kind, type KindName } from './kinds'
 import { DEFAULT_PLAN, MAX_PROBLEMS, parsePlan, makeProblems, planFits, storePlan, SET_SIZE, type Plan } from './plan'
+import { seeded } from './random'
 import { isValidProblem, modeFromParams, problemFromParams, type Mode, type Problem } from './problem'
 import { DEFAULT_COLORS, isColor, parseRow, type Colors, type Product, type ProductRow } from './product'
 import { parseDivisionRow, type Division, type DivisionRow } from './division'
-import { parseCompareRow, rowNumbers, type CompareRow, type Comparing } from './compare'
+import { parseCompareRow, rowNumbers, rowPairs, type CompareRow, type Comparing } from './compare'
 import {
   comparePlanFits,
   DEFAULT_COMPARE_PLAN,
@@ -158,9 +159,13 @@ export function isProblem(activity: Activity, index: number): boolean {
     : isValidProblem(activity.problems[index])
 }
 
-/** True when every problem is a real one, so the activity can have a student link. */
+/**
+ * True when the activity can have a student link: every problem is a real one or, with
+ * Randomize per student, the settings can make some.
+ */
 export const isReady = (activity: Activity) =>
-  activity.problems.length > 0 && activity.problems.every((_, i) => isProblem(activity, i))
+  activity.problems.length > 0 &&
+  (activity.perStudent ? fits(activity) : activity.problems.every((_, i) => isProblem(activity, i)))
 
 /** True when the activity's settings allow at least one problem. */
 export const fits = (activity: Activity) =>
@@ -172,46 +177,31 @@ export const fits = (activity: Activity) =>
       ? productPlanFits(activity.plan)
       : planFits(activity.plan)
 
-/**
- * Replaces the activity's problems with `count` fresh ones from its settings. Returns
- * false (and changes nothing) when the settings allow none.
- */
-export function remakeProblems(activity: Activity, count: number, random: () => number = Math.random): boolean {
-  if (activity.kind === 'comparing') {
-    const made = makeCompareRows(activity.plan, count, random, fewestNumbers(activity.compare))
-    if (made.length) activity.problems = made
-    return made.length > 0
-  }
-  if (activity.kind === 'dividing') {
-    const made = makeDivisionRows(activity.plan, count, random)
-    if (made.length) activity.problems = made
-    return made.length > 0
-  }
-  if (activity.kind === 'multiplying') {
-    const made = makeProductRows(activity.plan, count, random)
-    if (made.length) activity.problems = made
-    return made.length > 0
-  }
-  const made = makeProblems(activity.plan, count, random)
-  if (made.length) activity.problems = made
-  return made.length > 0
+/** `count` fresh problems from the activity's settings, not added to it. Empty when the settings allow none. */
+export function madeProblems(activity: Activity, count: number, random: () => number = Math.random): Activity['problems'] {
+  if (activity.kind === 'comparing') return makeCompareRows(activity.plan, count, random, fewestNumbers(activity.compare))
+  if (activity.kind === 'dividing') return makeDivisionRows(activity.plan, count, random)
+  if (activity.kind === 'multiplying') return makeProductRows(activity.plan, count, random)
+  return makeProblems(activity.plan, count, random)
+}
+
+/** A row with nothing typed in it yet. */
+function blankProblem(activity: Activity): Activity['problems'][number] {
+  if (activity.kind === 'comparing') return { numbers: [''] }
+  if (activity.kind === 'fractionOfWhole') return { numerator: NaN, denominator: NaN, whole: NaN }
+  return { a: '', b: '' }
 }
 
 /** Adds `count` fresh problems to the end of the set, or a blank row if the settings allow none. */
 export function addProblems(activity: Activity, count: number, random: () => number = Math.random) {
-  if (activity.kind === 'comparing') {
-    const made = makeCompareRows(activity.plan, count, random, fewestNumbers(activity.compare))
-    activity.problems.push(...(made.length ? made : [{ numbers: [''] }]))
-  } else if (activity.kind === 'dividing') {
-    const made = makeDivisionRows(activity.plan, count, random)
-    activity.problems.push(...(made.length ? made : [{ a: '', b: '' }]))
-  } else if (activity.kind === 'multiplying') {
-    const made = makeProductRows(activity.plan, count, random)
-    activity.problems.push(...(made.length ? made : [{ a: '', b: '' }]))
-  } else {
-    const made = makeProblems(activity.plan, count, random)
-    activity.problems.push(...(made.length ? made : [{ numerator: NaN, denominator: NaN, whole: NaN }]))
-  }
+  const made = madeProblems(activity, count, random)
+  insertProblems(activity, made.length ? made : [blankProblem(activity)])
+}
+
+/** Puts problems of the activity's own kind at the end of its set, up to the most it can hold. */
+export function insertProblems(activity: Activity, made: Activity['problems'][number][]) {
+  const problems = activity.problems as Activity['problems'][number][]
+  problems.push(...made.slice(0, MAX_PROBLEMS - problems.length))
 }
 
 /**
@@ -269,8 +259,9 @@ export type StoredActivity = {
    * The problems. Fraction of a whole: [numerator, denominator, whole], null for a number
    * not typed yet. Multiplying fractions: the two factors as written, ["2 1/3", "3/4"].
    * Dividing fractions: the dividend and divisor as written, ["1 1/2", "3/4"].
-   * Comparing numbers: the numbers as written, [["1/4", "2/3", "0.5"]]. Older links may
-   * carry the pairs to compare after them; those are ignored, as pairs are now random.
+   * Comparing numbers: the numbers as written, [["1/4", "2/3", "0.5"]], then the pairs
+   * to compare if its settings chose them, "01,12". Older links may carry pairs written
+   * another way; those are ignored.
    */
   p: unknown[][]
   /** Fraction of a whole's item, or "mixed"; a donut when it's missing. */
@@ -301,7 +292,10 @@ export function toStored(activity: Activity): StoredActivity {
   const letter = KIND_LETTERS[activity.kind]
   if (letter) stored.t = letter
   if (activity.kind === 'comparing') {
-    stored.p = activity.problems.map((row) => [rowNumbers(row)])
+    stored.p = activity.problems.map((row) => {
+      const pairs = rowPairs(row)
+      return pairs ? [rowNumbers(row), pairs.map((pair) => pair.join('')).join()] : [rowNumbers(row)]
+    })
     stored.g = storeComparePlan(activity.plan)
     if (activity.labels !== DEFAULT_LABELS.comparing) stored.s = activity.labels ? 1 : 0
     if (!activity.compare) stored.q = 0
@@ -348,8 +342,11 @@ export function fromStored(data: unknown, { forStudent = false } = {}): Activity
   if (kindName === 'comparing') {
     const compare = d.q !== 0
     const problems: CompareRow[] = rows
-      .map(([numbers]) => ({
+      .map(([numbers, pairs]) => ({
         numbers: (Array.isArray(numbers) ? numbers : []).map((n) => (typeof n === 'string' ? n : '')).slice(0, 4),
+        ...(typeof pairs === 'string' && /^\d\d(,\d\d)*$/.test(pairs)
+          ? { pairs: pairs.split(',').map(([a, b]) => [Number(a), Number(b)] as [number, number]) }
+          : {}),
       }))
       .filter((row) => !forStudent || parseCompareRow(row, compare) !== null)
       .slice(0, MAX_PROBLEMS)
@@ -414,10 +411,18 @@ export function fromStored(data: unknown, { forStudent = false } = {}): Activity
   }
 }
 
-/** The student link's copy: the plan only when each student gets their own problems. */
+/**
+ * The student link's copy. The plan is only in it when each student gets their own
+ * problems; the problems then only say how many, so they're made ones, and a row the
+ * teacher hasn't finished typing doesn't cost students a problem.
+ */
 function forLink(activity: Activity): StoredActivity {
+  if (activity.perStudent) {
+    const problems = madeProblems(activity, activity.problems.length, seeded(1))
+    return toStored(problems.length ? ({ ...activity, problems } as Activity) : activity)
+  }
   const stored = toStored(activity)
-  if (!activity.perStudent) delete stored.g
+  delete stored.g
   return stored
 }
 

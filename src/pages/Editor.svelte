@@ -1,13 +1,11 @@
 <script lang="ts">
-  // The editor: a bar across the top (back, the title, the activity settings, sharing) over
-  // the problem set, on a sheet in the middle. The button joined to New problems slides the
-  // randomization settings in from the right: what makes the problems. With Randomize per
-  // student on (in the bar and the activity settings) the problems are only an example,
-  // so they're gray and can't be edited, and
-  // turning it on opens the panel.
-  // Every change is saved as it happens. Changing a randomization setting or
-  // pressing New problems makes a new set, asking first if the problems were edited by
-  // hand; it's always the same size as the set it replaces.
+  // The editor: a bar across the top (back, the title, sharing), a summary of the activity on
+  // the left, and its problems on a sheet in the middle. Add problems slides a panel in from
+  // the right: its settings make problems, which show in the sheet, highlighted, and only
+  // join the set when they're inserted. With Randomize per student on, the same panel holds
+  // the settings every student's problems are made from, and the sheet shows an example of
+  // them in place of the teacher's own problems, which are kept.
+  // Every change is saved as it happens.
   import { tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { slide } from 'svelte/transition'
@@ -20,15 +18,16 @@
   import {
     addProblems,
     displayTitle,
-    fits,
+    insertProblems,
     isReady,
-    remakeProblems,
+    madeProblems,
     studentLink,
+    type Activity,
     type ItemChoice,
   } from '../lib/activity'
   import { ITEM_WORDS, ITEMS } from '../lib/items'
   import { kind } from '../lib/kinds'
-  import { DENOMINATOR_LIMITS, fitRange, MAX_PROBLEMS, WHOLE_LIMITS, type Range } from '../lib/plan'
+  import { DENOMINATOR_LIMITS, fitRange, MAX_PROBLEMS, SET_SIZE, WHOLE_LIMITS, type Range } from '../lib/plan'
   import { answerOf, isValidProblem, problemIssues, type Problem, type ProblemField } from '../lib/problem'
   import {
     asMixed,
@@ -44,12 +43,16 @@
   import { PRODUCT_DENOMINATOR_LIMITS, WHOLE_CARD_LIMITS, type ProductPlan } from '../lib/productPlan'
   import { divisionIssues, parseDivisionRow, quotientFactor } from '../lib/division'
   import { DIVIDEND_WHOLE_LIMITS, DIVISOR_DENOMINATOR_LIMITS } from '../lib/divisionPlan'
-  import { compareIssues, MAX_NUMBERS, orderText, parseCompareRow, rowNumbers, splitNumbers, type CompareRow, type Form } from '../lib/compare'
+  import { compareIssues, MAX_NUMBERS, orderText, parseCompareRow, parseNumber, formatNumber, rowNumbers, rowPairs, splitNumbers, type CompareRow, type Form } from '../lib/compare'
   import {
     BETWEEN_LIMITS,
+    askedPairings,
     COMPARE_DENOMINATOR_LIMITS,
+    comparisonsFor,
     fewestNumbers,
     FORMS,
+    mostComparisons,
+    pairingsOf,
     PLACES_LIMITS,
     type ComparePlan,
   } from '../lib/comparePlan'
@@ -105,58 +108,96 @@
     }
   }
 
-  // ——— making the set from the settings ———
+  // ——— making problems from the settings ———
 
-  /** Bumped to put the range boxes back to the plan when a change is kept from happening. */
+  /** Bumped to put the range boxes back to the plan after a change. */
   let resetKey = $state(0)
-  let pendingReplace = $state<(() => void) | null>(null)
-  /** Shown when the settings allow no problems at all. */
-  let nothingFits = $state(false)
   let showQr = $state(false)
   let showSettings = $state(false)
-  /** The randomization settings, open at the right of the window. They start open, and open
-      by themselves, when each student's problems are made from them. */
+  let askRemoveAll = $state(false)
+
+  type Row = Activity['problems'][number]
+
+  /**
+   * Problems made from the settings that aren't in the set: the ones Insert would add, or an
+   * example of what each student gets with Randomize per student on.
+   */
+  let made: Row[] = $state.raw([])
+  /** The panel shows what it would insert from when it's opened until that's inserted. */
+  let previewing = $state(false)
+  /** Set when the settings allow no problems at all. */
+  let nothingFits = $state(false)
+  /** How many problems to add at once. */
+  let addCount = $state(SET_SIZE)
+  /** How many the last Insert added, until there's something new to insert. */
+  let inserted = $state(0)
+
+  /** The panel at the right of the window: Add problems, or the randomization settings. */
   let panelOpen = $state(untrack(() => !!activity?.perStudent))
   let panelButton: HTMLButtonElement | undefined = $state()
+  let scroller: HTMLElement | undefined = $state()
 
+  const room = $derived(activity ? MAX_PROBLEMS - activity.problems.length : 0)
+
+  /** Makes the problems the panel is showing, afresh. */
+  function remake() {
+    if (!activity) return
+    const count = activity.perStudent ? activity.problems.length : previewing ? Math.min(addCount, room) : 0
+    made = count ? madeProblems(activity, count) : []
+    nothingFits = count > 0 && !made.length
+  }
+
+  untrack(remake)
+
+  /** Shows new problems at the end of the sheet, ready to insert. */
+  async function preview() {
+    previewing = true
+    inserted = 0
+    remake()
+    await tick()
+    if (!narrow.current) scroller?.scrollTo({ top: scroller.scrollHeight })
+  }
+
+  async function openPanel() {
+    panelOpen = true
+    if (!activity?.perStudent) await preview()
+    // Under the sheet it slides open first, or there's nothing to scroll to yet.
+    if (narrow.current) setTimeout(() => document.querySelector('.make')?.scrollIntoView(), slideTime() + 20)
+  }
+
+  /** Closing it leaves the set as it was: problems not inserted are gone. */
   function closePanel() {
     panelOpen = false
+    previewing = false
+    inserted = 0
+    remake()
     panelButton?.focus()
   }
 
-  /** Runs a change that makes a new set, asking first when there are hand edits to lose. */
-  function replacing(change: () => void) {
-    if (activity?.edited) pendingReplace = change
-    else change()
-  }
-
-  function confirmReplace() {
-    pendingReplace?.()
-    pendingReplace = null
-  }
-
-  function keepProblems() {
-    pendingReplace = null
-    resetKey += 1
-  }
-
-  /** Changes the settings, then makes a new set from them, the same size as now. */
-  function remake(change: () => void = () => {}) {
-    if (!activity) return
-    change()
-    nothingFits = !fits(activity)
-    if (!nothingFits) {
-      remakeProblems(activity, activity.problems.length || 1)
-      spare = []
-      activity.edited = false
-    }
+  function insert() {
+    if (!activity || !made.length) return
+    insertProblems(activity, made)
+    inserted = made.length
+    previewing = false
+    spare = []
+    remake()
     save()
   }
 
-  /** A settings change that makes a new set, asking first if there are hand edits. */
+  /** A change to the settings, which shows new problems made from them. The set itself stays. */
   function changeSettings(change: () => void) {
-    replacing(() => remake(change))
+    change()
+    if (activity?.perStudent) remake()
+    else preview()
     resetKey += 1
+    save()
+  }
+
+  function setAddCount(box: HTMLInputElement) {
+    const n = Math.round(Number(box.value))
+    if (box.value.trim() !== '' && Number.isFinite(n)) addCount = Math.min(Math.max(1, room), Math.max(1, n))
+    box.value = String(addCount)
+    preview()
   }
 
   function setRange(key: 'denominators' | 'wholes', from: number, to: number) {
@@ -203,8 +244,8 @@
     changeSettings(() => (ca.plan = { ...ca.plan, ...change }))
   }
 
-  /** No room for the randomization settings beside the sheet. The same width as in the styles. */
-  const narrow = new MediaQuery('max-width: 900px')
+  /** No room for the panel beside the sheet. The same width as in the styles. */
+  const narrow = new MediaQuery('max-width: 1100px')
 
   /** How long settings take to open under their switch: at once with reduced motion. */
   const slideTime = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
@@ -220,19 +261,38 @@
   function setCompareRange(key: 'denominators' | 'mixedDenominators' | 'places' | 'between', from: number, to: number) {
     const limits = key === 'places' ? PLACES_LIMITS : key === 'between' ? BETWEEN_LIMITS : COMPARE_DENOMINATOR_LIMITS
     const range = fitRange([from, to], limits)
-    const form = key === 'places' ? 'decimal' : key === 'mixedDenominators' ? 'mixed' : 'fraction'
-    if (ca && key !== 'between' && !ca.plan.forms[form]) {
-      // No problem uses a number type that's off, so the problems stay.
-      ca.plan = { ...ca.plan, [key]: range }
-      resetKey += 1
-      save()
-    } else setComparePlan({ [key]: range })
+    setComparePlan({ [key]: range })
   }
 
   function setNumberCount(n: number) {
     if (!ca || !Number.isFinite(n)) return
     const count = Math.min(MAX_NUMBERS, Math.max(fewestNumbers(ca.compare), Math.round(n)))
-    setComparePlan({ count })
+    // How many comparisons there can be depends on how many numbers there are.
+    setComparePlan({ count, comparisons: null })
+  }
+
+  const FORM_WORDS: Record<Form, [one: string, two: string]> = {
+    fraction: ['Fraction', 'Two fractions'],
+    mixed: ['Mixed number', 'Two mixed numbers'],
+    whole: ['Whole number', 'Two whole numbers'],
+    decimal: ['Decimal', 'Two decimals'],
+  }
+
+  /** "Two fractions", "Fraction & decimal". */
+  const pairingLabel = (a: Form, b: Form) =>
+    a === b ? FORM_WORDS[a][1] : `${FORM_WORDS[a][0]} & ${FORM_WORDS[b][0].toLowerCase()}`
+
+  function setComparisons(n: number) {
+    if (!ca) return
+    const most = mostComparisons(ca.plan.count)
+    setComparePlan({ comparisons: Number.isFinite(n) && n ? Math.min(most, Math.max(1, Math.round(n))) : null })
+  }
+
+  function setPairing(id: string, on: boolean) {
+    if (!ca) return
+    const asked = askedPairings(ca.plan).map((pairing) => pairing.id)
+    const next = on ? [...asked, id] : asked.filter((other) => other !== id)
+    setComparePlan({ skipped: pairingsOf(ca.plan.forms).map((pairing) => pairing.id).filter((other) => !next.includes(other)) })
   }
 
   /** Compare numbers: no new set, but a problem must then have two numbers. */
@@ -240,14 +300,22 @@
     if (!ca) return
     ca.compare = on
     if (on && ca.plan.count < 2) ca.plan = { ...ca.plan, count: 2 }
+    remake()
     resetKey += 1
     save()
   }
 
+  /** The teacher's own problems are kept while it's on. */
   function setPerStudent(on: boolean) {
-    if (on) panelOpen = true
     if (!activity) return
     activity.perStudent = on
+    if (on && !activity.problems.length) addProblems(activity, SET_SIZE)
+    // The panel's settings make every student's problems now, or go back to adding some.
+    panelOpen = on
+    scroller?.scrollTo({ top: 0 })
+    previewing = false
+    inserted = 0
+    remake()
     save()
   }
 
@@ -269,9 +337,11 @@
   function setRowText(row: number, text: string) {
     if (!ca) return
     const r = ca.problems[row]
-    r.numbers = splitNumbers(text)
+    const numbers = splitNumbers(text)
+    // The comparisons say which numbers by their places, so they go when one comes or goes.
+    if (numbers.length !== rowNumbers(r).length) delete r.pairs
+    r.numbers = numbers
     typed.set(r, text)
-    ca.edited = true
     save()
   }
 
@@ -281,7 +351,6 @@
     const r = ca.problems[row]
     r.numbers = rowNumbers(r).map((t, k) => (k === at ? text : t))
     typed.delete(r)
-    ca.edited = true
     save()
   }
 
@@ -290,6 +359,12 @@
     if (!ca) return ''
     const p = parseCompareRow(row, ca.compare)
     return p ? orderText(p.numbers) : ''
+  }
+
+  /** The comparisons a row asks for, "1/2 & 0.5, 0.5 & 3", when its settings chose them. */
+  function askedText(row: CompareRow): string {
+    const numbers = rowNumbers(row).map((text) => parseNumber(text)!)
+    return (rowPairs(row) ?? []).map(([a, b]) => `${formatNumber(numbers[a])} & ${formatNumber(numbers[b])}`).join(', ')
   }
 
   function setMixed(on: boolean) {
@@ -304,14 +379,12 @@
   function setField(index: number, field: ProblemField, text: string) {
     if (!fa) return
     fa.problems[index][field] = text.trim() === '' ? NaN : Number(text)
-    fa.edited = true
     save()
   }
 
   function useWhole(index: number, whole: number) {
     if (!fa) return
     fa.problems[index].whole = whole
-    fa.edited = true
     save()
   }
 
@@ -320,7 +393,6 @@
     const rowed = pa ?? da
     if (!rowed) return
     rowed.problems[index][side] = text
-    rowed.edited = true
     save()
   }
 
@@ -355,6 +427,7 @@
       problems.push(...spare.splice(0, size - problems.length))
       if (size > problems.length) addProblems(activity, size - problems.length)
     }
+    if (activity.perStudent) remake()
     save()
   }
 
@@ -369,20 +442,29 @@
     box.value = String(activity?.problems.length)
   }
 
-  /** Add a problem: a fresh one, ready to type over. It's from the settings, so nothing by hand to lose yet. */
+  /** Write your own: a fresh one, ready to type over. */
   async function add() {
-    if (!activity || activity.problems.length >= MAX_PROBLEMS) return
+    if (!activity || !room) return
     spare = []
     addProblems(activity, 1)
     save()
     await tick()
-    rows?.querySelector<HTMLInputElement>('li:last-of-type input')?.focus()
+    const box = [...(rows?.children ?? [])].findLast((row) => row.querySelector('input'))?.querySelector('input')
+    box?.focus()
+    box?.select()
   }
 
   function remove(index: number) {
-    if (!activity || activity.problems.length <= 1) return
+    if (!activity) return
     activity.problems.splice(index, 1)
-    activity.edited = true
+    save()
+  }
+
+  function removeAll() {
+    if (!activity) return
+    activity.problems = []
+    spare = []
+    askRemoveAll = false
     save()
   }
 
@@ -417,6 +499,54 @@
   }))
 
   const issuesFor = (problem: Problem) => problemIssues(problem)
+
+  // ——— the summary ———
+
+  const ICONS = {
+    list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+    different: 'M4 7h3l9 10h4M17.5 14.5L20 17l-2.5 2.5M4 17h3l2.5-2.8M13 9.8L16 7h4M17.5 4.5L20 7l-2.5 2.5',
+    same: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19.5a6 6 0 0 1 12 0M16 5.3a3 3 0 0 1 0 5.4M18 14.2a6 6 0 0 1 3 5.3',
+    item: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+    colors: 'M4 4h11v11H4zM9 9h11v11H9z',
+    labels: 'M4 5h7.5l8.5 8.5-6.5 6.5L4 11.5zM8 9h.01',
+    compare: 'M9 6l-6 6 6 6M15 6l6 6-6 6',
+    interactive:
+      'M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.9-2.6L4.3 15.3a1.6 1.6 0 0 1 2.5-2L9 15.5',
+    watch: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5v7l6-3.5z',
+  }
+
+  /** The activity in sentences: how many problems, then each of its settings. */
+  const facts = $derived.by(() => {
+    if (!activity) return []
+    const count = activity.problems.length
+    const out: { icon: keyof typeof ICONS; text: string }[] = [
+      { icon: 'list', text: `${count} problem${count === 1 ? '' : 's'}${activity.perStudent ? ' for each student' : ''}` },
+      activity.perStudent
+        ? { icon: 'different', text: 'Every student gets different problems' }
+        : { icon: 'same', text: 'Every student gets the same problems' },
+    ]
+    if (fa) {
+      const text = fa.item === 'mixed' ? 'Each problem uses a different food' : `Every problem uses a ${label(fa.item).toLowerCase()}`
+      out.push({ icon: 'item', text })
+    }
+    if (pa) {
+      const [square, overlay] = [pa.colors.card, pa.colors.overlay].map((color) => COLORS[color].label.toLowerCase())
+      out.push({ icon: 'colors', text: `Squares are ${square} and overlays are ${overlay}` })
+    }
+    if (barred) out.push({ icon: 'labels', text: barred.labels ? 'Strips are labeled with their fractions' : 'Strips aren’t labeled' })
+    if (ca) {
+      out.push({
+        icon: 'compare',
+        text: ca.compare ? 'Students compare the numbers with <, = or >' : 'Students place numbers without comparing them',
+      })
+    }
+    out.push(
+      activity.mode === 'watch'
+        ? { icon: 'watch', text: 'Students watch each step play' }
+        : { icon: 'interactive', text: 'Students work each step themselves' },
+    )
+    return out
+  })
 </script>
 
 <!-- What each number type allows, written small: ½ stacked, 1½, 3, 0.5. -->
@@ -430,7 +560,7 @@
 
 {#snippet noFit()}
   {#if nothingFits}
-    <p class="note" role="status">No problems fit these settings. These are the problems from before.</p>
+    <p class="note" role="status">No problems fit these settings.</p>
   {/if}
 {/snippet}
 
@@ -543,16 +673,81 @@
   {/if}
 {/snippet}
 
-<!-- What the problems are: changing one makes a new set. -->
+<!-- A problem made from the settings that isn't in the set: as it would look there, but not editable. -->
+{#snippet madeRow(row: Row, n: number)}
+  <li class="row made" class:compare-row={!!ca} class:product-row={!!pa}>
+    <span class="n" aria-hidden="true">{n}</span>
+    {#if ca}
+      {@const compared = row as CompareRow}
+      <span class="list fixed">{compared.numbers.join(', ')}</span>
+      {@render compareAnswer(compared)}
+    {:else if fa}
+      {@const problem = row as Problem}
+      <span class="sentence">
+        <span>What is</span>
+        <span class="frac">
+          <span class="num fixed">{problem.numerator}</span>
+          <span class="bar" aria-hidden="true"></span>
+          <span class="num fixed">{problem.denominator}</span>
+        </span>
+        <span>of</span>
+        <span class="num fixed">{problem.whole}</span>
+        <span>?</span>
+      </span>
+      <span class="answer">= <strong>{answerOf(problem)}</strong></span>
+    {:else}
+      {@const sides = row as ProductRow}
+      <span class="sentence">
+        <span>What is</span>
+        <span class="num factor fixed">{sides.a}</span>
+        <span>{pa ? '×' : '÷'}</span>
+        <span class="num factor fixed">{sides.b}</span>
+        <span>?</span>
+      </span>
+      <span class="answer">= <strong>{pa ? productAnswer(sides) : quotientAnswer(sides)}</strong></span>
+    {/if}
+  </li>
+{/snippet}
+
+{#snippet compareAnswer(row: CompareRow)}
+  <span class="answer">
+    {#if ca?.compare && !compareIssues(row, true).length}
+      <strong>{answerKey(row)}</strong>
+      {#if rowPairs(row)}<span class="asked">Compares {askedText(row)}</span>{/if}
+    {/if}
+  </span>
+{/snippet}
+
+<!-- What the problems are made from. -->
 {#snippet randomization()}
   {#if activity}
     <div class="make-head">
-      <h2 id="randomization-title">Randomization settings</h2>
-      <button type="button" class="close" aria-label="Close randomization settings" onclick={closePanel}>
+      <h2 id="panel-title">{activity.perStudent ? 'Randomization settings' : 'Add problems'}</h2>
+      <button type="button" class="close" aria-label="Close" onclick={closePanel}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
-    <p class="help">Changing one of these makes new problems.</p>
+    {#if activity.perStudent}
+      <p class="help">Every student’s problems are made from these.</p>
+    {:else}
+      <div class="group">
+      <div class="range-row">
+        <label class="setting-name" for="add-count">How many to add</label>
+        <span class="range-boxes">
+          <input
+            id="add-count"
+            class="box"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max={room}
+            value={addCount}
+            onchange={(event) => setAddCount(event.currentTarget)}
+          />
+        </span>
+      </div>
+      </div>
+    {/if}
     <div class="group last">
       {#key resetKey}
         {#if fa}
@@ -649,8 +844,67 @@
             ca.plan.equal,
             (on) => setComparePlan({ equal: on }),
           )}
+          <h3 class="later">Comparisons</h3>
+          {#if ca.compare}
+            {@const kinds = pairingsOf(ca.plan.forms)}
+            {@const asked = askedPairings(ca.plan).map(({ id }) => id)}
+            <div class="range-row">
+              <span class="setting-text">
+                <span class="setting-name">
+                  <label for="comparisons">Comparisons per problem</label>{@render info('comparisons', 'Comparisons per problem')}
+                </span>
+                <span class="short">1 to {mostComparisons(ca.plan.count)}</span>
+              </span>
+              <span class="range-boxes">
+                <input
+                  id="comparisons"
+                  class="box"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max={mostComparisons(ca.plan.count)}
+                  value={comparisonsFor(ca.plan, ca.plan.count)}
+                  onchange={(event) => setComparisons(Number(event.currentTarget.value))}
+                />
+              </span>
+            </div>
+            <fieldset class="pairings">
+              <legend>What to compare{@render info('pairings', 'What to compare')}</legend>
+              {#each kinds as { id, a, b } (id)}
+                {@const on = asked.includes(id)}
+                <label class="pairing" class:on>
+                  <!-- A problem has to compare something, so the last one stays on. -->
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={on && asked.length === 1}
+                    onchange={(event) => setPairing(id, event.currentTarget.checked)}
+                  />
+                  {pairingLabel(a, b)}
+                </label>
+              {/each}
+            </fieldset>
+          {:else}
+            <p class="help">Compare numbers is off in the activity settings.</p>
+          {/if}
         {/if}
       {/key}
+    </div>
+    <div class="make-foot">
+      {#if nothingFits}
+        {@render noFit()}
+      {:else if activity.perStudent}
+        <p class="help">The problems shown are an example.</p>
+        <button type="button" class="btn-ghost" onclick={remake}>Show another</button>
+      {:else if previewing}
+        <button type="button" class="btn-ghost" onclick={preview}>Try others</button>
+        <button type="button" class="btn-primary" disabled={!made.length} onclick={insert}>
+          Insert {made.length} problem{made.length === 1 ? '' : 's'}
+        </button>
+      {:else}
+        <p class="help" role="status">{inserted ? `Added ${inserted} problem${inserted === 1 ? '' : 's'}.` : ''}</p>
+        <button type="button" class="btn-ghost" disabled={!room} onclick={preview}>Add more</button>
+      {/if}
     </div>
   {/if}
 {/snippet}
@@ -700,14 +954,6 @@
           </div>
         </div>
         <div class="actions">
-          <button type="button" class="btn-ghost" title="Activity settings" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"
-              ><circle cx="12" cy="12" r="3" /><path
-                d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
-              /></svg
-            >
-            <span class="label">Settings</span>
-          </button>
           <button type="button" class="btn-ghost" title="Try it" disabled={!link} onclick={() => window.open(link, '_blank', 'noopener')}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
             <span class="label">Try it</span>
@@ -734,61 +980,44 @@
     {/snippet}
 
     <div class="layout" class:open={panelOpen}>
-      <section class="card problems" aria-labelledby="problems-title">
-        <div class="sheet-head">
-          <h2 id="problems-title">Problem Set</h2>
-          <div class="split">
-            <button type="button" class="btn-ghost" onclick={() => replacing(() => remake())}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"
-                ><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1" class="dot" /><circle
-                  cx="15"
-                  cy="15"
-                  r="1"
-                  class="dot"
-                /><circle cx="15" cy="9" r="1" class="dot" /><circle cx="9" cy="15" r="1" class="dot" /></svg
-              >
-              New problems
-            </button>
-            <button
-              type="button"
-              class="btn-ghost options"
-              aria-label="Randomization settings"
-              title="Randomization settings"
-              aria-expanded={panelOpen}
-              bind:this={panelButton}
-              onclick={() => (panelOpen = !panelOpen)}
+      <div class="work">
+      <section class="summary" aria-labelledby="problems-title">
+        <h2 id="problems-title">Problem Set</h2>
+        <ul class="facts">
+          {#each facts as fact (fact.icon)}
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[fact.icon]} /></svg>
+              {fact.text}
+            </li>
+          {/each}
+        </ul>
+        <button type="button" class="btn-ghost" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"
+              ><circle cx="12" cy="12" r="3" /><path
+                d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+              /></svg
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true"
-                ><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg
-              >
-            </button>
-          </div>
-        </div>
-        <!-- No room beside the sheet: the settings open under their button. -->
-        {#if narrow.current && panelOpen}
-          <div class="make inside" transition:slide={{ duration: slideTime() }}>{@render randomization()}</div>
-        {/if}
-        {@render noFit()}
+          Settings
+        </button>
+      </section>
+
+      <section class="card problems" aria-label="Problems">
+        <div class="sheet-scroll" bind:this={scroller}>
         {#if activity.perStudent}
-          <div class="example">
-            <p>
-              {#if activity.edited}
-                Each student gets their own problems, not these.
-              {:else}
-                Each student gets their own problems. These are an example.
-              {/if}
-              To edit them, turn off Randomize per student.
-            </p>
-            <button type="button" class="btn-ghost" aria-haspopup="dialog" onclick={() => (showSettings = true)}>Settings</button>
-          </div>
-        {/if}
-        {#if !ready}
+          <p class="example">
+            Each student gets their own problems. These are an example.
+            {#if !nothingFits}Your own problems come back when Randomize per student is off.{/if}
+          </p>
+          <ol class="rows examples">
+            {#each made as row, i (i)}{@render madeRow(row, i + 1)}{/each}
+          </ol>
+        {:else}
+        {#if !activity.problems.length && !made.length}
+          <p class="empty">No problems yet. Add some to get a student link.</p>
+        {:else if activity.problems.length && !ready}
           <p class="no-link" role="status">Fix the marked problems to get a student link.</p>
         {/if}
-
-        <div class="sheet-scroll">
-        <div class="rows-wrap" class:locked={activity.perStudent}>
-        <ol class="rows" bind:this={rows} inert={activity.perStudent}>
+        <ol class="rows" bind:this={rows}>
           {#if fa}
           {#each fa.problems as problem, i (i)}
             {@const issues = issuesFor(problem)}
@@ -812,7 +1041,6 @@
                 type="button"
                 class="remove"
                 aria-label={`Remove problem ${i + 1}`}
-                disabled={fa.problems.length <= 1}
                 onclick={() => remove(i)}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
@@ -855,7 +1083,6 @@
                   type="button"
                   class="remove"
                   aria-label={`Remove problem ${i + 1}`}
-                  disabled={pa.problems.length <= 1}
                   onclick={() => remove(i)}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
@@ -895,7 +1122,6 @@
                   type="button"
                   class="remove"
                   aria-label={`Remove problem ${i + 1}`}
-                  disabled={da.problems.length <= 1}
                   onclick={() => remove(i)}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
@@ -933,14 +1159,11 @@
                   value={rowText(row)}
                   oninput={(event) => setRowText(i, event.currentTarget.value)}
                 />
-                <span class="answer">
-                  {#if !issues.length && ca.compare}<strong>{answerKey(row)}</strong>{/if}
-                </span>
+                {@render compareAnswer(row)}
                 <button
                   type="button"
                   class="remove"
                   aria-label={`Remove problem ${i + 1}`}
-                  disabled={ca.problems.length <= 1}
                   onclick={() => remove(i)}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
@@ -962,21 +1185,44 @@
               </li>
             {/each}
           {/if}
+          <!-- What Insert would add. -->
+          {#each made as row, i (i)}{@render madeRow(row, activity.problems.length + i + 1)}{/each}
         </ol>
-        </div>
-        {#if !activity.perStudent && activity.problems.length < MAX_PROBLEMS}
-          <button type="button" class="add" onclick={add}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            Add a problem
-          </button>
         {/if}
         </div>
+        <div class="sheet-foot">
+          {#if activity.perStudent}
+            <button type="button" class="btn-ghost" aria-expanded={panelOpen} bind:this={panelButton} onclick={() => (panelOpen ? closePanel() : openPanel())}>
+              Randomization settings
+            </button>
+          {:else}
+            <button
+              type="button"
+              class="btn-primary"
+              aria-expanded={panelOpen}
+              disabled={!room}
+              bind:this={panelButton}
+              onclick={() => (panelOpen ? closePanel() : openPanel())}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              Add problems
+            </button>
+            <button type="button" class="quiet" disabled={!room} onclick={add}>Write your own</button>
+            {#if activity.problems.length}
+              <button type="button" class="quiet end" onclick={() => (askRemoveAll = true)}>Remove all</button>
+            {/if}
+          {/if}
+        </div>
+        <!-- No room beside the sheet: the panel opens under its button. -->
+        {#if narrow.current && panelOpen}
+          <div class="make inside" transition:slide={{ duration: slideTime() }}>{@render randomization()}</div>
+        {/if}
       </section>
+      </div>
 
-      <!-- Slides in from the window's right edge, and the sheet moves over to stay in the middle
-           of the room that's left. -->
+      <!-- Slides in from the window's right edge, and the rest moves over to make room. -->
       {#if !narrow.current}
-        <aside class="drawer" aria-labelledby="randomization-title" inert={!panelOpen}>
+        <aside class="drawer" aria-labelledby="panel-title" inert={!panelOpen}>
           <div class="make">{@render randomization()}</div>
         </aside>
       {/if}
@@ -1086,12 +1332,12 @@
       <QrDialog {link} title={displayTitle(activity)} onclose={() => (showQr = false)} />
     {/if}
 
-    {#if pendingReplace}
-      <Modal title="Replace your problems?" closeLabel="Keep my problems" onclose={keepProblems}>
-        <p>This will replace your problems, including the changes you made by hand.</p>
+    {#if askRemoveAll}
+      <Modal title="Remove every problem?" closeLabel="Keep my problems" onclose={() => (askRemoveAll = false)}>
+        <p>This takes all {activity.problems.length} problems out of the set. It can’t be undone.</p>
         <div class="dialog-actions">
-          <button type="button" class="btn-ghost" onclick={keepProblems}>Keep my problems</button>
-          <button type="button" class="btn-primary" onclick={confirmReplace}>Replace them</button>
+          <button type="button" class="btn-ghost" onclick={() => (askRemoveAll = false)}>Keep my problems</button>
+          <button type="button" class="btn-primary" onclick={removeAll}>Remove them</button>
         </div>
       </Modal>
     {/if}
@@ -1279,8 +1525,51 @@
     grid-template-columns: minmax(0, 1fr) var(--drawer);
   }
 
+  /* The summary and the sheet: the sheet in the middle while there's room to its right. */
+  .work {
+    display: grid;
+    grid-template-columns: minmax(272px, 1fr) minmax(0, 780px) minmax(28px, 1fr);
+    align-items: start;
+  }
+
+  .summary {
+    display: grid;
+    gap: 18px;
+    justify-self: end;
+    justify-items: start;
+    box-sizing: border-box;
+    width: 272px;
+    max-height: calc(100dvh - 64px - 60px);
+    padding: 40px 28px 12px;
+    overflow-y: auto;
+  }
+
+  .facts {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .facts li {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 10px;
+    font: 500 15px/1.35 var(--font-text);
+  }
+
+  .facts svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: var(--ink-soft);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
   .make,
-  .problems,
   .settings {
     display: grid;
     gap: 18px;
@@ -1296,7 +1585,6 @@
     display: flex;
     overflow: hidden;
     background: #fffdf9;
-    box-shadow: inset 1px 0 #2b2b3a1f;
     visibility: hidden;
     transition: visibility 0.25s;
   }
@@ -1308,15 +1596,21 @@
   .make {
     flex: none;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
     width: var(--drawer);
-    padding: 0 32px 32px;
+    padding: 0 32px;
+    border-left: 1px solid #2b2b3a1f;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
   .make.inside {
     width: auto;
-    padding: 0 16px 16px;
+    margin-bottom: 16px;
+    padding: 0 16px 14px;
+    border: none;
+    scroll-margin-top: 150px;
     overflow: visible;
     border-radius: 10px;
     background: var(--bg);
@@ -1329,43 +1623,96 @@
     }
   }
 
-  .sheet-head {
+  /* Under the problems, always in view. */
+  .sheet-foot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px 20px;
+    gap: 8px 12px;
+    margin: 0 -28px;
+    padding: 14px 28px;
+    border-top: 1px solid #2b2b3a1f;
   }
 
-  .sheet-head .dot {
-    fill: currentColor;
-    stroke: none;
+  .quiet {
+    padding: 10px 8px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink-soft);
+    font: 600 15px/1 var(--font);
   }
 
-  /* New problems and the button for its settings, joined into one. */
-  .split {
-    display: flex;
+  .quiet:hover:not(:disabled) {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
-  .split .btn-ghost:first-child {
-    border-radius: 8px 0 0 8px;
+  .quiet:disabled {
+    opacity: 0.45;
   }
 
-  .split .options {
-    margin-left: -1px;
-    padding-inline: 11px;
-    border-radius: 0 8px 8px 0;
+  .quiet.end {
+    margin-left: auto;
   }
 
-  .split .btn-ghost:hover,
-  .split .btn-ghost:focus-visible {
-    position: relative;
+  /* The panel's Insert, always in view under its settings. */
+  .make-foot {
+    position: sticky;
+    bottom: 0;
     z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin: auto -16px 0;
+    padding: 14px 16px 18px;
+    border-top: 2px solid #2b2b3a0f;
+    background: #fffdf9;
   }
 
-  .split .options[aria-expanded='true'] {
-    background: #eff6fe;
-    color: var(--go);
+  .make-foot .help,
+  .make-foot :global(.note) {
+    flex: 1;
+  }
+
+  .inside .make-foot {
+    position: static;
+    margin-inline: -8px;
+    padding: 12px 8px 0;
+    background: none;
+  }
+
+  /* Which number types to compare with which. */
+  .pairings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+
+  .pairing {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 12px 8px 10px;
+    border: 2px solid #2b2b3a1f;
+    border-radius: 10px;
+    background: #fff;
+    font: 600 14px/1.2 var(--font);
+    cursor: pointer;
+  }
+
+  .pairing.on {
+    border-color: var(--go);
+  }
+
+  .pairing input {
+    margin: 0;
   }
 
   .count-row {
@@ -1427,17 +1774,15 @@
     stroke-linecap: round;
   }
 
-  /* The problem set, in the middle of the room there is and as tall as the window leaves
-     it. The problems scroll under its title. */
+  /* As tall as the window leaves it. The problems scroll over its foot. */
   .problems {
     container-type: inline-size;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    width: min(780px, 100% - 56px);
     height: max(320px, 100dvh - 64px - 56px);
-    margin: 28px auto;
-    padding: 28px 28px 0;
+    margin: 28px 0;
+    padding: 0 28px;
     overflow: hidden;
     box-shadow: 0 16px 44px #2b2b3a0f;
   }
@@ -1453,8 +1798,8 @@
     display: flex;
     flex-direction: column;
     gap: 18px;
-    margin: -6px -28px 0;
-    padding: 6px 28px 28px;
+    margin: 0 -28px;
+    padding: 28px;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -1465,29 +1810,55 @@
 
   /* While each student gets their own, the problems are only an example. */
   .example {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 16px;
-    padding: 10px 10px 10px 16px;
+    margin: 0;
+    padding: 10px 16px;
     border-radius: 10px;
     background: #eff6fe;
-  }
-
-  .example p {
-    flex: 1 1 220px;
-    margin: 0;
     font: 500 14px/1.4 var(--font-text);
   }
 
-  .locked {
-    cursor: not-allowed;
+  .empty {
+    margin: 0;
+    padding: 32px 0;
+    color: var(--ink-soft);
+    font: 500 15px/1.4 var(--font-text);
+    text-align: center;
   }
 
-  .locked .rows {
-    opacity: 0.5;
-    filter: grayscale(1);
+  /* Made from the settings, not in the set. */
+  .row.made {
+    background: #eff6fe;
+    box-shadow: inset 0 0 0 1.5px #1f7ae055;
+  }
+
+  /* What a student might get, with Randomize per student on. */
+  .examples .row.made {
+    background: #2b2b3a08;
+    box-shadow: none;
+  }
+
+  #add-count {
+    background: #fff;
+  }
+
+  .num.fixed {
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    border-color: transparent;
+  }
+
+  .list.fixed {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    border-color: transparent;
+  }
+
+  .asked {
+    display: block;
+    margin-top: 3px;
+    font: 500 12.5px/1.3 var(--font-text);
   }
 
   /* The count's box, with its own small arrows inside it on the right. */
@@ -1551,16 +1922,8 @@
     color: var(--ink);
   }
 
-  /* The sheet reaches the window's side with the drawer out, so it stops above the help button. */
-  @media (max-width: 1340px) {
-    .problems {
-      height: max(320px, 100dvh - 64px - 28px - 60px);
-      margin-bottom: 60px;
-    }
-  }
-
   /* A shorter bar as the window narrows: shorter names first, then icons for the buttons. */
-  @media (width <= 1480px) {
+  @media (width <= 1380px) {
     .topbar .extra {
       position: absolute;
       width: 1px;
@@ -1570,7 +1933,7 @@
     }
   }
 
-  @media (901px <= width <= 1300px) or (width <= 600px) {
+  @media (901px <= width <= 1180px) or (width <= 600px) {
     .topbar .label {
       position: absolute;
       width: 1px;
@@ -1580,7 +1943,34 @@
     }
   }
 
-  /* No room for the drawer: its settings go on the sheet, and the page scrolls. */
+  /* No room for three columns: the summary, the sheet and its panel go one under another, and the page scrolls. */
+  @media (max-width: 1100px) {
+    .layout,
+    .layout.open,
+    .work {
+      grid-template-columns: minmax(0, 1fr);
+      transition: none;
+    }
+
+    .summary {
+      justify-self: stretch;
+      width: auto;
+      max-height: none;
+      padding: 24px 20px 0;
+    }
+
+    .facts {
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px 24px;
+      width: 100%;
+    }
+
+    .problems {
+      height: auto;
+      margin: 20px 20px 88px;
+    }
+  }
+
   @media (max-width: 900px) {
     .topbar {
       flex-wrap: wrap;
@@ -1602,17 +1992,6 @@
       margin-left: auto;
     }
 
-    .layout,
-    .layout.open {
-      grid-template-columns: minmax(0, 1fr);
-      transition: none;
-    }
-
-    .problems {
-      width: calc(100% - 40px);
-      height: auto;
-      margin: 20px 20px 88px;
-    }
   }
 
   @media (max-width: 600px) {
@@ -1639,7 +2018,7 @@
   }
 
   @media (min-width: 1261px) {
-    #randomization-title {
+    #panel-title {
       font-size: 21px;
     }
   }
@@ -2053,8 +2432,7 @@
     cursor: not-allowed;
   }
 
-  .remove svg,
-  .add svg {
+  .remove svg {
     width: 20px;
     height: 20px;
     fill: none;
@@ -2088,25 +2466,6 @@
   .suggestion:hover {
     background: var(--go);
     color: #fff;
-  }
-
-  .add {
-    align-self: start;
-    justify-self: start;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 16px;
-    border: 1.5px dashed #2b2b3a40;
-    border-radius: 10px;
-    background: none;
-    color: var(--ink-soft);
-    font: 600 15px/1 var(--font);
-  }
-
-  .add:hover {
-    border-color: var(--go);
-    color: var(--go);
   }
 
   /* Comparing numbers: one comma-separated list per problem, the answer key beside it. */
@@ -2162,6 +2521,11 @@
       padding-inline: 24px;
     }
 
+    .drawer .make-foot {
+      margin-inline: -12px;
+      padding-inline: 12px;
+    }
+
     .drawer .make-head {
       --past: 12px;
     }
@@ -2178,7 +2542,8 @@
     font: 800 18px/1.25 var(--font);
   }
 
-  .forms + h3 {
+  .forms + h3,
+  h3.later {
     margin-top: 16px;
   }
 
@@ -2401,12 +2766,13 @@
 
   @media (max-width: 520px) {
     .problems {
-      padding: 14px 14px 0;
+      padding: 0 14px;
     }
 
-    .problems > .sheet-scroll {
+    .problems > .sheet-scroll,
+    .sheet-foot {
       margin-inline: -14px;
-      padding-inline: 14px;
+      padding: 14px;
     }
 
     .topbar {

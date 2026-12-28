@@ -28,9 +28,10 @@ export type Num = {
 
 /**
  * A problem row as typed in the editor (one comma-separated list) or carried in a link: its
- * numbers as written.
+ * numbers as written, and the pairs it asks about, if its settings chose them. Without
+ * them the student gets random pairs that cover every number.
  */
-export type CompareRow = { numbers: string[] }
+export type CompareRow = { numbers: string[]; pairs?: [number, number][] }
 
 /** A problem that makes sense: its numbers, and the pairs it compares (none when Compare numbers is off). */
 export type Comparing = { numbers: Num[]; pairs: [number, number][] }
@@ -205,10 +206,18 @@ export function coveringPairs(count: number, random: () => number = Math.random)
     .sort((p, q) => p[0] - q[0] || p[1] - q[1])
 }
 
+/** The pairs a row asks about, or null when it has none that fit its numbers. */
+export function rowPairs(row: CompareRow): [number, number][] | null {
+  const count = rowNumbers(row).length
+  const pairs = (row.pairs ?? []).filter(([a, b]) => a >= 0 && a < b && b < count)
+  return pairs.length ? pairs : null
+}
+
 export function parseCompareRow(row: CompareRow, compare: boolean, random: () => number = Math.random): Comparing | null {
   if (compareIssues(row, compare).length) return null
   const numbers = rowNumbers(row).map((t) => parseNumber(t)!)
-  return { numbers, pairs: compare ? coveringPairs(numbers.length, random) : [] }
+  if (!compare) return { numbers, pairs: [] }
+  return { numbers, pairs: rowPairs(row) ?? coveringPairs(numbers.length, random) }
 }
 
 /** The numbers in order as an answer key: "0.2 < 1/2 < 1.17", or "0.5 = 1/2 < 0.95". */

@@ -6,7 +6,9 @@ import {
   fromStored,
   isOldLink,
   isReady,
+  insertProblems,
   itemFor,
+  madeProblems,
   newActivity,
   studentProblems,
   toStored,
@@ -233,5 +235,27 @@ describe('backup', () => {
     expect(readBackup('not json')).toEqual({ problem: 'This backup could not be read.' })
     expect(readBackup('{"format":"something-else"}')).toEqual({ problem: "This file isn't a Fraction Fun backup." })
     expect(readBackup('{"format":"fraction-fun-account","version":9,"localStorage":{}}')).toHaveProperty('problem')
+  })
+})
+
+describe('adding problems', () => {
+  it('makes problems without adding them, then inserts them after the ones there', () => {
+    const a = newActivity('fractionOfWhole', seeded(1))
+    const before = structuredClone(a.problems)
+    const made = madeProblems(a, 3, seeded(2))
+    expect(a.problems).toEqual(before)
+    insertProblems(a, made)
+    expect(a.problems).toEqual([...before, ...made])
+    insertProblems(a, madeProblems(a, MAX_PROBLEMS, seeded(3)))
+    expect(a.problems).toHaveLength(MAX_PROBLEMS)
+  })
+
+  it('gives every student the whole count, even with an unfinished problem', async () => {
+    const a = activity({ perStudent: true })
+    a.problems.push({ numerator: NaN, denominator: 4, whole: 12 })
+    expect(isReady(a)).toBe(true)
+    expect(isReady({ ...a, perStudent: false })).toBe(false)
+    const back = (await decodeStudent(await encodeStudent(a)))!
+    expect(back.problems).toHaveLength(a.problems.length)
   })
 })

@@ -8,7 +8,7 @@
     | 'groups' | 'total' | 'unitFractions'
     | 'squareDenominator' | 'overlayDenominator' | 'unitFactors' | 'mixed' | 'wholes'
     | 'dividendWholes' | 'fractionPart' | 'divisorDenominator' | 'unitDivisors' | 'noLeftovers'
-    | 'between' | 'strips' | 'places' | 'count' | 'equal'
+    | 'between' | 'strips' | 'places' | 'count' | 'equal' | 'comparisons' | 'pairings'
 </script>
 
 <script lang="ts">
@@ -232,6 +232,16 @@
   <InfoTip {name}>
     {#snippet picture()}{@render line(null, [[-0.5, '−1/2'], [0.25, '0.25'], [1.5, '1 1/2']])}{/snippet}
     Each problem’s numbers all go on one number line.
+  </InfoTip>
+{:else if tip === 'comparisons'}
+  <InfoTip {name}>
+    {#snippet picture()}<MathText text="1/2 [<] 0.7" /><MathText text="0.7 [<] 3" />{/snippet}
+    How many times a problem asks for &lt;, = or &gt;. Three numbers can be compared up to three ways.
+  </InfoTip>
+{:else if tip === 'pairings'}
+  <InfoTip {name}>
+    {#snippet picture()}<MathText text="1/2 [<] 0.7" />{/snippet}
+    Which types of number get compared with each other. Turn off the ones you don’t want asked.
   </InfoTip>
 {:else}
   <InfoTip {name}>

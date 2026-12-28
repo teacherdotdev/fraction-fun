@@ -437,6 +437,40 @@ describe('a Comparing numbers activity', () => {
     expect(on.map((p) => p.pairs.length)).toEqual([2, 2, 1])
   })
 
+  it('asks for the comparisons its settings chose', () => {
+    const forms = { fraction: true, mixed: false, whole: true, decimal: true }
+    const plan = { ...DEFAULT_COMPARE_PLAN, forms, count: 3, comparisons: 2, skipped: ['ff', 'ww', 'xx', 'fw', 'wx'] }
+    for (const row of makeCompareRows(plan, 60, seeded(4))) {
+      const { numbers, pairs } = parseCompareRow(row, true)!
+      expect(pairs).toHaveLength(2)
+      // Only fractions with decimals, and no whole numbers, as nothing would compare them.
+      for (const [a, b] of pairs) expect([numbers[a].form, numbers[b].form].sort()).toEqual(['decimal', 'fraction'])
+      expect(new Set(pairs.flat()).size).toBe(3)
+    }
+    const every = makeCompareRows({ ...DEFAULT_COMPARE_PLAN, count: 4, comparisons: 6 }, 10, seeded(4))
+    expect(every.every((row) => row.pairs?.length === 6)).toBe(true)
+    const one = makeCompareRows({ ...DEFAULT_COMPARE_PLAN, count: 4, comparisons: 1 }, 10, seeded(4))
+    expect(one.every((row) => row.pairs?.length === 1)).toBe(true)
+  })
+
+  it('leaves the comparisons random when its settings say nothing about them', () => {
+    expect(makeCompareRows(DEFAULT_COMPARE_PLAN, 5, seeded(1)).every((row) => !row.pairs)).toBe(true)
+    // Skipping every kind asks for them all: a problem has to ask something.
+    const none = { ...DEFAULT_COMPARE_PLAN, skipped: ['ff', 'fx', 'xx'] }
+    expect(makeCompareRows(none, 5, seeded(1)).every((row) => !row.pairs)).toBe(true)
+  })
+
+  it('keeps chosen comparisons in a link and in the settings', async () => {
+    const a = newActivity('comparing', seeded(2)) as CompareActivity
+    a.problems = [{ numbers: ['1/4', '-2/3', '0.5'], pairs: [[0, 2]] }, { numbers: ['3', '1/2'] }, { numbers: ['3', '1/2'], pairs: [[1, 2]] }]
+    a.plan = { ...a.plan, comparisons: 3, skipped: ['ff'] }
+    const back = (await decodeStudent(await encodeStudent(a))) as CompareActivity
+    // A pair that isn't in the problem is dropped, so its comparisons are random again.
+    expect(back.problems.map((row) => row.pairs)).toEqual([[[0, 2]], undefined, undefined])
+    expect(studentProblems(back).map((p) => p.pairs.length)).toEqual([1, 1, 1])
+    expect((fromStored(toStored(a)) as CompareActivity).plan).toEqual(a.plan)
+  })
+
   it('opens older links that chose pairs, ignoring the pairs', () => {
     const a = newActivity('comparing', seeded(2)) as CompareActivity
     const stored = toStored(a)

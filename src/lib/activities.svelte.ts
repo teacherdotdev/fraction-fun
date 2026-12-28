@@ -15,14 +15,9 @@ export type SavedActivity = Activity & {
   id: string
   /** When it was last changed, for ordering the list. */
   savedAt: number
-  /**
-   * The problems were changed by hand since the settings last made them, so making a
-   * new set asks first. Kept with the activity in this browser, not in the student link.
-   */
-  edited?: boolean
 }
 
-type Stored = { id: string; savedAt: number; edited?: boolean; activity: unknown }
+type Stored = { id: string; savedAt: number; activity: unknown }
 
 /** Set when this browser has never kept a list, so the starter activity is saved once. */
 let firstVisit = false
@@ -48,7 +43,7 @@ function load(): SavedActivity[] {
   for (const s of raw as Stored[]) {
     const activity = fromStored(s?.activity)
     if (activity && typeof s.id === 'string') {
-      list.push({ ...activity, id: s.id, savedAt: Number(s.savedAt) || 0, edited: s.edited === true })
+      list.push({ ...activity, id: s.id, savedAt: Number(s.savedAt) || 0 })
     }
   }
   return list
@@ -85,7 +80,7 @@ export const sortedActivities = (): SavedActivity[] => [...store.list].sort((a, 
 
 /** The activity as it stands, without the editor's bookkeeping. */
 export function snapshot(a: SavedActivity): Activity {
-  const { id: _id, savedAt: _savedAt, edited: _edited, ...activity } = $state.snapshot(a) as SavedActivity
+  const { id: _id, savedAt: _savedAt, ...activity } = $state.snapshot(a) as SavedActivity
   return activity
 }
 
@@ -96,7 +91,6 @@ function persist() {
       (a): Stored => ({
         id: a.id,
         savedAt: a.savedAt,
-        ...(a.edited ? { edited: true } : {}),
         activity: toStored(snapshot(a)),
       }),
     ),
