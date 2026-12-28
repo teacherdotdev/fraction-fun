@@ -699,6 +699,7 @@
           <p class="no-link" role="status">Fix the marked problems to get a student link.</p>
         {/if}
 
+        <div class="sheet-scroll">
         <!-- Inert rows let a press through to here; the keyboard has the Edit problems button. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="rows-wrap" class:locked={activity.perStudent} onclick={activity.perStudent ? startEdit : undefined}>
@@ -884,6 +885,7 @@
             Add a problem
           </button>
         {/if}
+        </div>
       </section>
 
     </div>
@@ -1163,9 +1165,11 @@
     top: 64px;
     box-sizing: border-box;
     max-height: calc(100dvh - 64px - 60px);
-    padding: 0 4px 12px 28px;
+    padding: 0 4px 28px 28px;
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* Fades out at its foot, so a setting is never cut off hard. */
+    mask-image: linear-gradient(to top, transparent, #000 28px);
   }
 
   .make-head {
@@ -1196,20 +1200,45 @@
     gap: 2px;
   }
 
-  /* The sheet: the problems, in the middle of the room beside the settings. */
+  /* The sheet: the problems, in the middle of the room beside the settings. It's as
+     tall as the window leaves room for, and the problems scroll inside it. */
   .problems {
     container-type: inline-size;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
     width: min(780px, 100% - 56px);
-    min-height: calc(100dvh - 64px - 56px);
+    height: max(320px, 100dvh - 64px - 56px);
     margin: 28px auto;
-    padding: 28px;
+    padding: 28px 28px 0;
+    overflow: hidden;
     box-shadow: 0 16px 44px #2b2b3a0f;
   }
 
   .problems > :global(*) {
+    flex: none;
+  }
+
+  /* Out to the sheet's edges, for the scrollbar and for focus rings. */
+  .problems > .sheet-scroll {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin: -6px -28px 0;
+    padding: 6px 28px 28px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* With no note above them, the problems scroll right up to the sheet's top edge. */
+  .problems > .sheet-scroll:first-child {
+    margin-top: -28px;
+    padding-top: 28px;
+  }
+
+  .sheet-scroll > :global(*) {
     flex: none;
   }
 
@@ -1314,6 +1343,7 @@
       max-height: none;
       padding: 0 20px;
       overflow: visible;
+      mask-image: none;
     }
 
     .make-head {
@@ -1323,7 +1353,7 @@
 
     .problems {
       width: calc(100% - 40px);
-      min-height: 0;
+      height: auto;
       margin: 20px 20px 88px;
     }
   }
@@ -2012,7 +2042,17 @@
 
   @media (max-width: 520px) {
     .problems {
-      padding: 14px;
+      padding: 14px 14px 0;
+    }
+
+    .problems > .sheet-scroll {
+      margin-inline: -14px;
+      padding-inline: 14px;
+    }
+
+    .problems > .sheet-scroll:first-child {
+      margin-top: -14px;
+      padding-top: 14px;
     }
 
     .topbar {
