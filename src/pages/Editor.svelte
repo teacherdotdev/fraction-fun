@@ -636,6 +636,14 @@
   </span>
 {/snippet}
 
+{#snippet gear()}
+  <svg viewBox="0 0 24 24" aria-hidden="true"
+      ><circle cx="12" cy="12" r="3" /><path
+        d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+      /></svg
+    >
+{/snippet}
+
 {#snippet dice()}
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <rect x="3" y="3" width="18" height="18" rx="4" />
@@ -1047,6 +1055,10 @@
           oninput={save}
         />
         <div class="actions">
+          <button type="button" class="btn-ghost" title="Activity settings" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
+            {@render gear()}
+            <span class="label">Settings</span>
+          </button>
           <button type="button" class="btn-ghost" title="Try it" disabled={!link} onclick={() => window.open(link, '_blank', 'noopener')}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
             <span class="label">Try it</span>
@@ -1082,11 +1094,7 @@
         <div class="summary-head">
           <h2>Activity settings</h2>
           <button type="button" class="edit" aria-label="Edit settings" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"
-                ><circle cx="12" cy="12" r="3" /><path
-                  d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
-                /></svg
-              >
+            {@render gear()}
             Edit
           </button>
         </div>
@@ -1848,6 +1856,22 @@
 
   .sheet-head .btn-ghost {
     margin-left: auto;
+  }
+
+  /* On a phone the title and count stay on a line each, and Clear is only its name. */
+  @media (max-width: 600px) {
+    .sheet-head {
+      flex-wrap: wrap;
+      gap: 6px 10px;
+    }
+
+    .sheet-head > * {
+      white-space: nowrap;
+    }
+
+    .sheet-head .btn-ghost svg {
+      display: none;
+    }
   }
 
   /* Under them: the ways to add several at once. */

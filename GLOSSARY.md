@@ -35,7 +35,7 @@ The left side of the editor, in two parts: **Activity instructions**, the steps 
 _Avoid_: Overview, stats
 
 **Activity settings**:
-The settings in the pop-up the summary's **Edit** button opens, for the whole activity whatever its problems are: the item, or the square and overlay colors; **Strip labels**; **Compare numbers**; the mode; **Randomize per student**; and **Problems per student** (any number: more adds problems at the end, fewer takes them off it). Changing one never replaces the problems. Each setting, here and in the randomization settings, has only a few words under its name; its ⓘ explains the rest, with a picture.
+The settings in the pop-up that the summary's **Edit** button and the bar's **Settings** button open, for the whole activity whatever its problems are: the item, or the square and overlay colors; **Strip labels**; **Compare numbers**; the mode; **Randomize per student**; and **Problems per student** (any number: more adds problems at the end, fewer takes them off it). Changing one never replaces the problems. Each setting, here and in the randomization settings, has only a few words under its name; its ⓘ explains the rest, with a picture.
 _Avoid_: Settings (on its own, that's the site's backup page), options
 
 **Add bulk**:
