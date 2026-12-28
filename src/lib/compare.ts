@@ -1,8 +1,8 @@
 // Comparing numbers: a problem is 1 to 4 numbers, as the teacher wrote them (fractions,
 // mixed numbers, whole numbers and decimals up to thousandths, all from −10 to 10).
-// It's written as one line: comparisons and numbers with commas between them. A line of just
-// numbers has random pairs that cover every number compared, new each time it's opened. Each number is built on bars over one shared number
-// line, plotted with a dot, named, and then compared with others using <, = or >.
+// It's written as one line: comparisons and numbers with commas between them. Each
+// number is built on bars over one shared number line, plotted with a dot and named; then the
+// ones written as comparisons are compared using <, = or >. The rest are only placed.
 
 export const MIN_VALUE = -10
 export const MAX_VALUE = 10
@@ -31,7 +31,7 @@ export type Num = {
  * A problem row as typed in the editor or carried in a link: numbers and comparisons with
  * commas between them, "1 < 2, 1/2, 2 = 2.0". Each number is placed once however often it's
  * written, but 2 and 2.0 are two numbers. A sign only says which two to compare: which sign
- * is right is worked out. With no comparisons, the student gets random ones.
+ * is right is worked out. A number with no comparison is only placed on the line.
  */
 export type CompareRow = { text: string }
 
@@ -212,7 +212,7 @@ export type RowIssue = {
  * A row's parts between commas, checked: the ones that work, which are what a student gets
  * (null when they don't make a problem), and what's wrong with the others.
  */
-function checkRow(row: CompareRow, compare: boolean): { usable: CompareRow | null; issues: RowIssue[] } {
+function checkRow(row: CompareRow): { usable: CompareRow | null; issues: RowIssue[] } {
   const items = readItems(row.text)
   if (!items.length) {
     return { usable: null, issues: [{ message: 'Type numbers or comparisons with commas between them, like 1/2 < 0.75, 2.' }] }
@@ -241,13 +241,11 @@ function checkRow(row: CompareRow, compare: boolean): { usable: CompareRow | nul
       own.forEach((number) => numbers.add(number))
     }
   }
-  const enough = numbers.size >= (compare ? 2 : 1)
-  if (!enough && !issues.length) issues.push({ message: 'Compare at least 2 numbers.' })
-  return { usable: enough ? { text: kept.join(', ') } : null, issues }
+  return { usable: numbers.size ? { text: kept.join(', ') } : null, issues }
 }
 
 /** What's wrong with a row, whether or not the rest of it still makes a problem. */
-export const compareIssues = (row: CompareRow, compare: boolean): RowIssue[] => checkRow(row, compare).issues
+export const compareIssues = (row: CompareRow): RowIssue[] => checkRow(row).issues
 
 /** A row with one of its numbers written another way, everywhere it's used. */
 export const replaceNumber = (row: CompareRow, from: string, to: string): CompareRow => ({
@@ -313,12 +311,22 @@ export function coveringPairs(count: number, random: () => number = Math.random)
 }
 
 /** The problem a row makes, without any part of it that doesn't work. */
-export function parseCompareRow(row: CompareRow, compare: boolean, random: () => number = Math.random): Comparing | null {
-  const { usable } = checkRow(row, compare)
+export function parseCompareRow(row: CompareRow, compare: boolean): Comparing | null {
+  const { usable } = checkRow(row)
   if (!usable) return null
-  const numbers = rowNumbers(usable).map((t) => parseNumber(t)!)
-  if (!compare) return { numbers, pairs: [] }
-  return { numbers, pairs: rowPairs(usable) ?? coveringPairs(numbers.length, random) }
+  return { numbers: rowNumbers(usable).map((t) => parseNumber(t)!), pairs: (compare && rowPairs(usable)) || [] }
+}
+
+/** What students will do with a row, in words: what they plot, then each comparison in turn. */
+export function rowPlan(row: CompareRow, compare: boolean): { plot: string; compares: string[] } | null {
+  // Without what's only half typed at the end, so the words don't come and go.
+  row = { text: row.text.replace(/(\d+ )?\d+\/\s*$/, '').replace(/[<>=,\s-]+$/, '') }
+  const p = parseCompareRow(row, compare)
+  if (!p) return null
+  return {
+    plot: `Plot ${p.numbers.map(formatNumber).join(', ')} on a number line`,
+    compares: p.pairs.map(([a, b]) => `Then compare ${comparisonText(p.numbers[a], p.numbers[b])}`),
+  }
 }
 
 // ——— the number line ———

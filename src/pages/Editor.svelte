@@ -33,6 +33,7 @@
   } from '../lib/activity'
   import { ITEM_WORDS, ITEMS } from '../lib/items'
   import { kind } from '../lib/kinds'
+  import { fromSnapshot, toSnapshot, UndoHistory } from '../lib/undo'
   import { DENOMINATOR_LIMITS, fitRange, MAX_PROBLEMS, SET_SIZE, WHOLE_LIMITS, type Range } from '../lib/plan'
   import { answerOf, isValidProblem, problemIssues, type Problem, type ProblemField } from '../lib/problem'
   import {
@@ -49,7 +50,7 @@
   import { PRODUCT_DENOMINATOR_LIMITS, WHOLE_CARD_LIMITS, type ProductPlan } from '../lib/productPlan'
   import { divisionIssues, parseDivisionRow, quotientFactor } from '../lib/division'
   import { DIVIDEND_WHOLE_LIMITS, DIVISOR_DENOMINATOR_LIMITS } from '../lib/divisionPlan'
-  import { compareIssues, MAX_NUMBERS, replaceNumber, parseCompareRow, tidyRow, type CompareRow, type Form } from '../lib/compare'
+  import { compareIssues, MAX_NUMBERS, replaceNumber, rowPlan, parseCompareRow, tidyRow, type CompareRow, type Form } from '../lib/compare'
   import CompareGuide from '../components/CompareGuide.svelte'
   import FractionLine from '../components/FractionLine.svelte'
   import InfoTip from '../components/InfoTip.svelte'
@@ -85,9 +86,89 @@
   let copied = $state(false)
   let copyTimer = 0
 
-  function save() {
+  /** Saves a change, as a step to undo. Changes in the same group in a row are one step. */
+  function save(group?: string) {
     copied = false
-    if (activity) saveActivity(activity.id)
+    if (!activity) return
+    saveActivity(activity.id)
+    history.change(current(), group)
+  }
+
+  // ——— undo and redo ———
+
+  /** The activity as undo keeps it: without the empty problem that goes away if it's left. */
+  function current(): string {
+    if (!activity) return ''
+    const kept = snapshot(activity)
+    const at = blank && isBlank(blank) ? (activity.problems as Row[]).indexOf(blank) : -1
+    if (at >= 0) kept.problems.splice(at, 1)
+    return toSnapshot(kept)
+  }
+
+  /** Puts the activity back as it was, touching only the problems that differ. */
+  async function restore(text: string) {
+    if (!activity) return
+    const { problems: next, ...rest } = fromSnapshot(text) as Activity
+    const before = snapshot(activity)
+    const old = before.problems.map(toSnapshot)
+    const wanted = (next as unknown[]).map(toSnapshot)
+    let from = 0
+    while (from < old.length && from < wanted.length && old[from] === wanted[from]) from += 1
+    let end = 0
+    while (end < old.length - from && end < wanted.length - from && old[old.length - 1 - end] === wanted[wanted.length - 1 - end]) end += 1
+    const changed = from < old.length - end || from < wanted.length - end
+    const inside = !!rows?.contains(document.activeElement)
+
+    moving = true
+    blank = null
+    typing = null
+    spare = []
+    importNote = ''
+    const problems = activity.problems as Row[]
+    const both = Math.min(old.length, wanted.length) - end
+    for (let i = from; i < both; i += 1) Object.assign(problems[i], next[i])
+    problems.splice(Math.max(from, both), old.length - end - Math.max(from, both), ...(next as Row[]).slice(Math.max(from, both), wanted.length - end))
+    Object.assign(activity, rest)
+    saveActivity(activity.id)
+    copied = false
+    const { problems: _, title: _title, ...settings } = before
+    const { title: _next, ...restored } = rest
+    if (toSnapshot(settings) !== toSnapshot(restored)) {
+      if (activity.perStudent !== before.perStudent) panelOpen = activity.perStudent
+      resetKey += 1
+      remake()
+    } else if (activity.perStudent || made.length > room) remake()
+    await tick()
+    moving = false
+    if (!changed || activity.perStudent) return
+    const at = Math.min(from, problems.length - 1)
+    if (inside && at >= 0) {
+      typing = problems[at]
+      focusBox(boxesIn(at)[0])
+    }
+    rows?.children[at]?.scrollIntoView({ block: 'nearest' })
+  }
+
+  /** ⌘Z and ⇧⌘Z, or Ctrl+Z and Ctrl+Y, for every change to the activity. */
+  function undoKey(event: KeyboardEvent) {
+    if (!activity || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)) return
+    const key = event.key.toLowerCase()
+    const redo = (key === 'z' && event.shiftKey) || (key === 'y' && event.ctrlKey && !event.shiftKey)
+    if (key !== 'z' && !redo) return
+    if (document.querySelector('dialog[open], [role="dialog"]')) return
+    // The panel's number boxes aren't part of the activity until they're left.
+    const target = event.target as Element
+    if (target.matches('input:not([type=checkbox], [type=radio]), textarea') && !target.closest('.rows, .title')) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (drag || moving) return
+    // An empty problem just added is the newest thing to take back.
+    if (!redo && blank && isBlank(blank)) {
+      const at = (activity.problems as Row[]).indexOf(blank)
+      if (at > 0) return focusBox(boxesIn(at - 1).at(-1))
+    }
+    const text = redo ? history.redo() : history.undo()
+    if (text !== undefined) restore(text)
   }
 
   // The link is remade whenever anything in the activity changes.
@@ -325,7 +406,7 @@
     setComparePlan({ skipped: pairingsOf(ca.plan.forms).map((pairing) => pairing.id).filter((other) => !next.includes(other)) })
   }
 
-  /** Compare numbers: no new set, but a problem must then have two numbers. */
+  /** Compare numbers: no new set, but ones made from the settings then have at least two numbers. */
   function setCompare(on: boolean) {
     if (!ca) return
     ca.compare = on
@@ -357,7 +438,7 @@
   function setRowText(row: number, text: string) {
     if (!ca) return
     ca.problems[row].text = text
-    save()
+    save(`problem ${row}`)
   }
 
   /** Once the caret leaves a problem: its spaces evened out and its signs right. */
@@ -365,12 +446,16 @@
     const r = ca?.problems[row]
     if (!r) return
     const { text } = tidyRow(r)
-    if (text !== r.text) setRowText(row, text)
+    if (text === r.text) return
+    r.text = text
+    saveActivity(activity!.id)
+    // Not a step of its own.
+    history.amend(current())
   }
 
   /** Several lines pasted into a problem's box are problems of their own. */
   function pasteLines(text: string): boolean {
-    if (!ca || !readProblems('comparing', text, fewestNumbers(ca.compare)).problems.length) return false
+    if (!ca || !readProblems('comparing', text).problems.length) return false
     importNote = importText(text, 'what you pasted') || importNote
     return true
   }
@@ -387,7 +472,7 @@
   function setField(index: number, field: ProblemField, text: string) {
     if (!fa) return
     fa.problems[index][field] = text.trim() === '' ? NaN : Number(text)
-    save()
+    save(`problem ${index} ${field}`)
   }
 
   function useWhole(index: number, whole: number) {
@@ -401,7 +486,7 @@
     const rowed = pa ?? da
     if (!rowed) return
     rowed.problems[index][side] = text
-    save()
+    save(`problem ${index} ${side}`)
   }
 
   /** The quotient as the row's answer: "2 2/3". */
@@ -466,6 +551,8 @@
   /** An empty problem Enter or ↓ added, which goes away if it's left empty. */
   let blank: Row | null = null
 
+  const history = new UndoHistory(current())
+
   /** What's typed in in a problem: its boxes in order. */
   const boxesIn = (index: number) => [...(rows?.children[index]?.querySelectorAll<HTMLElement>('.sentence input, .math-box') ?? [])]
 
@@ -488,7 +575,7 @@
   }
 
   /**
-   * Enter goes on to the next empty box, or an empty problem below. ↑ and ↓ go to the box
+   * Enter goes on to the next empty box, or the next problem, or a new one after the last. ↑ and ↓ go to the box
    * above or below, and ↓ from the last problem to a new one. With Alt they move the problem.
    */
   function typeKey(event: KeyboardEvent) {
@@ -514,9 +601,8 @@
       take()
       const empty = own.slice(at + 1).find((next) => next instanceof HTMLInputElement && !next.value.trim())
       if (empty) focusBox(empty)
-      else if (isBlank(problems[index])) return
-      else if (!last && isBlank(problems[index + 1])) focusBox(boxesIn(index + 1)[0])
-      else addBlank(index + 1)
+      else if (!last) focusBox(boxesIn(index + 1)[0])
+      else if (!isBlank(problems[index])) addBlank(index + 1)
     } else if (key === '/' && fa && at === 0) {
       // 3/4 typed straight through.
       take()
@@ -700,7 +786,7 @@
   function importText(text: string, from: string): string {
     if (!activity) return ''
     if (isAiInstructions(text)) return 'Those are the instructions. Give them to an AI assistant, then paste its answer here.'
-    const { problems, skipped } = readProblems(activity.kind, text, ca ? fewestNumbers(ca.compare) : 2)
+    const { problems, skipped } = readProblems(activity.kind, text)
     const before = activity.problems.length
     insertProblems(activity, problems)
     const added = activity.problems.length - before
@@ -840,7 +926,7 @@
   })
 </script>
 
-<svelte:window {onpaste} onpointerdowncapture={() => (pressed = true)} onpointerupcapture={() => (pressed = false)} onpointercancelcapture={() => (pressed = false)} />
+<svelte:window {onpaste} onkeydowncapture={undoKey} onpointerdowncapture={() => (pressed = true)} onpointerupcapture={() => (pressed = false)} onpointercancelcapture={() => (pressed = false)} />
 
 <!-- What each number type allows, written small: ½ stacked, 1½, 3, 0.5. -->
 {#snippet formGlyph(form: Form)}
@@ -1279,7 +1365,7 @@
           aria-label="Title"
           maxlength="80"
           bind:value={activity.title}
-          oninput={save}
+          oninput={() => save('title')}
           onkeydown={titleKey}
         />
         <div class="actions">
@@ -1507,7 +1593,7 @@
             {/each}
           {:else if ca}
             {#each ca.problems as row, i (row)}
-              {@const issues = compareIssues(row, ca.compare)}
+              {@const issues = compareIssues(row)}
               {@const shown = typing === row ? [] : issues}
               <li class="row compare-row" class:faulty={shown.length > 0} class:dragged={drag?.index === i} style:translate={drag?.index === i ? `0 ${drag.y}px` : null}>
                 {#snippet fixes()}
@@ -1529,6 +1615,7 @@
                   label={`Problem ${i + 1}: numbers and comparisons, separated by commas`}
                   placeholder={IMPORT_EXAMPLES.comparing}
                   invalid={shown.length > 0}
+                  plan={rowPlan(row, ca.compare)}
                   ontext={(text) => {
                     typing = row
                     setRowText(i, text)
@@ -1701,7 +1788,7 @@
             <legend>Mode{@render info('mode', 'Mode')}</legend>
             <div class="modes">
               <label class="mode" class:on={activity.mode === 'interactive'}>
-                <input type="radio" name="mode" value="interactive" bind:group={activity.mode} onchange={save} />
+                <input type="radio" name="mode" value="interactive" bind:group={activity.mode} onchange={() => save()} />
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path
                     d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.9-2.6L4.3 15.3a1.6 1.6 0 0 1 2.5-2L9 15.5"
@@ -1710,7 +1797,7 @@
                 Interactive
               </label>
               <label class="mode" class:on={activity.mode === 'watch'}>
-                <input type="radio" name="mode" value="watch" bind:group={activity.mode} onchange={save} />
+                <input type="radio" name="mode" value="watch" bind:group={activity.mode} onchange={() => save()} />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M10 8.5v7l6-3.5z" class="fill" /></svg>
                 Watch
               </label>
@@ -1738,7 +1825,7 @@
 
     {#if askRemoveAll}
       <Modal title="Remove every problem?" closeLabel="Keep my problems" onclose={() => (askRemoveAll = false)}>
-        <p>This takes all {activity.problems.length} problems out of the set. It can’t be undone.</p>
+        <p>This takes all {activity.problems.length} problems out of the set. You can undo it until you leave this page.</p>
         <div class="dialog-actions">
           <button type="button" class="btn-ghost" onclick={() => (askRemoveAll = false)}>Keep my problems</button>
           <button type="button" class="btn-primary" onclick={removeAll}>Remove them</button>

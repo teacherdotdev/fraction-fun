@@ -91,7 +91,7 @@ export type CompareActivity = Shared & {
   problems: CompareRow[]
   /** Strip labels: off to start with. */
   labels: boolean
-  /** Compare numbers: the comparisons a problem is written with, or random ones covering its numbers. On to start with; off, students only build and plot. */
+  /** Compare numbers: students make the comparisons a problem is written with. On to start with; off, students only build and plot. */
   compare: boolean
   plan: ComparePlan
 }
@@ -222,7 +222,7 @@ export function studentProblems(
 ): Problem[] | Product[] | Division[] | Comparing[] {
   const size = activity.problems.length || SET_SIZE
   if (activity.kind === 'comparing') {
-    const parse = (row: CompareRow) => parseCompareRow(row, activity.compare, random)
+    const parse = (row: CompareRow) => parseCompareRow(row, activity.compare)
     const own = activity.problems.map(parse).filter((p): p is Comparing => p !== null)
     if (!activity.perStudent) return own
     const fresh = makeCompareRows(activity.plan, size, random, fewestNumbers(activity.compare))

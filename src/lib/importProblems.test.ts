@@ -29,8 +29,7 @@ describe('importing problems', () => {
       { text: '1.17, 0.2' },
       { text: '0.2 < 1/2 = 0.5' },
     ])
-    expect(read('comparing', '1/2')).toEqual([])
-    expect(read('comparing', '1/2', 1)).toEqual([{ text: '1/2' }])
+    expect(read('comparing', '1/2')).toEqual([{ text: '1/2' }])
     expect(readProblems('comparing', '1 <, 2\n1 << 2\n1 < 2 <').skipped).toHaveLength(3)
   })
 

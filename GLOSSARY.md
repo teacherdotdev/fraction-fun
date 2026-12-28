@@ -43,11 +43,11 @@ The button under the problems, and the panel it slides in from the left, over th
 _Avoid_: New problems, generate, replace
 
 **Help** (in the editor):
-The button beside the activity instructions, for Comparing numbers so far, and the walkthrough it opens: a real problem to play as a student; what a line of only numbers does ("1, 2, 3, 4", random comparisons for each student) that comparisons don't ("1 < 2 < 3 < 4", those three for everyone), on a line to change and play; then the parts of the editor's screen, one at a time. It never changes the teacher's problems. It opens by itself once, on the first activity of its kind a teacher makes.
+The button beside the activity instructions, for Comparing numbers so far, and the walkthrough it opens: a real problem to play as a student; what a line of only numbers does ("1, 2, 3, 4", which students only place) and what comparisons add ("1 < 2 < 3 < 4", those three), on a line to change and play; then the parts of the editor's screen, one at a time. It never changes the teacher's problems. It opens by itself once, on the first activity of its kind a teacher makes.
 _Avoid_: Tutorial, tour, onboarding
 
 **Keyboard** (in the editor):
-A whole problem set can be written without the mouse. **Enter** goes on to the problem's next empty box, or to an empty problem below; **↑** and **↓** go to the box above or below, and ↓ from the last problem offers an empty one; **Alt** with ↑ or ↓ moves the problem, as ↑ and ↓ do on its handle. An empty problem added this way goes away if it's left empty (**Esc** does too). Enter or ↓ in the title goes to the first problem.
+A whole problem set can be written without the mouse. **Enter** goes on to the problem's next empty box, or to the next problem, or from the last one to a new empty one; **↑** and **↓** go to the box above or below, and ↓ from the last problem offers an empty one; **Alt** with ↑ or ↓ moves the problem, as ↑ and ↓ do on its handle. An empty problem added this way goes away if it's left empty (**Esc** does too). Enter or ↓ in the title goes to the first problem. **⌘Z** and **⇧⌘Z** (Ctrl+Z and Ctrl+Y) undo and redo any change to the activity, until the page is left.
 _Avoid_: Shortcuts, hotkeys
 
 **Import**:
@@ -59,7 +59,7 @@ The red triangle that takes a problem's number once the caret leaves it with som
 _Avoid_: Error, invalid
 
 **Randomization settings**:
-The settings that make an activity's problems at random, in the Add bulk panel or, with **Randomize per student** on, in the same panel under their own name: for Fraction of a whole, a **Denominator** range, a **Total** range and **Unit fractions only**; for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**; for Comparing numbers, the number types (Fractions, Mixed numbers, Whole numbers, Decimals; each one's arrow opens its own settings under it: a **Denominator** range each for Fractions and Mixed numbers, a **Decimal places** range of 1 to 3 for Decimals, none for Whole numbers), then, under **Advanced settings**, **Numbers between** (−10 to 10, 0 to 3 to start with) and, for every problem, **Numbers per problem** (2 to 4, or 1 to 4 with **Compare numbers** off) and **Include equal pairs**, and, with Compare numbers on, **Comparisons per problem** (just enough to use every number to start with) and **What to compare**, the pairs of number types asked about ("Fraction & decimal"). A problem made after changing either is written with its own comparisons; otherwise each student gets random ones. Any problem can also be typed by hand. Problems made from the settings are always in simplest form.
+The settings that make an activity's problems at random, in the Add bulk panel or, with **Randomize per student** on, in the same panel under their own name: for Fraction of a whole, a **Denominator** range, a **Total** range and **Unit fractions only**; for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**; for Comparing numbers, the number types (Fractions, Mixed numbers, Whole numbers, Decimals; each one's arrow opens its own settings under it: a **Denominator** range each for Fractions and Mixed numbers, a **Decimal places** range of 1 to 3 for Decimals, none for Whole numbers), then, under **Advanced settings**, **Numbers between** (−10 to 10, 0 to 3 to start with) and, for every problem, **Numbers per problem** (2 to 4, or 1 to 4 with **Compare numbers** off) and **Include equal pairs**, and, with Compare numbers on, **Comparisons per problem** (just enough to use every number to start with) and **What to compare**, the pairs of number types asked about ("Fraction & decimal"). Each problem made is written with its comparisons. Any problem can also be typed by hand. Problems made from the settings are always in simplest form.
 _Avoid_: Problem settings, generator, filters
 
 **Randomize per student**:
@@ -322,7 +322,7 @@ The kind where a student builds fractions, mixed numbers, whole numbers and deci
 _Avoid_: Comparing fractions (decimals are in it too), ordering
 
 **Problem line**:
-How a Comparing numbers problem is written: comparisons and numbers with commas between them, "1 < 2, 1/2, 2 = 2.0", typed or pasted in a math box that shows real fractions. Every different number in it is placed on the number line once, in the order they first come; the same value written two ways, like 2 and 2.0 or 1/2 and 0.5, is two numbers. A comparison says which two numbers to compare, and a number on its own is only placed, unless the line has no comparisons at all: then students get random ones. The sign doesn't have to be right: leaving the box puts the right one in, and evens out the spaces. "0.2 < 1/2 < 3" is two comparisons. A problem has at most 4 different numbers.
+How a Comparing numbers problem is written: comparisons and numbers with commas between them, "1 < 2, 1/2, 2 = 2.0", typed or pasted in a math box that shows real fractions. Every different number in it is placed on the number line once, in the order they first come; the same value written two ways, like 2 and 2.0 or 1/2 and 0.5, is two numbers. A comparison says which two numbers to compare, and a number on its own is only placed: "1, 2, 3" asks for no comparisons at all. While the caret is in the line, words beside it say what students will do with it: "Plot 1, 2 on a number line", then "Then compare 1 < 2" for each comparison. The sign doesn't have to be right: leaving the box puts the right one in, and evens out the spaces. "0.2 < 1/2 < 3" is two comparisons. A problem has at most 4 different numbers.
 _Avoid_: List of numbers, answer key
 
 **Number line**:
@@ -350,11 +350,11 @@ The step where the student types the number they built. First the view pulls bac
 _Avoid_: Label (that's what it becomes), answer
 
 **Comparison**:
-One pair of a problem's plotted numbers, asked as "Compare 1/4 and 2/3!". The student taps both numbers on the line, and they go into "◻ ◻ ◻" in the order they're tapped, the first on the left; tapping one again takes it back out. Then they pick <, = or >, checked for that order (0.5 then 0.95 is <). The pairs are the ones in the **problem line**. When it has only numbers, they're picked at random each time a student opens the link (and in Watch), the fewest that compare every number at least once: 2 numbers make 1 pair, 3 make 2 pairs sharing a number, 4 make 2 pairs with no number in common.
+One pair of a problem's plotted numbers, asked as "Compare 1/4 and 2/3!". The student taps both numbers on the line, and they go into "◻ ◻ ◻" in the order they're tapped, the first on the left; tapping one again takes it back out. Then they pick <, = or >, checked for that order (0.5 then 0.95 is <). The pairs are the ones in the **problem line**. When it has only numbers, there are none.
 _Avoid_: Question (that's the first step), pair (in page copy)
 
 **Compare numbers** (Comparing numbers setting):
-The switch, on to start with, that gives each problem its comparisons. Off, a problem ends once its last number is named: the student only builds and plots, and a problem can hold a single number.
+The switch, on to start with, that has students make each problem's comparisons. Off, a problem ends once its last number is named: the student only builds and plots, and problems made from the settings have no comparisons.
 _Avoid_: Comparison stage, compare mode
 
 **Zoom**:

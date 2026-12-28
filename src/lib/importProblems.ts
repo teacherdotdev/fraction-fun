@@ -46,7 +46,7 @@ const RULES: Record<Activity['kind'], { about: string; rules: string[]; examples
     about: 'placing numbers on a number line',
     rules: [
       'Join two numbers with <, > or = to have students compare them, or write a number on its own to only place it on the number line.',
-      'If a problem has no comparisons in it, students get random ones.',
+      'If a problem has no comparisons in it, students only place its numbers.',
       'Numbers can be fractions, mixed numbers like 1 1/2, whole numbers or decimals, from -10 to 10, but not 0.',
       'Denominators go from 2 to 12. Write anything greater than 1 as a mixed number, whole number or decimal, never an improper fraction.',
       'Decimals have at most 3 places.',
@@ -66,7 +66,7 @@ export function aiInstructions(kind: Activity['kind'], compare = true): string {
   const { about, rules, examples } = RULES[kind]
   const list =
     kind === 'comparing'
-      ? [`Write each problem as a list with commas between its parts, using ${compare ? '2' : '1'} to 4 different numbers.`, ...rules]
+      ? [`Write each problem as a list with commas between its parts, using 1 to 4 different numbers.`, ...rules]
       : rules
   return [
     `Write math problems for my students about ${about}${kind === 'comparing' && compare ? ' and comparing them' : ''}.`,
@@ -137,12 +137,12 @@ function countsRows(lines: string[]): boolean {
   )
 }
 
-function readLine(kind: Activity['kind'], line: string, fewest: number): Activity['problems'][number] | null {
+function readLine(kind: Activity['kind'], line: string): Activity['problems'][number] | null {
   if (kind === 'comparing') {
     const row = tidyRow({ text: line })
     const numbers = rowNumbers(row)
     const whole = !line.split(/[,;]/).some((item) => /^\s*[<>=]|[<>=]\s*([<>=]|$)/.test(item))
-    return whole && numbers.length >= fewest && numbers.every((n) => parseNumber(n)) ? row : null
+    return whole && numbers.length && numbers.every((n) => parseNumber(n)) ? row : null
   }
   // An answer after it isn't kept: the editor works it out.
   const parts = line.replace(/\s*=.*$/, '').split(SIDES[kind]).map((part) => part.trim())
@@ -160,14 +160,14 @@ function readLine(kind: Activity['kind'], line: string, fewest: number): Activit
  * "1. 1/2 × 3/4 = ___", "1/2 x 3/4" or two spreadsheet columns. Lines that aren't
  * problems come back as they were.
  */
-export function readProblems(kind: Activity['kind'], text: string, fewest = 2): { problems: Activity['problems']; skipped: string[] } {
+export function readProblems(kind: Activity['kind'], text: string): { problems: Activity['problems']; skipped: string[] } {
   const problems: Activity['problems'][number][] = []
   const skipped: string[] = []
   // Not blank lines, or the edges of a code block copied from an AI assistant.
   const lines = text.replace(/^\uFEFF/, '').split(/\r\n?|\n/).filter((raw) => raw.trim() && !/^\s*```\w*\s*$/.test(raw))
   const numbered = kind === 'comparing' && countsRows(lines)
   for (const raw of lines) {
-    const problem = readLine(kind, tidy(kind === 'comparing' ? problemCell(raw, numbered) : raw), fewest)
+    const problem = readLine(kind, tidy(kind === 'comparing' ? problemCell(raw, numbered) : raw))
     if (problem) problems.push(problem)
     else skipped.push(raw.trim())
   }

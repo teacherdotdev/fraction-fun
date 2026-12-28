@@ -82,7 +82,7 @@ export const mostComparisons = (count: number) => (count * (count - 1)) / 2
 export const comparisonsFor = (plan: ComparePlan, count: number) =>
   Math.min(plan.comparisons ?? Math.ceil(count / 2), mostComparisons(count))
 
-/** The fewest numbers a problem can have: 2 when it compares them, else 1. */
+/** The fewest numbers a problem made from the settings can have: 2 when it compares them, else 1. */
 export const fewestNumbers = (compare: boolean) => (compare ? 2 : 1)
 
 const EVERY_PAIRING = pairingsOf({ fraction: true, mixed: true, whole: true, decimal: true }).map(({ id }) => id)
@@ -283,15 +283,15 @@ function choosePairs(nums: Num[], asked: Set<Pairing>, want: number, random: () 
 
 /**
  * `count` problems from the plan, each with the plan's numbers per problem (at least
- * `fewest`). When the plan says which comparisons to ask for, each problem carries its
- * own; otherwise the student gets random ones. Empty when nothing fits.
+ * `fewest`). Each is written with its comparisons, unless one number is enough,
+ * as it is when numbers aren't compared. Empty when nothing fits.
  */
 export function makeCompareRows(plan: ComparePlan, count: number, random: () => number = Math.random, fewest = 2): CompareRow[] {
   if (!comparePlanFits(plan, fewest)) return []
   const size = Math.max(fewest, Math.min(MAX_NUMBERS, plan.count))
   const asked = askedPairings(plan)
   const some = asked.length < pairingsOf(plan.forms).length
-  const chosen = fewest > 1 && (some || plan.comparisons !== null)
+  const chosen = fewest > 1
   const ids = new Set(asked.map(({ id }) => id))
   // Every number should be in a comparison, so only the types that are compared get made.
   const used = Object.fromEntries(FORMS.map((form) => [form, asked.some(({ a, b }) => a === form || b === form)]))

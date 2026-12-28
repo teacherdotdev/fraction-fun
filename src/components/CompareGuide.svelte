@@ -9,7 +9,6 @@
   import { onMount, tick } from 'svelte'
   import { studentLink, type CompareActivity } from '../lib/activity'
   import { compareIssues, formatNumber, lineRange, parseCompareRow, tidyRow, valueOf, type Comparing } from '../lib/compare'
-  import { newSeed, seeded } from '../lib/random'
   import FractionLine from './FractionLine.svelte'
   import MathBox from './MathBox.svelte'
 
@@ -67,22 +66,9 @@
   let text = $state(EXAMPLES[0].text)
   /** A sign that was put right when the caret left the box. */
   let fixed = $state(false)
-  /** Which random comparisons two students got. */
-  let seed = $state(newSeed())
 
-  const issues = $derived(compareIssues({ text }, true))
-  const written = $derived(/[<>=]/.test(text))
-  /** Two students' copies of the problem: the same one twice when its comparisons are written. */
-  const students = $derived.by(() => {
-    const first = parseCompareRow({ text }, true, seeded(seed))
-    if (!first || written) return first ? [first] : []
-    // Another student's is different whenever it can be.
-    let second = first
-    for (let i = 1; i < 30 && String(second.pairs) === String(first.pairs); i++) {
-      second = parseCompareRow({ text }, true, seeded(seed + i))!
-    }
-    return [first, second]
-  })
+  const issues = $derived(compareIssues({ text }))
+  const problem = $derived(parseCompareRow({ text }, true))
 
   function choose(example: string) {
     text = example
@@ -219,7 +205,7 @@
           {#key link}<iframe class="play" src={link} title="The activity, to try"></iframe>{/key}
         {/if}
       {:else if step === 1}
-        <p>Every number you write goes on the number line. The signs say which numbers students compare.</p>
+        <p>Every number you write goes on the number line. Students compare only the ones you put a sign between.</p>
         <div class="examples">
           {#each EXAMPLES as example (example.text)}
             <button type="button" class="example" aria-pressed={text === example.text} onclick={() => choose(example.text)}>
@@ -243,8 +229,8 @@
           {#if fixed}<p class="note">We fixed the sign. It only says which two numbers to compare, so it doesn’t have to be right.</p>{/if}
         </div>
         <div class="result" aria-live="polite">
-          {#if students.length}
-            {@const line = dots(students[0])}
+          {#if problem}
+            {@const line = dots(problem)}
             <h3>Students place</h3>
             <div class="number-line" style:--rows={line.rows}>
               <span class="end" style:left="0">{String(line.from).replace('-', '−')}</span>
@@ -255,21 +241,11 @@
               {/each}
             </div>
             <h3>Then they compare</h3>
-            {#if written}
-              <div class="student"><b>Every student</b>{@render compares(students[0].pairs, students[0].numbers)}</div>
+            {#if problem.pairs.length}
+              {@render compares(problem.pairs, problem.numbers)}
               <p class="why">The comparisons you wrote, and no others. A number with no sign beside it is only placed.</p>
             {:else}
-              {#each students as { pairs, numbers }, i (i)}
-                <div class="student"><b>Student {i + 1}</b>{@render compares(pairs, numbers)}</div>
-              {/each}
-              <p class="why">
-                {#if students[0].numbers.length > 2}
-                  With no signs, each student gets random pairs, just enough to use every number.
-                  <button type="button" class="link" onclick={() => (seed = newSeed())}>Pick again</button>
-                {:else}
-                  With no signs, students get random pairs. Two numbers make only one.
-                {/if}
-              </p>
+              <p class="why">Nothing. With no signs, students only place the numbers.</p>
             {/if}
             {#if !activity.compare}
               <p class="why">Compare numbers is off in this activity’s settings, so here students only place the numbers.</p>
@@ -278,7 +254,7 @@
             <p class="why">{issues[0]?.message}</p>
           {/if}
         </div>
-        <button type="button" class="btn-ghost" disabled={!students.length} onclick={playThis}>
+        <button type="button" class="btn-ghost" disabled={!problem} onclick={playThis}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
           Play this one
         </button>
@@ -295,8 +271,8 @@
           <p><b>Randomize</b> shows another example of what a student might get.</p>
         {:else}
           <p>
-            <b>Add bulk</b> makes problems for you: pick fractions, decimals and more, and how many. To have them made with
-            comparisons already written, open <b>Advanced settings</b>.
+            <b>Add bulk</b> makes problems for you: pick fractions, decimals and more, and how many. To choose
+            what they compare, open <b>Advanced settings</b>.
           </p>
           <p><b>Import</b> takes a spreadsheet or a list, one problem per line.</p>
         {/if}
@@ -562,18 +538,6 @@
     bottom: calc(36px + var(--row) * 32px);
   }
 
-  .student {
-    display: grid;
-    grid-template-columns: 110px minmax(0, 1fr);
-    align-items: center;
-    gap: 10px;
-    font: 500 14px/1.3 var(--font);
-  }
-
-  .student b {
-    font-weight: 500;
-  }
-
   .pairs {
     display: flex;
     flex-wrap: wrap;
@@ -598,19 +562,6 @@
     height: 18px;
     border-radius: 5px;
     background: #ffd23f;
-  }
-
-  .link {
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--go);
-    font: 600 14px/1.5 var(--font);
-    cursor: pointer;
-  }
-
-  .link:hover {
-    text-decoration: underline;
   }
 
   footer {
@@ -649,11 +600,6 @@
 
     .examples {
       grid-template-columns: minmax(0, 1fr);
-    }
-
-    .student {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 4px;
     }
   }
 </style>
