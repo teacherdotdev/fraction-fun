@@ -195,11 +195,28 @@
     save()
   }
 
-  function setAddCount(box: HTMLInputElement) {
+  /** More or fewer to add: the problems already showing stay, and only the end changes. */
+  async function setAddCount(n: number) {
+    if (!activity) return
+    addCount = Math.min(Math.max(1, room), Math.max(1, n))
+    const count = Math.min(addCount, room)
+    if (count <= made.length) made = made.slice(0, count)
+    else {
+      const seen = new Set(made.map((row) => JSON.stringify(row)))
+      const more = madeProblems(activity, count)
+      const fresh = more.filter((row) => !seen.has(JSON.stringify(row)))
+      // Settings that allow only a few problems have to repeat some.
+      made = [...made, ...fresh, ...more].slice(0, count)
+      nothingFits = !made.length
+    }
+    await tick()
+    if (!narrow.current) scroller?.scrollTo({ top: scroller.scrollHeight })
+  }
+
+  function typeAddCount(box: HTMLInputElement) {
     const n = Math.round(Number(box.value))
-    if (box.value.trim() !== '' && Number.isFinite(n)) addCount = Math.min(Math.max(1, room), Math.max(1, n))
+    if (box.value.trim() !== '' && Number.isFinite(n)) setAddCount(n)
     box.value = String(addCount)
-    preview()
   }
 
   function setRange(key: 'denominators' | 'wholes', from: number, to: number) {
@@ -254,6 +271,9 @@
 
   /** The number types whose settings are showing. Turning a type on doesn't open it. */
   const openForms: Record<Form, boolean> = $state({ fraction: false, mixed: false, whole: false, decimal: false })
+
+  /** Whether the settings under Advanced settings are showing. */
+  let advancedOpen = $state(false)
 
   function setForm(form: Form, on: boolean) {
     if (!ca) return
@@ -776,6 +796,111 @@
   </span>
 {/snippet}
 
+<!-- Every setting but the number types and how many to add. -->
+{#snippet moreSettings()}
+  {#if activity}
+    {#if fa}
+      {@render rangeRow('groups', 'Denominator', (from, to) => setRange('denominators', from, to), fa.plan.denominators, DENOMINATOR_LIMITS)}
+      {@render rangeRow('total', 'Total', (from, to) => setRange('wholes', from, to), fa.plan.wholes, WHOLE_LIMITS)}
+      {@render switchRow('unitFractions', 'Unit fractions only', 'Like ¼ of 20.', fa.plan.unitOnly, setUnitOnly)}
+    {:else if pa}
+      {@render rangeRow('squareDenominator', 'Square denominator', (from, to) => setProductRange('cardDenominators', from, to), pa.plan.cardDenominators, PRODUCT_DENOMINATOR_LIMITS)}
+      {@render rangeRow('overlayDenominator', 'Overlay denominator', (from, to) => setProductRange('overlayDenominators', from, to), pa.plan.overlayDenominators, PRODUCT_DENOMINATOR_LIMITS)}
+      {@render switchRow('unitFactors', 'Unit fractions only', 'Like ⅓ × ¼.', pa.plan.unitOnly, setUnitOnly)}
+      {@render switchRow('mixed', 'Mixed numbers', 'Like 2 ⅓ × ¼.', pa.plan.mixed, setMixed)}
+      {#if pa.plan.mixed}
+        {@render rangeRow('wholes', 'Wholes', (from, to) => setProductRange('wholeCards', from, to), pa.plan.wholeCards, WHOLE_CARD_LIMITS)}
+      {/if}
+    {:else if da}
+      {@render rangeRow('dividendWholes', 'Dividend wholes', (from, to) => setDivisionRange('wholes', from, to), da.plan.wholes, DIVIDEND_WHOLE_LIMITS)}
+      {@render switchRow('fractionPart', 'Fraction part', 'Like 1 ½ ÷ ¼.', da.plan.fraction, (on) => setDivisionSwitch('fraction', on))}
+      {@render rangeRow('divisorDenominator', 'Divisor denominator', (from, to) => setDivisionRange('divisorDenominators', from, to), da.plan.divisorDenominators, DIVISOR_DENOMINATOR_LIMITS)}
+      {@render switchRow('unitDivisors', 'Unit fractions only', 'Like 2 ÷ ⅓.', da.plan.unitOnly, setUnitOnly)}
+      {@render switchRow(
+        'noLeftovers',
+        'No leftovers',
+        da.plan.unitOnly ? 'Always on with unit fractions.' : 'Like 2 ÷ ⅔ = 3.',
+        da.plan.noLeftovers || da.plan.unitOnly,
+        (on) => setDivisionSwitch('noLeftovers', on),
+        da.plan.unitOnly,
+      )}
+    {:else if ca}
+      {@render rangeRow('between', 'Numbers between', (from, to) => setCompareRange('between', from, to), ca.plan.between, BETWEEN_LIMITS)}
+      <h3>Every problem</h3>
+      <div class="range-row">
+        <span class="setting-text">
+          <span class="setting-name">
+            <label for="numbers-per-problem">Numbers per problem</label>{@render info('count', 'Numbers per problem')}
+          </span>
+          <span class="short">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}</span>
+        </span>
+        <span class="range-boxes">
+          <input
+            id="numbers-per-problem"
+            class="box"
+            type="number"
+            inputmode="numeric"
+            min={fewestNumbers(ca.compare)}
+            max={MAX_NUMBERS}
+            value={ca.plan.count}
+            onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
+          />
+        </span>
+      </div>
+      {@render switchRow(
+        'equal',
+        'Include equal pairs',
+        ca.plan.forms.decimal ? 'Like ½ and 0.5.' : 'Needs Decimals on.',
+        ca.plan.equal,
+        (on) => setComparePlan({ equal: on }),
+      )}
+      <h3>Comparisons</h3>
+      {#if ca.compare}
+        {@const kinds = pairingsOf(ca.plan.forms)}
+        {@const asked = askedPairings(ca.plan).map(({ id }) => id)}
+        <div class="range-row">
+          <span class="setting-text">
+            <span class="setting-name">
+              <label for="comparisons">Comparisons per problem</label>{@render info('comparisons', 'Comparisons per problem')}
+            </span>
+            <span class="short">1 to {mostComparisons(ca.plan.count)}</span>
+          </span>
+          <span class="range-boxes">
+            <input
+              id="comparisons"
+              class="box"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max={mostComparisons(ca.plan.count)}
+              value={comparisonsFor(ca.plan, ca.plan.count)}
+              onchange={(event) => setComparisons(Number(event.currentTarget.value))}
+            />
+          </span>
+        </div>
+        <fieldset class="pairings">
+          <legend>What to compare{@render info('pairings', 'What to compare')}</legend>
+          {#each kinds as { id, a, b } (id)}
+            {@const on = asked.includes(id)}
+            <label class="pairing" class:on>
+              <!-- A problem has to compare something, so the last one stays on. -->
+              <input
+                type="checkbox"
+                checked={on}
+                disabled={on && asked.length === 1}
+                onchange={(event) => setPairing(id, event.currentTarget.checked)}
+              />
+              {pairingLabel(a, b)}
+            </label>
+          {/each}
+        </fieldset>
+      {:else}
+        <p class="help">Compare numbers is off in the activity settings.</p>
+      {/if}
+    {/if}
+  {/if}
+{/snippet}
+
 <!-- What the problems are made from. -->
 {#snippet randomization()}
   {#if activity}
@@ -787,167 +912,94 @@
     </div>
     {#if activity.perStudent}
       <p class="help">Every student’s problems are made from these.</p>
-    {:else}
-      <div class="group">
-      <div class="range-row">
-        <label class="setting-name" for="add-count">How many to add</label>
-        <span class="range-boxes">
+    {/if}
+    {#if ca}
+      {#key resetKey}
+      <section class="forms" aria-label="Number types">
+        {#each FORMS as form (form)}
+          {@const on = ca.plan.forms[form]}
+          <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
+            <div class="form-top">
+              <h4>
+                <label class="form-head">
+                  <input type="checkbox" checked={on} onchange={(event) => setForm(form, event.currentTarget.checked)} />
+                  {@render formGlyph(form)}
+                  {FORM_LABELS[form]}
+                </label>
+              </h4>
+              <button
+                type="button"
+                class="form-open"
+                aria-label={`${FORM_LABELS[form]} settings`}
+                aria-expanded={openForms[form]}
+                onclick={() => (openForms[form] = !openForms[form])}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+              </button>
+            </div>
+            {#if openForms[form]}
+              <div class="form-settings" transition:slide={{ duration: slideTime() }}>
+                {#if form === 'decimal'}
+                  {@render rangeRow('places', 'Decimal places', (from, to) => setCompareRange('places', from, to), ca.plan.places, PLACES_LIMITS)}
+                {:else if form === 'whole'}
+                  <!-- They have no settings of their own. -->
+                  <p class="help">Any from {ca.plan.between.join(' to ').replaceAll('-', '−')}, set in Advanced settings.</p>
+                {:else}
+                  {@const key = form === 'mixed' ? 'mixedDenominators' : 'denominators'}
+                  {@render rangeRow('strips', 'Denominator', (from, to) => setCompareRange(key, from, to), ca.plan[key], COMPARE_DENOMINATOR_LIMITS)}
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </section>
+      {/key}
+    {/if}
+    {#if !activity.perStudent}
+      <div class="add-many">
+        <label for="add-count">How many to add</label>
+        <div class="stepper">
+          <button type="button" aria-label="One fewer" disabled={addCount <= 1} onclick={() => setAddCount(addCount - 1)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+          </button>
           <input
             id="add-count"
-            class="box"
             type="number"
             inputmode="numeric"
             min="1"
             max={room}
             value={addCount}
-            onchange={(event) => setAddCount(event.currentTarget)}
+            onfocus={(event) => event.currentTarget.select()}
+            onchange={(event) => typeAddCount(event.currentTarget)}
           />
-        </span>
-      </div>
+          <button type="button" aria-label="One more" disabled={addCount >= room} onclick={() => setAddCount(addCount + 1)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+        </div>
       </div>
     {/if}
-    <div class="group last">
-      {#key resetKey}
-        {#if fa}
-          {@render rangeRow('groups', 'Denominator', (from, to) => setRange('denominators', from, to), fa.plan.denominators, DENOMINATOR_LIMITS)}
-          {@render rangeRow('total', 'Total', (from, to) => setRange('wholes', from, to), fa.plan.wholes, WHOLE_LIMITS)}
-          {@render switchRow('unitFractions', 'Unit fractions only', 'Like ¼ of 20.', fa.plan.unitOnly, setUnitOnly)}
-        {:else if pa}
-          {@render rangeRow('squareDenominator', 'Square denominator', (from, to) => setProductRange('cardDenominators', from, to), pa.plan.cardDenominators, PRODUCT_DENOMINATOR_LIMITS)}
-          {@render rangeRow('overlayDenominator', 'Overlay denominator', (from, to) => setProductRange('overlayDenominators', from, to), pa.plan.overlayDenominators, PRODUCT_DENOMINATOR_LIMITS)}
-          {@render switchRow('unitFactors', 'Unit fractions only', 'Like ⅓ × ¼.', pa.plan.unitOnly, setUnitOnly)}
-          {@render switchRow('mixed', 'Mixed numbers', 'Like 2 ⅓ × ¼.', pa.plan.mixed, setMixed)}
-          {#if pa.plan.mixed}
-            {@render rangeRow('wholes', 'Wholes', (from, to) => setProductRange('wholeCards', from, to), pa.plan.wholeCards, WHOLE_CARD_LIMITS)}
-          {/if}
-        {:else if da}
-          {@render rangeRow('dividendWholes', 'Dividend wholes', (from, to) => setDivisionRange('wholes', from, to), da.plan.wholes, DIVIDEND_WHOLE_LIMITS)}
-          {@render switchRow('fractionPart', 'Fraction part', 'Like 1 ½ ÷ ¼.', da.plan.fraction, (on) => setDivisionSwitch('fraction', on))}
-          {@render rangeRow('divisorDenominator', 'Divisor denominator', (from, to) => setDivisionRange('divisorDenominators', from, to), da.plan.divisorDenominators, DIVISOR_DENOMINATOR_LIMITS)}
-          {@render switchRow('unitDivisors', 'Unit fractions only', 'Like 2 ÷ ⅓.', da.plan.unitOnly, setUnitOnly)}
-          {@render switchRow(
-            'noLeftovers',
-            'No leftovers',
-            da.plan.unitOnly ? 'Always on with unit fractions.' : 'Like 2 ÷ ⅔ = 3.',
-            da.plan.noLeftovers || da.plan.unitOnly,
-            (on) => setDivisionSwitch('noLeftovers', on),
-            da.plan.unitOnly,
-          )}
-        {:else if ca}
-          <section class="forms" aria-labelledby="numbers-heading">
-            <h3 id="numbers-heading">Numbers</h3>
-            {@render rangeRow('between', 'Numbers between', (from, to) => setCompareRange('between', from, to), ca.plan.between, BETWEEN_LIMITS)}
-            {#each FORMS as form (form)}
-              {@const on = ca.plan.forms[form]}
-              <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
-                <div class="form-top">
-                  <h4>
-                    <label class="form-head">
-                      <input type="checkbox" checked={on} onchange={(event) => setForm(form, event.currentTarget.checked)} />
-                      {@render formGlyph(form)}
-                      {FORM_LABELS[form]}
-                    </label>
-                  </h4>
-                  <button
-                    type="button"
-                    class="form-open"
-                    aria-label={`${FORM_LABELS[form]} settings`}
-                    aria-expanded={openForms[form]}
-                    onclick={() => (openForms[form] = !openForms[form])}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-                  </button>
-                </div>
-                {#if openForms[form]}
-                  <div class="form-settings" transition:slide={{ duration: slideTime() }}>
-                    {#if form === 'decimal'}
-                      {@render rangeRow('places', 'Decimal places', (from, to) => setCompareRange('places', from, to), ca.plan.places, PLACES_LIMITS)}
-                    {:else if form === 'whole'}
-                      <!-- They have no settings of their own. -->
-                      <p class="help">Any from {ca.plan.between.join(' to ').replaceAll('-', '−')}, set by Numbers between.</p>
-                    {:else}
-                      {@const key = form === 'mixed' ? 'mixedDenominators' : 'denominators'}
-                      {@render rangeRow('strips', 'Denominator', (from, to) => setCompareRange(key, from, to), ca.plan[key], COMPARE_DENOMINATOR_LIMITS)}
-                    {/if}
-                  </div>
-                {/if}
-              </div>
-            {/each}
-          </section>
-          <h3>Every problem</h3>
-          <div class="range-row">
-            <span class="setting-text">
-              <span class="setting-name">
-                <label for="numbers-per-problem">Numbers per problem</label>{@render info('count', 'Numbers per problem')}
-              </span>
-              <span class="short">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}</span>
-            </span>
-            <span class="range-boxes">
-              <input
-                id="numbers-per-problem"
-                class="box"
-                type="number"
-                inputmode="numeric"
-                min={fewestNumbers(ca.compare)}
-                max={MAX_NUMBERS}
-                value={ca.plan.count}
-                onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
-              />
-            </span>
+    {#if activity.perStudent && !ca}
+      <!-- They're all the panel has, so there's nothing to fold them under. -->
+      <div class="group last">{#key resetKey}{@render moreSettings()}{/key}</div>
+    {:else}
+      <div class="advanced">
+        <button
+          type="button"
+          class="advanced-open"
+          aria-expanded={advancedOpen}
+          aria-controls="advanced-settings"
+          onclick={() => (advancedOpen = !advancedOpen)}
+        >
+          Advanced settings
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+        {#if advancedOpen}
+          <div id="advanced-settings" class="group last" transition:slide={{ duration: slideTime() }}>
+            {#key resetKey}{@render moreSettings()}{/key}
           </div>
-          {@render switchRow(
-            'equal',
-            'Include equal pairs',
-            ca.plan.forms.decimal ? 'Like ½ and 0.5.' : 'Needs Decimals on.',
-            ca.plan.equal,
-            (on) => setComparePlan({ equal: on }),
-          )}
-          <h3 class="later">Comparisons</h3>
-          {#if ca.compare}
-            {@const kinds = pairingsOf(ca.plan.forms)}
-            {@const asked = askedPairings(ca.plan).map(({ id }) => id)}
-            <div class="range-row">
-              <span class="setting-text">
-                <span class="setting-name">
-                  <label for="comparisons">Comparisons per problem</label>{@render info('comparisons', 'Comparisons per problem')}
-                </span>
-                <span class="short">1 to {mostComparisons(ca.plan.count)}</span>
-              </span>
-              <span class="range-boxes">
-                <input
-                  id="comparisons"
-                  class="box"
-                  type="number"
-                  inputmode="numeric"
-                  min="1"
-                  max={mostComparisons(ca.plan.count)}
-                  value={comparisonsFor(ca.plan, ca.plan.count)}
-                  onchange={(event) => setComparisons(Number(event.currentTarget.value))}
-                />
-              </span>
-            </div>
-            <fieldset class="pairings">
-              <legend>What to compare{@render info('pairings', 'What to compare')}</legend>
-              {#each kinds as { id, a, b } (id)}
-                {@const on = asked.includes(id)}
-                <label class="pairing" class:on>
-                  <!-- A problem has to compare something, so the last one stays on. -->
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    disabled={on && asked.length === 1}
-                    onchange={(event) => setPairing(id, event.currentTarget.checked)}
-                  />
-                  {pairingLabel(a, b)}
-                </label>
-              {/each}
-            </fieldset>
-          {:else}
-            <p class="help">Compare numbers is off in the activity settings.</p>
-          {/if}
         {/if}
-      {/key}
-    </div>
+      </div>
+    {/if}
     <div class="make-foot">
       {#if nothingFits}
         {@render noFit()}
@@ -1865,6 +1917,115 @@
     background: none;
   }
 
+  /* How many to add: the panel's biggest control. */
+  .add-many {
+    display: grid;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .add-many label {
+    font: 700 16px/1.25 var(--font);
+  }
+
+  .stepper {
+    display: grid;
+    grid-template-columns: 60px minmax(0, 1fr) 60px;
+    gap: 10px;
+  }
+
+  .stepper button,
+  .stepper input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 60px;
+    border: 2px solid #2b2b3a26;
+    border-radius: 12px;
+    background: #fff;
+    color: var(--ink);
+  }
+
+  .stepper input {
+    text-align: center;
+    font: 700 28px/1 var(--font);
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
+  .stepper input::-webkit-inner-spin-button,
+  .stepper input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  .stepper input:focus {
+    outline: none;
+    border-color: var(--go);
+  }
+
+  .stepper button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: var(--go);
+    touch-action: manipulation;
+  }
+
+  .stepper button:hover:not(:disabled) {
+    border-color: var(--go);
+    background: #eff6fe;
+  }
+
+  .stepper button:disabled {
+    color: var(--ink-soft);
+    opacity: 0.45;
+  }
+
+  .stepper svg,
+  .advanced-open svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .advanced {
+    padding-bottom: 18px;
+  }
+
+  .advanced-open {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 12px 0;
+    border: none;
+    background: none;
+    color: var(--ink);
+    font: 700 16px/1.25 var(--font);
+    text-align: left;
+  }
+
+  .advanced-open:hover {
+    color: var(--go);
+  }
+
+  .advanced-open svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .advanced-open[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+
+  .advanced .group {
+    padding-top: 10px;
+  }
+
   /* Which number types to compare with which. */
   .pairings {
     display: flex;
@@ -2761,8 +2922,7 @@
     font: 800 18px/1.25 var(--font);
   }
 
-  .forms + h3,
-  h3.later {
+  .group h3 {
     margin-top: 16px;
   }
 
