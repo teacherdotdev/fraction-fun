@@ -636,6 +636,13 @@
   </span>
 {/snippet}
 
+{#snippet dice()}
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="3" y="3" width="18" height="18" rx="4" />
+    <path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" />
+  </svg>
+{/snippet}
+
 {#snippet noFit()}
   {#if nothingFits}
     <p class="note" role="status">No problems fit these settings.</p>
@@ -1000,16 +1007,16 @@
         {/if}
       </div>
     {/if}
-    <div class="make-foot">
-      {#if nothingFits}
-        {@render noFit()}
-      {:else if activity.perStudent}
-        <p class="help">The problems shown are an example.</p>
-        <button type="button" class="btn-ghost" onclick={remake}>Show another</button>
-      {:else}
-        <button type="button" class="btn-ghost" onclick={preview}>Try others</button>
-      {/if}
-    </div>
+    {#if nothingFits || activity.perStudent}
+      <div class="make-foot">
+        {#if nothingFits}
+          {@render noFit()}
+        {:else}
+          <p class="help">The problems shown are an example.</p>
+          <button type="button" class="btn-ghost dice" onclick={remake}>{@render dice()}Show another</button>
+        {/if}
+      </div>
+    {/if}
   {/if}
 {/snippet}
 
@@ -1106,7 +1113,10 @@
           <h2 id="problems-title">Problem Set</h2>
           <span class="count">{countText}</span>
           {#if !activity.perStudent && activity.problems.length}
-            <button type="button" class="btn-ghost" aria-haspopup="dialog" onclick={() => (askRemoveAll = true)}>Clear</button>
+            <button type="button" class="btn-ghost" aria-haspopup="dialog" onclick={() => (askRemoveAll = true)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>
+              Clear
+            </button>
           {/if}
         </div>
         <div class="sheet-scroll" bind:this={scroller}>
@@ -1314,11 +1324,12 @@
         <div class="sheet-foot">
           {#if activity.perStudent}
             <button type="button" class="btn-ghost" aria-expanded={panelOpen} bind:this={panelButton} onclick={() => (panelOpen ? closePanel() : openPanel())}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></svg>
               Randomization settings
             </button>
           {:else}
             <!--
-              Add bulk turns into Insert, and Import into Cancel, so the mouse can stay where it is.
+              Add bulk turns into Insert, so the mouse can stay where it is.
               The second click of a double click on Add bulk neither inserts nor cancels.
             -->
             <button
@@ -1333,6 +1344,7 @@
               }}
             >
               {#if panelOpen}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
                 Insert {made.length || addCount} problem{(made.length || addCount) === 1 ? '' : 's'}
               {:else}
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -1340,7 +1352,15 @@
               {/if}
             </button>
             {#if panelOpen}
-              <button type="button" class="btn-ghost" onclick={(event) => event.detail > 1 || closePanel()}>Cancel</button>
+              <!-- Other problems from the same settings. -->
+              <button type="button" class="btn-ghost dice" disabled={!made.length} onclick={preview}>
+                {@render dice()}
+                Randomize
+              </button>
+              <button type="button" class="btn-ghost" onclick={(event) => event.detail > 1 || closePanel()}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                Cancel
+              </button>
             {:else}
               <button type="button" class="btn-ghost" disabled={!room} aria-haspopup="dialog" onclick={() => (showImport = true)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"
@@ -1884,7 +1904,18 @@
     stroke-linecap: round;
   }
 
-  /* The panel's Insert, always in view under its settings. */
+  .dice svg {
+    width: 19px;
+    height: 19px;
+    margin-block: -2px;
+    stroke-width: 2;
+  }
+
+  .dice path {
+    stroke-width: 3;
+  }
+
+  /* A note or a button, always in view under the panel's settings. */
   .make-foot {
     position: sticky;
     bottom: 0;
@@ -1994,6 +2025,11 @@
 
   .advanced {
     padding-bottom: 18px;
+  }
+
+  /* The last setting scrolls clear of the help button, in the window's corner. */
+  .drawer .advanced:last-child {
+    padding-bottom: 72px;
   }
 
   .advanced-open {

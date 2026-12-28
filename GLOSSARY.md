@@ -39,7 +39,7 @@ The settings in the pop-up the summary's **Edit** button opens, for the whole ac
 _Avoid_: Settings (on its own, that's the site's backup page), options
 
 **Add bulk**:
-The button under the problems, and the panel it slides in from the left, over the summary (titled "Add problems"): for Comparing numbers, the number types; then how many to add, with − and + on either side; then the other randomization settings, folded under **Advanced settings**. The problems it would add show highlighted at the end of the problem set and change with the settings; the button itself turns into **Insert**, which puts them in the set and closes the panel; **Cancel** leaves the set as it was. So one set can be built from several goes with different settings. **Write your own**, after the last problem, adds one to type over, and **Clear**, over the problems, takes them all out.
+The button under the problems, and the panel it slides in from the left, over the summary (titled "Add problems"): for Comparing numbers, the number types; then how many to add, with − and + on either side; then the other randomization settings, folded under **Advanced settings**. The problems it would add show highlighted at the end of the problem set and change with the settings; the button itself turns into **Insert**, which puts them in the set and closes the panel; **Randomize**, beside it, swaps them for others from the same settings; **Cancel** leaves the set as it was. So one set can be built from several goes with different settings. **Write your own**, after the last problem, adds one to type over, and **Clear**, over the problems, takes them all out.
 _Avoid_: New problems, generate, replace
 
 **Import**:
