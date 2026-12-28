@@ -59,7 +59,28 @@ export function createActivity(kindName: KindName): SavedActivity {
   const activity: SavedActivity = { ...newActivity(kindName), id: newId(), savedAt: Date.now() }
   store.list = [activity, ...store.list]
   persist()
+  // The first of a kind with a walkthrough opens on it.
+  if (GUIDED.includes(kindName) && !guides()[kindName]) write(GUIDES_KEY, { ...guides(), [kindName]: activity.id })
   return activity
+}
+
+// ——— walkthroughs ———
+
+/** The kinds whose editor has a walkthrough. */
+const GUIDED: KindName[] = ['comparing']
+const GUIDES_KEY = `${PREFIX}guides`
+
+/** For each kind, the activity its walkthrough is waiting to open on, or true once it's been shown. */
+const guides = () => {
+  const kept = read(GUIDES_KEY)
+  return (kept && typeof kept === 'object' ? kept : {}) as Partial<Record<KindName, string | true>>
+}
+
+/** Whether to open the walkthrough by itself: once, on the first activity of its kind the teacher makes. */
+export function takeGuide(activity: SavedActivity): boolean {
+  if (guides()[activity.kind] !== activity.id) return false
+  write(GUIDES_KEY, { ...guides(), [activity.kind]: true })
+  return true
 }
 
 /** Save an activity the editor has changed in place. */

@@ -10,7 +10,7 @@
     <p>
       Fraction Fun has no accounts, ads or cookies, and collects no personal information from teachers
       or students. A teacher’s activities are saved only in their own browser, along with the sound
-      setting, and a student link carries its activity inside the link itself, so there is no server
+      setting and which walkthroughs they’ve seen, and a student link carries its activity inside the link itself, so there is no server
       copy. Nothing a student does is saved or sent anywhere.
     </p>
     <p>

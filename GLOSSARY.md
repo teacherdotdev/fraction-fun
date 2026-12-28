@@ -42,6 +42,10 @@ _Avoid_: Settings (on its own, that's the site's backup page), options
 The button under the problems, and the panel it slides in from the left, over the summary (titled "Add problems"): for Comparing numbers, the number types; then how many to add, with − and + on either side; then the other randomization settings, folded under **Advanced settings**. The problems it would add show highlighted at the end of the problem set and change with the settings; the button itself turns into **Insert**, which puts them in the set and closes the panel; **Randomize**, beside it, swaps them for others from the same settings; **Cancel** leaves the set as it was. So one set can be built from several goes with different settings. **Write your own**, after the last problem, adds one to type over; each problem's **handle**, beside its number, drags it to another place; and **Clear**, over the problems, takes them all out.
 _Avoid_: New problems, generate, replace
 
+**Help** (in the editor):
+The button beside the activity instructions, for Comparing numbers so far, and the walkthrough it opens: a real problem to play as a student; what a line of only numbers does ("1, 2, 3, 4", random comparisons for each student) that comparisons don't ("1 < 2 < 3 < 4", those three for everyone), on a line to change and play; then the parts of the editor's screen, one at a time. It never changes the teacher's problems. It opens by itself once, on the first activity of its kind a teacher makes.
+_Avoid_: Tutorial, tour, onboarding
+
 **Keyboard** (in the editor):
 A whole problem set can be written without the mouse. **Enter** goes on to the problem's next empty box, or to an empty problem below; **↑** and **↓** go to the box above or below, and ↓ from the last problem offers an empty one; **Alt** with ↑ or ↓ moves the problem, as ↑ and ↓ do on its handle. An empty problem added this way goes away if it's left empty (**Esc** does too). Enter or ↓ in the title goes to the first problem.
 _Avoid_: Shortcuts, hotkeys

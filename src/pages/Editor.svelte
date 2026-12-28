@@ -18,7 +18,7 @@
   import QrDialog from '../components/QrDialog.svelte'
   import StudentSteps from '../components/StudentSteps.svelte'
   import SettingTip, { type Tip } from '../components/SettingTip.svelte'
-  import { getActivity, saveActivity, snapshot } from '../lib/activities.svelte'
+  import { getActivity, saveActivity, snapshot, takeGuide } from '../lib/activities.svelte'
   import {
     addProblems,
     displayTitle,
@@ -50,6 +50,7 @@
   import { divisionIssues, parseDivisionRow, quotientFactor } from '../lib/division'
   import { DIVIDEND_WHOLE_LIMITS, DIVISOR_DENOMINATOR_LIMITS } from '../lib/divisionPlan'
   import { compareIssues, MAX_NUMBERS, replaceNumber, parseCompareRow, tidyRow, type CompareRow, type Form } from '../lib/compare'
+  import CompareGuide from '../components/CompareGuide.svelte'
   import FractionLine from '../components/FractionLine.svelte'
   import InfoTip from '../components/InfoTip.svelte'
   import MathBox, { focusMathBox, movesInFraction } from '../components/MathBox.svelte'
@@ -122,6 +123,9 @@
   let resetKey = $state(0)
   let showQr = $state(false)
   let showSettings = $state(false)
+  /** The walkthrough: by itself the first time, then from Help. */
+  const firstTime = untrack(() => !!activity && takeGuide(activity))
+  let showGuide = $state(firstTime)
   let askRemoveAll = $state(false)
 
   type Row = Activity['problems'][number]
@@ -1311,7 +1315,15 @@
     <div class="work" class:open={panelOpen}>
       <section class="summary" aria-label="About this activity" inert={panelOpen && !narrow.current}>
         <div class="summary-part">
-          <h2>Activity instructions</h2>
+          <div class="summary-head">
+            <h2>Activity instructions</h2>
+            {#if ca}
+              <button type="button" class="edit" aria-label="Help with Comparing numbers" aria-haspopup="dialog" onclick={() => (showGuide = true)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M9.3 9.4a2.8 2.8 0 1 1 4 2.6c-.9.4-1.3 1-1.3 1.9M12 17v.1" /></svg>
+                Help
+              </button>
+            {/if}
+          </div>
           <StudentSteps {activity} />
         </div>
         <div class="summary-part">
@@ -1733,6 +1745,7 @@
         </div>
       </Modal>
     {/if}
+    {#if showGuide && ca}<CompareGuide activity={ca} first={firstTime} onclose={() => (showGuide = false)} />{/if}
   </Page>
 {/if}
 
@@ -1931,6 +1944,13 @@
   .summary h2 {
     margin: 0;
     font: 800 17px/1.3 var(--font);
+  }
+
+  /* Clear of the bar when Help scrolls to them. */
+  .summary-part,
+  .sheet-scroll,
+  .sheet-foot {
+    scroll-margin-top: 120px;
   }
 
   .summary-part {
