@@ -31,9 +31,6 @@
 
   preloadSounds()
 
-  /** Played inside the editor's Help, without the site's own corners. */
-  const embedded = new URLSearchParams(location.search).has('embed')
-
   let activity = $state<Activity | null>(null)
   let problems = $state<Problem[] | Product[] | Division[] | Comparing[]>([])
   let broken = $state(false)
@@ -184,10 +181,8 @@
   </main>
 {/if}
 
-{#if !embedded}
-  <BrandBox />
-  <SiteChrome />
-{/if}
+<BrandBox />
+<SiteChrome />
 
 <style>
   .end {

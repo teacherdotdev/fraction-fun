@@ -157,6 +157,12 @@ describe('what makes a number', () => {
     expect(rowPlan({ text: '1, 2, 3, 3 = 3' }, true)?.compares).toEqual([])
     expect(rowPlan({ text: '1, 2, 3, 1/99 < 3' }, true)?.compares).toEqual([])
     for (const text of ['1<', '1<3/', '1, 1 1/', '1, -']) expect(rowPlan({ text }, true)?.plot).toBe('Plot 1 on a number line')
+    // A fifth number leaves its part out, and the words say so.
+    expect(rowPlan({ text: '5/9, 1/5 > 0.2 > 1 > 2' }, true)).toEqual({
+      plot: 'Plot 5/9 on a number line',
+      compares: [],
+      left: '1/5 = 0.2 < 1 < 2 is left out: a problem has at most 4 different numbers.',
+    })
     expect(rowPlan({ text: '' }, true)).toBeNull()
   })
 

@@ -1,16 +1,14 @@
 <!--
-  The walkthrough behind the editor's Help button for Comparing numbers, which also opens by
-  itself on a teacher's first one: a real problem to
-  play as a student, what a list of numbers does that comparisons don't, on a line the
-  teacher can change, and then where everything is on the editor's own screen. Nothing in it
-  touches the teacher's problems.
+  What the editor's Help button shows for Comparing numbers, which also opens by itself on a
+  teacher's first one. Two slides: what students do, in pictures, and how what the teacher
+  types decides it, with the same numbers written without signs and with them.
 -->
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
-  import { studentLink, type CompareActivity } from '../lib/activity'
-  import { compareIssues, formatNumber, lineRange, parseCompareRow, tidyRow, valueOf, type Comparing } from '../lib/compare'
+  import { onMount } from 'svelte'
+  import type { CompareActivity } from '../lib/activity'
+  import { formatNumber, lineRange, parseCompareRow, signFor, valueOf, type Comparing } from '../lib/compare'
+  import { BAR_COLOR } from '../lib/product'
   import FractionLine from './FractionLine.svelte'
-  import MathBox from './MathBox.svelte'
 
   type Props = {
     activity: CompareActivity
@@ -21,71 +19,22 @@
 
   let { activity, first = false, onclose }: Props = $props()
 
-  type Step = {
-    title: string
-    /** What it points at on the editor's screen; in the middle of the window without one. */
-    at?: string
-  }
+  const SLIDES = ['What students do', 'Tip: signs decide what students compare']
 
-  const STEPS: Step[] = [
-    { title: 'Be the student' },
-    { title: 'Choose what students compare' },
-    { title: 'Your problems', at: '.problems .sheet-scroll' },
-    { title: 'Add many at once', at: '.problems .sheet-foot' },
-    { title: 'Activity settings', at: '.summary-part:has(.facts)' },
-    { title: 'Share it', at: '.topbar .actions' },
+  const STEPS = [
+    { title: 'Build each number', text: 'Students cut a bar into equal parts and shade them to show the number.' },
+    { title: 'Graph each number', text: 'The end of the shading marks its point on the number line. Students type its name.' },
+    { title: 'Compare the numbers', text: 'Students pick two points on the line, then choose <, = or >.' },
   ]
 
-  const EXAMPLES = [
-    { text: '1, 2, 3, 4', name: 'Just numbers' },
-    { text: '1 < 2 < 3 < 4', name: 'Comparisons' },
-    { text: '1 < 4, 2, 3', name: 'Some of each' },
-  ]
+  /** The same numbers both times, one of each type. */
+  const WAYS = [
+    { name: 'Just plotting', text: '1/2, 0.5, 1 1/4, 2' },
+    { name: 'Plotting and comparing', text: '1/2 = 0.5, 1 1/4 < 2' },
+  ].map((way) => ({ ...way, problem: parseCompareRow(way, true)! }))
 
   let dialog: HTMLDialogElement
-  let step = $state(0)
-  const now = $derived(STEPS[step])
-
-  // ——— playing it ———
-
-  /** The problem being played. */
-  let played = $state('1/2 < 2')
-  let link = $state('')
-
-  $effect(() => {
-    const one: CompareActivity = { ...activity, title: '', mode: 'interactive', perStudent: false, compare: true, problems: [{ text: played }] }
-    let stale = false
-    studentLink(location.origin, one).then((made) => {
-      if (!stale) link = `${made}&embed=1`
-    })
-    return () => (stale = true)
-  })
-
-  // ——— writing it ———
-
-  let text = $state(EXAMPLES[0].text)
-  /** A sign that was put right when the caret left the box. */
-  let fixed = $state(false)
-
-  const issues = $derived(compareIssues({ text }))
-  const problem = $derived(parseCompareRow({ text }, true))
-
-  function choose(example: string) {
-    text = example
-    fixed = false
-  }
-
-  function tidy() {
-    const row = tidyRow({ text })
-    const signs = (line: string) => line.replace(/[^<>=]/g, '')
-    fixed = signs(row.text) !== signs(text)
-    text = row.text
-  }
-
-  function playThis() {
-    played = text
-    step = 0
-  }
+  let slide = $state(0)
 
   /** Where each number goes on the line, in rows so that close ones' names don't overlap. */
   function dots({ numbers }: Comparing) {
@@ -94,59 +43,15 @@
     for (const n of [...numbers].sort((a, b) => valueOf(a) - valueOf(b))) {
       const at = ((valueOf(n) - from) / (to - from)) * 100
       let row = 0
-      while (placed.some((other) => other.row === row && at - other.at < 9)) row++
+      while (placed.some((other) => other.row === row && at - other.at < 15)) row++
       placed.push({ name: formatNumber(n), at, row })
     }
     return { from, to, placed, rows: Math.max(...placed.map(({ row }) => row)) + 1 }
   }
 
-  // ——— pointing things out ———
-
-  let spot = $state<{ x: number; y: number; w: number; h: number } | null>(null)
-  let card: HTMLElement | undefined = $state()
-  let place = $state('')
-
-  /** Rings what the step is about and puts the card beside it, wherever there's room. */
-  async function point() {
-    const target = now.at ? document.querySelector<HTMLElement>(now.at) : null
-    if (!target) {
-      spot = null
-      place = ''
-      return
-    }
-    // The bar stays over the top of the page as it scrolls.
-    const bar = document.querySelector('.topbar')
-    const under = bar && !bar.contains(target) ? bar.getBoundingClientRect().bottom : 0
-    const before = target.getBoundingClientRect()
-    if (before.top < under || before.bottom > innerHeight) target.scrollIntoView({ block: before.height > innerHeight / 2 ? 'start' : 'center' })
-    const r = target.getBoundingClientRect()
-    const top = Math.max(under + 6, r.top - 6)
-    const bottom = Math.min(innerHeight - 6, r.bottom + 6)
-    const left = Math.max(6, r.left - 6)
-    const right = Math.min(innerWidth - 6, r.right + 6)
-    spot = { x: left, y: top, w: right - left, h: bottom - top }
-    await tick()
-    if (!card) return
-    const { offsetWidth: w, offsetHeight: h } = card
-    const within = (v: number, size: number, room: number) => Math.max(12, Math.min(v, room - size - 12))
-    const gap = 14
-    let [x, y] = [within(left, w, innerWidth), within(innerHeight, h, innerHeight)]
-    if (bottom + gap + h < innerHeight - 12) y = bottom + gap
-    else if (top - gap - h > 12) y = top - gap - h
-    else if (right + gap + w < innerWidth - 12) [x, y] = [right + gap, within(top, h, innerHeight)]
-    else if (left - gap - w > 12) [x, y] = [left - gap - w, within(top, h, innerHeight)]
-    place = `left: ${x}px; top: ${y}px`
-  }
-
-  $effect(() => {
-    void step
-    card?.querySelector('.body')?.scrollTo(0, 0)
-    point()
-  })
-
-  function go(by: number) {
-    if (step + by >= STEPS.length) return onclose()
-    step += by
+  function go(to: number) {
+    if (to >= SLIDES.length) return onclose()
+    slide = to
     dialog.focus()
   }
 
@@ -159,20 +64,57 @@
   })
 </script>
 
-<svelte:window onresize={point} />
+<!-- 3/4 on a bar from 36 to 204, the ends of the line under it. -->
+{#snippet bar(y: number)}
+  <rect class="bare" x="36" {y} width="168" height="34" fill="#fff" />
+  <rect class="bare" x="36" {y} width="126" height="34" fill={BAR_COLOR} />
+  <path class="cut" d={`M78 ${y}v34M120 ${y}v34M162 ${y}v34`} />
+  <rect x="36" {y} width="168" height="34" rx="2" />
+{/snippet}
 
-{#snippet compares(pairs: Comparing['pairs'], numbers: Comparing['numbers'])}
-  <span class="pairs">
-    {#each pairs as [a, b] (`${a} ${b}`)}
-      <span class="pair"><FractionLine text={formatNumber(numbers[a])} /><i></i><FractionLine text={formatNumber(numbers[b])} /></span>
-    {/each}
-  </span>
+{#snippet line(y: number)}
+  <path d={`M24 ${y}H216M36 ${y - 6}v12M204 ${y - 6}v12`} />
+  <text class="end" x="36" y={y + 21}>0</text>
+  <text class="end" x="204" y={y + 21}>1</text>
+{/snippet}
+
+{#snippet fraction(x: number, y: number, top: string, bottom: string)}
+  <text {x} {y}>{top}</text>
+  <path class="over" d={`M${x - 7} ${y + 4.5}h14`} />
+  <text {x} y={y + 19}>{bottom}</text>
+{/snippet}
+
+{#snippet picture(step: number)}
+  <svg viewBox="0 0 240 150" aria-hidden="true">
+    {#if step === 0}
+      {@render fraction(120, 31, '3', '4')}
+      {@render bar(76)}
+    {:else if step === 1}
+      {@render bar(14)}
+      {@render line(82)}
+      <path class="guide" d="M162 14V82" />
+      <circle class="dot" cx="162" cy="82" r="6" />
+      <rect class="name" x="145" y="97" width="34" height="46" rx="7" />
+      {@render fraction(162, 115, '3', '4')}
+    {:else}
+      {@render fraction(78, 27, '1', '2')}
+      <rect class="sign" x="104" y="16" width="32" height="32" rx="8" />
+      <path class="less" d="M126 24L114 32L126 40" />
+      {@render fraction(162, 27, '3', '4')}
+      {@render line(108)}
+      <circle class="dot" cx="120" cy="108" r="6" />
+      <circle class="dot" cx="162" cy="108" r="6" />
+      <g class="small">
+        {@render fraction(120, 76, '1', '2')}
+        {@render fraction(162, 76, '3', '4')}
+      </g>
+    {/if}
+  </svg>
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <dialog
   bind:this={dialog}
-  class:touring={!!spot}
   aria-labelledby="guide-title"
   tabindex="-1"
   oncancel={(event) => {
@@ -180,119 +122,75 @@
     onclose()
   }}
   onpointerdown={(event) => {
-    if (event.target === dialog && !spot) onclose()
+    if (event.target === dialog) onclose()
   }}
 >
-  {#if spot}
-    <div class="spot" style:left={`${spot.x}px`} style:top={`${spot.y}px`} style:width={`${spot.w}px`} style:height={`${spot.h}px`}></div>
-  {/if}
-  <section class="card" class:small={!!spot} style={place} bind:this={card}>
+  <section class="card">
     <header>
-      <h2 id="guide-title">{now.title}</h2>
+      <h2 id="guide-title">{SLIDES[slide]}</h2>
       <button type="button" class="close" aria-label="Close help" onclick={onclose}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </header>
 
-    <div class="body">
-      {#if step === 0}
-        {#if first}<p>Welcome! Here’s how Comparing numbers works and how to set one up, in a few quick steps.</p>{/if}
-        <p>
-          This is a real problem, as students see it. They build each number with bars, name its place on the number line,
-          then compare the numbers. Try it!
-        </p>
-        {#if link}
-          {#key link}<iframe class="play" src={link} title="The activity, to try"></iframe>{/key}
-        {/if}
-      {:else if step === 1}
-        <p>Every number you write goes on the number line. Students compare only the ones you put a sign between.</p>
-        <div class="examples">
-          {#each EXAMPLES as example (example.text)}
-            <button type="button" class="example" aria-pressed={text === example.text} onclick={() => choose(example.text)}>
-              <small>{example.name}</small>
-              <FractionLine text={example.text} />
-            </button>
-          {/each}
-        </div>
-        <div class="line-box">
-          <span class="label">Or change it yourself</span>
-          <MathBox
-            {text}
-            label="A problem to try out"
-            placeholder="1/2 < 0.75, 2"
-            ontext={(typed) => {
-              text = typed
-              fixed = false
-            }}
-            onleave={tidy}
-          />
-          {#if fixed}<p class="note">We fixed the sign. It only says which two numbers to compare, so it doesn’t have to be right.</p>{/if}
-        </div>
-        <div class="result" aria-live="polite">
-          {#if problem}
-            {@const line = dots(problem)}
-            <h3>Students place</h3>
-            <div class="number-line" style:--rows={line.rows}>
-              <span class="end" style:left="0">{String(line.from).replace('-', '−')}</span>
-              <span class="end" style:left="100%">{String(line.to).replace('-', '−')}</span>
-              {#each line.placed as dot (dot.name)}
-                <span class="dot" style:left={`${dot.at}%`}></span>
-                <span class="name" style:left={`${dot.at}%`} style:--row={dot.row}><FractionLine text={dot.name} /></span>
-              {/each}
-            </div>
-            <h3>Then they compare</h3>
-            {#if problem.pairs.length}
-              {@render compares(problem.pairs, problem.numbers)}
-              <p class="why">The comparisons you wrote, and no others. A number with no sign beside it is only placed.</p>
-            {:else}
-              <p class="why">Nothing. With no signs, students only place the numbers.</p>
-            {/if}
-            {#if !activity.compare}
-              <p class="why">Compare numbers is off in this activity’s settings, so here students only place the numbers.</p>
-            {/if}
-          {:else}
-            <p class="why">{issues[0]?.message}</p>
-          {/if}
-        </div>
-        <button type="button" class="btn-ghost" disabled={!problem} onclick={playThis}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
-          Play this one
-        </button>
-      {:else if step === 2}
-        {#if activity.perStudent}
-          <p>Each student gets their own problems, made from the settings on the left. These are an example.</p>
-          <p>To write the problems yourself, turn off <b>Randomize per student</b> in Settings.</p>
+    {#key slide}
+      <div class="body">
+        {#if slide === 0}
+          <ol class="steps">
+            {#each STEPS as { title, text }, i (i)}
+              <li>
+                <div class="picture">{@render picture(i)}</div>
+                <h3><b>{i + 1}</b>{title}</h3>
+                <p>{text}</p>
+              </li>
+            {/each}
+          </ol>
         {:else}
-          <p>Each row is one problem. Type numbers and comparisons with commas between them, and press <kbd>Enter</kbd> for the next one.</p>
-          <p>Drag the dots to change the order. A red triangle marks something students will skip: point at it to see why.</p>
+          <div class="ways">
+            {#each WAYS as { name, text, problem } (name)}
+              {@const line = dots(problem)}
+              <section class="way" aria-label={name}>
+                <h3>{name}</h3>
+                <div>
+                  <h4>You type</h4>
+                  <div class="typed"><FractionLine {text} /></div>
+                </div>
+                <div>
+                  <h4>Students plot</h4>
+                  <div class="number-line" style:--rows={line.rows}>
+                    <span class="end" style:left="0">{line.from}</span>
+                    <span class="end" style:left="100%">{line.to}</span>
+                    {#each line.placed as dot (dot.name)}
+                      <span class="dot" style:left={`${dot.at}%`}></span>
+                      <span class="name" style:left={`${dot.at}%`} style:--row={dot.row}><FractionLine text={dot.name} /></span>
+                    {/each}
+                  </div>
+                </div>
+                <div>
+                  <h4>Students compare</h4>
+                  <div class="pairs">
+                    {#each problem.pairs.map((pair) => pair.map((n) => problem.numbers[n])) as [a, b] (formatNumber(a))}
+                      <span class="pair"><FractionLine text={formatNumber(a)} /><i>{signFor(a, b)}</i><FractionLine text={formatNumber(b)} /></span>
+                    {:else}
+                      <span class="nothing">Nothing</span>
+                    {/each}
+                  </div>
+                </div>
+              </section>
+            {/each}
+          </div>
+          <p class="mix">You can do both in one problem: <span><FractionLine text="1/2 < 0.75, 2" /></span> compares the first two and only plots the 2.</p>
         {/if}
-      {:else if step === 3}
-        {#if activity.perStudent}
-          <p><b>Randomize</b> shows another example of what a student might get.</p>
-        {:else}
-          <p>
-            <b>Add bulk</b> makes problems for you: pick fractions, decimals and more, and how many. To choose
-            what they compare, open <b>Advanced settings</b>.
-          </p>
-          <p><b>Import</b> takes a spreadsheet or a list, one problem per line.</p>
+        {#if !activity.compare}
+          <p>Compare numbers is off in this activity’s settings, so here students only plot the numbers.</p>
         {/if}
-      {:else if step === 4}
-        <p>
-          <b>Edit</b> changes how the whole activity works: label the strips, leave out comparing, give each student different
-          problems, or play the steps yourself in front of the class.
-        </p>
-      {:else}
-        <p><b>Try it</b> opens the activity the way students get it.</p>
-        <p>When it’s ready, <b>Copy student link</b> or show the <b>QR code</b>. If you change a problem later, copy the link again.</p>
-        {#if first}<p>To see this again, press <b>Help</b> beside Activity instructions.</p>{/if}
-      {/if}
-    </div>
+      </div>
+    {/key}
 
     <footer>
-      <span class="count">{step + 1} of {STEPS.length}</span>
-      {#if step > 0}<button type="button" class="btn-ghost" onclick={() => go(-1)}>Back</button>
-      {:else if first}<button type="button" class="btn-ghost" onclick={onclose}>Skip</button>{/if}
-      <button type="button" class="btn-primary" onclick={() => go(1)}>{step === STEPS.length - 1 ? 'Done' : 'Next'}</button>
+      <span class="count">{slide + 1} of {SLIDES.length}{first && slide ? '. Press Help to see this again.' : ''}</span>
+      {#if slide}<button type="button" class="btn-ghost" onclick={() => go(slide - 1)}>Back</button>{/if}
+      <button type="button" class="btn-primary" onclick={() => go(slide + 1)}>{slide === SLIDES.length - 1 ? 'Got it' : 'Next'}</button>
     </footer>
   </section>
 </dialog>
@@ -324,37 +222,6 @@
     background: #2b2b3a80;
   }
 
-  /* The ring's own shadow darkens the rest of the screen. */
-  .touring::backdrop {
-    background: none;
-  }
-
-  .spot {
-    position: fixed;
-    border-radius: 14px;
-    box-shadow:
-      0 0 0 3px #ffd23f,
-      0 0 0 200vmax #2b2b3a80;
-    pointer-events: none;
-  }
-
-  .card {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    box-sizing: border-box;
-    width: min(860px, 100%);
-    max-height: 100%;
-    border-radius: 18px;
-    background: #fff;
-    box-shadow: 0 16px 48px #2b2b3a40;
-  }
-
-  .small {
-    position: fixed;
-    width: min(400px, calc(100vw - 24px));
-    max-height: calc(100dvh - 24px);
-  }
-
   header {
     display: flex;
     align-items: center;
@@ -365,11 +232,6 @@
   h2 {
     margin: 0;
     font: 700 21px/1.25 var(--font);
-  }
-
-  h3 {
-    margin: 0;
-    font: 600 14px/1.3 var(--font);
   }
 
   .close {
@@ -399,101 +261,10 @@
     stroke-linecap: round;
   }
 
-  .body {
-    display: grid;
-    grid-auto-rows: max-content;
-    align-content: start;
-    justify-items: start;
-    gap: 14px;
-    padding: 0 24px 4px;
-    overflow-y: auto;
-  }
-
-  p {
-    margin: 0;
-    font: 400 15px/1.5 var(--font-text);
-  }
-
-  kbd {
-    padding: 1px 5px;
-    border: 1px solid #2b2b3a26;
-    border-radius: 5px;
-    font: inherit;
-    font-size: 13px;
-  }
-
-  .play {
-    box-sizing: border-box;
-    width: 100%;
-    height: min(520px, 100dvh - 250px);
-    border: 1px solid #2b2b3a1f;
-    border-radius: 14px;
-    background: var(--bg);
-  }
-
-  .examples {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-    width: 100%;
-  }
-
-  .example {
-    display: grid;
-    justify-items: start;
-    gap: 6px;
-    padding: 12px 14px;
-    border: 2px solid #2b2b3a1f;
-    border-radius: 12px;
-    background: #fff;
-    color: var(--ink);
-    font: 600 18px/1.2 var(--font);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .example:hover {
-    border-color: #2b2b3a40;
-  }
-
-  .example[aria-pressed='true'] {
-    border-color: var(--go);
-  }
-
-  .example small,
-  .label {
-    color: var(--ink-soft);
-    font: 500 13px/1.3 var(--font);
-  }
-
-  .line-box {
-    display: grid;
-    gap: 6px;
-    width: 100%;
-  }
-
-  .note,
-  .why {
-    color: var(--ink-soft);
-    font-size: 14px;
-  }
-
-  .result {
-    display: grid;
-    gap: 10px;
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 250px;
-    align-content: start;
-    padding: 16px 20px;
-    border-radius: 14px;
-    background: var(--bg);
-  }
-
   .number-line {
     position: relative;
     height: 30px;
-    margin: calc(var(--rows) * 32px) 16px 4px;
+    margin: calc(var(--rows) * 36px) 16px 4px;
     font: 600 16px/1 var(--font);
   }
 
@@ -535,33 +306,7 @@
   }
 
   .number-line .name {
-    bottom: calc(36px + var(--row) * 32px);
-  }
-
-  .pairs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .pair {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    min-height: 40px;
-    box-sizing: border-box;
-    padding: 4px 12px;
-    border-radius: 10px;
-    background: #fff;
-    font: 600 17px/1 var(--font);
-  }
-
-  /* The sign students choose. */
-  .pair i {
-    width: 18px;
-    height: 18px;
-    border-radius: 5px;
-    background: #ffd23f;
+    bottom: calc(36px + var(--row) * 36px);
   }
 
   footer {
@@ -577,7 +322,206 @@
     font: 500 14px/1 var(--font);
   }
 
-  @media (max-width: 600px) {
+  .card {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    box-sizing: border-box;
+    width: min(900px, 100%);
+    max-height: 100%;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 16px 48px #2b2b3a40;
+  }
+
+  /* As tall for one slide as the other, so the buttons stay put. */
+  .body {
+    display: grid;
+    align-content: safe center;
+    gap: 16px;
+    box-sizing: border-box;
+    min-height: min(436px, 100dvh - 180px);
+    padding: 6px 24px 4px;
+    overflow-y: auto;
+  }
+
+  p {
+    margin: 0;
+    color: var(--ink-soft);
+    font: 400 15px/1.45 var(--font-text);
+  }
+
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0;
+    font: 700 17px/1.25 var(--font);
+  }
+
+  h4 {
+    margin: 0 0 6px;
+    color: var(--ink-soft);
+    font: 500 13px/1.3 var(--font);
+  }
+
+  .steps,
+  .ways {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .steps li {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+  }
+
+  .picture {
+    margin-bottom: 6px;
+    padding: 18px 8px;
+    border-radius: 14px;
+    background: var(--bg);
+  }
+
+  .steps b {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--ink);
+    color: #fff;
+    font-size: 14px;
+  }
+
+  .picture svg {
+    display: block;
+    width: 100%;
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .picture .bare,
+  .picture .dot,
+  .picture .sign,
+  .picture text {
+    stroke: none;
+  }
+
+  .picture .cut,
+  .picture .over {
+    stroke-width: 1.8;
+    stroke-linecap: butt;
+  }
+
+  .picture .guide {
+    stroke: var(--accent);
+  }
+
+  .picture .dot {
+    fill: var(--accent);
+  }
+
+  .picture .name {
+    fill: #fff;
+    stroke-width: 2;
+  }
+
+  .picture .sign {
+    fill: #ffd23f;
+  }
+
+  .picture .less {
+    stroke-width: 3.2;
+  }
+
+  .picture text {
+    fill: var(--ink);
+    font: 700 16px/1 var(--font);
+    text-anchor: middle;
+  }
+
+  .picture .end {
+    fill: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .ways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .way {
+    display: grid;
+    align-content: start;
+    gap: 16px;
+    padding: 18px 20px;
+    border-radius: 14px;
+    background: var(--bg);
+  }
+
+  .typed {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 54px;
+    padding: 4px 14px;
+    border: 2px solid #2b2b3a1f;
+    border-radius: 12px;
+    background: #fff;
+    font: 600 19px/1.2 var(--font);
+  }
+
+  .pairs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+  }
+
+  .pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    box-sizing: border-box;
+    min-height: 46px;
+    padding: 4px 14px;
+    border-radius: 10px;
+    background: #fff;
+    font: 600 18px/1 var(--font);
+  }
+
+  .pair i {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: #ffd23f;
+    font-style: normal;
+  }
+
+  .nothing {
+    font: 600 17px/1 var(--font);
+  }
+
+  .mix span {
+    display: inline-block;
+    vertical-align: middle;
+    color: var(--ink);
+    font: 600 16px/1.2 var(--font);
+  }
+
+  @media (max-width: 700px) {
     dialog {
       padding: 10px;
     }
@@ -590,16 +534,18 @@
       padding-inline: 16px;
     }
 
+    .steps,
+    .ways {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .picture svg {
+      max-width: 240px;
+      margin: 0 auto;
+    }
+
     footer {
       padding: 12px 16px 16px;
-    }
-
-    .play {
-      height: max(300px, 100dvh - 340px);
-    }
-
-    .examples {
-      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

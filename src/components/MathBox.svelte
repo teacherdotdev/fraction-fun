@@ -23,6 +23,7 @@
   import '@bamboo-math/input/dom/fractions.css'
   import '@bamboo-math/input/dom/spacing.css'
   import FractionLine from './FractionLine.svelte'
+  import type { RowPlan } from '../lib/compare'
   import { mathPlugins, toStrand, toText } from '../lib/mathStrand'
 
   type Props = {
@@ -31,7 +32,7 @@
     placeholder?: string
     invalid?: boolean
     /** What it means, in words, shown beside it while the caret is in it. */
-    plan?: { plot: string; compares: string[] } | null
+    plan?: RowPlan | null
     ontext: (text: string) => void
     /** The caret has left the box. */
     onleave?: () => void
@@ -121,12 +122,13 @@
   {/if}
   {#if focused && plan}
     <div class="plan">
-      <p>{plan.plot}</p>
+      {#if plan.plot}<p>{plan.plot}</p>{/if}
       {#if plan.compares.length}
         <ol>
           {#each plan.compares as compare, i (i)}<li>{compare}</li>{/each}
         </ol>
       {/if}
+      {#if plan.left}<p class="left">{plan.left}</p>{/if}
     </div>
   {/if}
 </div>
@@ -195,6 +197,10 @@
   .plan p,
   .plan ol {
     margin: 0;
+  }
+
+  .plan .left {
+    color: #b3261e;
   }
 
   .plan ol {

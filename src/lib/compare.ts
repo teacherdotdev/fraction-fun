@@ -212,13 +212,15 @@ export type RowIssue = {
  * A row's parts between commas, checked: the ones that work, which are what a student gets
  * (null when they don't make a problem), and what's wrong with the others.
  */
-function checkRow(row: CompareRow): { usable: CompareRow | null; issues: RowIssue[] } {
+function checkRow(row: CompareRow): { usable: CompareRow | null; issues: RowIssue[]; extra: string[] } {
   const items = readItems(row.text)
   if (!items.length) {
-    return { usable: null, issues: [{ message: 'Type numbers or comparisons with commas between them, like 1/2 < 0.75, 2.' }] }
+    return { usable: null, issues: [{ message: 'Type numbers or comparisons with commas between them, like 1/2 < 0.75, 2.' }], extra: [] }
   }
   const issues: RowIssue[] = []
   const kept: string[] = []
+  /** The parts with more numbers than fit. */
+  const extra: string[] = []
   const numbers = new Set<string>()
   const wrong = (issue: RowIssue) => {
     if (!issues.some(({ message }) => message === issue.message)) issues.push(issue)
@@ -235,13 +237,16 @@ function checkRow(row: CompareRow): { usable: CompareRow | null; issues: RowIssu
     if (bad.length || issues.length > before) continue
     const twice = sides.find((side, i) => i > 0 && written(side) === written(sides[i - 1]))
     if (twice) wrong({ message: `Compare ${written(twice).replace('-', '−')} with a number that’s written another way.` })
-    else if (new Set([...numbers, ...own]).size > MAX_NUMBERS) wrong({ message: `A problem has at most ${MAX_NUMBERS} different numbers.` })
+    else if (new Set([...numbers, ...own]).size > MAX_NUMBERS) {
+      wrong({ message: `A problem has at most ${MAX_NUMBERS} different numbers.` })
+      extra.push(item)
+    }
     else {
       kept.push(item)
       own.forEach((number) => numbers.add(number))
     }
   }
-  return { usable: numbers.size ? { text: kept.join(', ') } : null, issues }
+  return { usable: numbers.size ? { text: kept.join(', ') } : null, issues, extra }
 }
 
 /** What's wrong with a row, whether or not the rest of it still makes a problem. */
@@ -317,13 +322,18 @@ export function parseCompareRow(row: CompareRow, compare: boolean): Comparing | 
   return { numbers: rowNumbers(usable).map((t) => parseNumber(t)!), pairs: (compare && rowPairs(usable)) || [] }
 }
 
+export type RowPlan = { plot: string; compares: string[]; /** Why part of it is left out. */ left?: string }
+
 /** What students will do with a row, in words: what they plot, then each comparison in turn. */
-export function rowPlan(row: CompareRow, compare: boolean): { plot: string; compares: string[] } | null {
+export function rowPlan(row: CompareRow, compare: boolean): RowPlan | null {
   // Without what's only half typed at the end, so the words don't come and go.
   row = { text: row.text.replace(/(\d+ )?\d+\/\s*$/, '').replace(/[<>=,\s-]+$/, '') }
   const p = parseCompareRow(row, compare)
-  if (!p) return null
+  const { extra } = checkRow(row)
+  const left = extra.length ? `${tidyRow({ text: extra.join(', ') }).text.replace(/-/g, '−')} is left out: a problem has at most ${MAX_NUMBERS} different numbers.` : undefined
+  if (!p) return left ? { plot: '', compares: [], left } : null
   return {
+    ...(left ? { left } : {}),
     plot: `Plot ${p.numbers.map(formatNumber).join(', ')} on a number line`,
     compares: p.pairs.map(([a, b]) => `Then compare ${comparisonText(p.numbers[a], p.numbers[b])}`),
   }
