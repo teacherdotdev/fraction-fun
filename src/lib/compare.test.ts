@@ -417,7 +417,7 @@ describe('the problem settings', () => {
 describe('a Comparing numbers activity', () => {
   it('starts with five problems of three numbers, Compare numbers on and strip labels off', () => {
     const a = newActivity('comparing', seeded(1)) as CompareActivity
-    expect(a).toMatchObject({ kind: 'comparing', color: 'blue', labels: false, compare: true })
+    expect(a).toMatchObject({ kind: 'comparing', labels: false, compare: true })
     expect(a.problems).toHaveLength(5)
     expect(a.problems.every((r) => r.numbers.length === 3)).toBe(true)
   })

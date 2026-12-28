@@ -7,11 +7,10 @@
   // hand; How many adds problems to the end or takes them off the end.
   import { tick } from 'svelte'
   import { slide } from 'svelte/transition'
-  import AreaSquare from '../components/AreaSquare.svelte'
-  import BarPicture from '../components/BarPicture.svelte'
   import Donut, { type LandedSprinkle } from '../components/Donut.svelte'
   import Modal from '../components/Modal.svelte'
   import Page from '../components/Page.svelte'
+  import SettingTip, { type Tip } from '../components/SettingTip.svelte'
   import { getActivity, saveActivity, snapshot } from '../lib/activities.svelte'
   import {
     addProblems,
@@ -34,7 +33,6 @@
     parseRow,
     productIssues,
     productOf,
-    shades,
     type Color,
     type ProductRow,
   } from '../lib/product'
@@ -60,7 +58,7 @@
   const pa = activity?.kind === 'multiplying' ? activity : undefined
   const da = activity?.kind === 'dividing' ? activity : undefined
   const ca = activity?.kind === 'comparing' ? activity : undefined
-  /** The kinds drawn on bars, with a bar color and strip labels. */
+  /** The kinds drawn on bars, with strip labels. */
   const barred = da ?? ca
 
   // ——— saving and the student link ———
@@ -218,6 +216,12 @@
     save()
   }
 
+  function setPerStudent(on: boolean) {
+    if (!activity) return
+    activity.perStudent = on
+    save()
+  }
+
   function setLabels(on: boolean) {
     if (!barred) return
     barred.labels = on
@@ -347,12 +351,6 @@
     save()
   }
 
-  function setBarColor(color: Color) {
-    if (!barred) return
-    barred.color = color
-    save()
-  }
-
   function setColor(which: 'card' | 'overlay', color: Color) {
     if (!pa) return
     pa.colors = { ...pa.colors, [which]: color }
@@ -407,9 +405,28 @@
   {/if}
 {/snippet}
 
-{#snippet rangeRow(name: string, set: (from: number, to: number) => void, range: Range, limits: Range, help: string)}
+<!-- A setting's name with its ⓘ; the few words under it are the caller's. -->
+{#snippet info(tip: Tip, name: string)}
+  {#if activity}
+    <SettingTip
+      {tip}
+      {name}
+      kind={activity.kind}
+      item={fa && fa.item !== 'mixed' ? fa.item : 'donut'}
+      colors={pa?.colors}
+    />
+  {/if}
+{/snippet}
+
+{#snippet rangeRow(tip: Tip, name: string, set: (from: number, to: number) => void, range: Range, limits: Range)}
+  {@const last = name.lastIndexOf(' ') + 1}
   <div class="range-row" role="group" aria-label={name}>
-    <span class="range-name">{name}</span>
+    <span class="setting-text">
+      <span class="setting-name">
+        {name.slice(0, last)}<span class="with-info">{name.slice(last)}{@render info(tip, name)}</span>
+      </span>
+      <span class="short">{limits.join(' to ').replace('-', '−')}</span>
+    </span>
     <span class="range-boxes">
       <input
         class="box"
@@ -433,7 +450,26 @@
         onchange={(event) => set(range[0], Number(event.currentTarget.value))}
       />
     </span>
-    <span class="range-help">{help}</span>
+  </div>
+{/snippet}
+
+{#snippet switchRow(tip: Tip, name: string, short: string, on: boolean, set: (on: boolean) => void, disabled = false)}
+  <div class="switch-row" class:off={disabled}>
+    <label class="switch-box">
+      <input
+        id={`setting-${tip}`}
+        type="checkbox"
+        role="switch"
+        checked={on}
+        {disabled}
+        onchange={(event) => set(event.currentTarget.checked)}
+      />
+      <span class="switch" aria-hidden="true"></span>
+    </label>
+    <span class="setting-text">
+      <span class="setting-name"><label for={`setting-${tip}`}>{name}</label>{@render info(tip, name)}</span>
+      <span class="short">{short}</span>
+    </span>
   </div>
 {/snippet}
 
@@ -490,7 +526,7 @@
 
         {#if fa}
         <fieldset class="group choice">
-          <legend>Item</legend>
+          <legend>Item{@render info('item', 'Item')}</legend>
           <div class="items">
             {#each CHOICES as choice (choice)}
               <label class="item" class:on={fa.item === choice}>
@@ -514,15 +550,11 @@
               </label>
             {/each}
           </div>
-          {#if fa.item === 'mixed'}
-            <p class="help">Each problem is on the next food in turn: donut, pizza, cookie, cake, watermelon, cheese.</p>
-          {/if}
         </fieldset>
         {:else if pa}
-          {@const mix = shades(pa.colors)}
           {#each [['card', 'Square color'], ['overlay', 'Overlay color']] as const as [which, name] (which)}
             <fieldset class="group choice">
-              <legend>{name}</legend>
+              <legend>{name}{@render info('colors', name)}</legend>
               <div class="swatches">
                 {#each COLOR_NAMES as color (color)}
                   <label class="swatch" class:on={pa.colors[which] === color} title={COLORS[color].label}>
@@ -540,64 +572,17 @@
               </div>
             </fieldset>
           {/each}
-          <div class="group preview">
-            <span class="thumb big" aria-hidden="true">
-              <AreaSquare rows={3} shadedRows={[0, 1]} columns={4} shadedColumns={[0, 1, 2]} overlaid shades={mix} />
-            </span>
-            <p class="help">
-              <span class="key" style={`background: ${mix.card}`}></span> Square
-              <span class="key" style={`background: ${mix.overlay}`}></span> Overlay
-              <span class="key" style={`background: ${mix.overlap}`}></span> Overlap, the two mixed. Pick the colors your
-              class’s set uses.
-            </p>
-          </div>
         {:else if barred}
-          <fieldset class="group choice">
-            <legend>Bar color</legend>
-            <div class="swatches">
-              {#each COLOR_NAMES as color (color)}
-                <label class="swatch" class:on={barred.color === color} title={COLORS[color].label}>
-                  <input
-                    type="radio"
-                    name="bar"
-                    value={color}
-                    checked={barred.color === color}
-                    onchange={() => setBarColor(color)}
-                  />
-                  <span class="chip" style={`background: ${COLORS[color].hex}`} aria-hidden="true"></span>
-                  <span class="visually-hidden">{COLORS[color].label}</span>
-                </label>
-              {/each}
-            </div>
-            <label class="switch-row">
-              <input type="checkbox" role="switch" checked={barred.labels} onchange={(event) => setLabels(event.currentTarget.checked)} />
-              <span class="switch" aria-hidden="true"></span>
-              <span class="switch-text">
-                <strong>Strip labels</strong>
-                A faint fraction in each strip, like ¼ in a whole cut into fourths.
-              </span>
-            </label>
+          <div class="group">
+            {@render switchRow('stripLabels', 'Strip labels', 'Show each strip’s fraction.', barred.labels, setLabels)}
             {#if ca}
-              <label class="switch-row">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={ca.compare}
-                  onchange={(event) => setCompare(event.currentTarget.checked)}
-                />
-                <span class="switch" aria-hidden="true"></span>
-                <span class="switch-text">
-                  <strong>Compare numbers</strong>
-                  After plotting, students compare numbers two at a time with &lt;, = or &gt;. Off, they only build and
-                  plot them, and a problem can have just one number.
-                </span>
-              </label>
+              {@render switchRow('compare', 'Compare numbers', 'Finish with <, = or >.', ca.compare, setCompare)}
             {/if}
-          </fieldset>
+          </div>
         {/if}
 
         <fieldset class="group choice">
-          <legend>Mode</legend>
+          <legend>Mode{@render info('mode', 'Mode')}</legend>
           <div class="modes">
             <label class="mode" class:on={activity.mode === 'interactive'}>
               <input type="radio" name="mode" value="interactive" bind:group={activity.mode} onchange={save} />
@@ -606,26 +591,23 @@
                   d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.9-2.6L4.3 15.3a1.6 1.6 0 0 1 2.5-2L9 15.5"
                 />
               </svg>
-              <span><strong>Interactive</strong>Students do each step</span>
+              Interactive
             </label>
             <label class="mode" class:on={activity.mode === 'watch'}>
               <input type="radio" name="mode" value="watch" bind:group={activity.mode} onchange={save} />
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M10 8.5v7l6-3.5z" class="fill" /></svg>
-              <span><strong>Watch</strong>Each press plays a step</span>
+              Watch
             </label>
           </div>
         </fieldset>
 
-        <label class="switch-row">
-          <input type="checkbox" role="switch" bind:checked={activity.perStudent} onchange={save} />
-          <span class="switch" aria-hidden="true"></span>
-          <span class="switch-text">
-            <strong>Randomize per student</strong>
-            Each student gets their own {activity.problems.length}
-            {activity.problems.length === 1 ? 'problem' : 'problems'}, made fresh from the randomization settings
-            every time they open the link. Off, everyone works the problems here, in this order.
-          </span>
-        </label>
+        {@render switchRow(
+          'perStudent',
+          'Randomize per student',
+          'Different problems for each.',
+          activity.perStudent,
+          setPerStudent,
+        )}
       </aside>
 
       <div class="workspace-slot" class:open={panelOpen}>
@@ -735,7 +717,7 @@
               {:else if pa}
                 {#each pa.problems as row, i (i)}
                   {@const issues = productIssues(row)}
-                  <li class="row" class:faulty={issues.length > 0}>
+                  <li class="row product-row" class:faulty={issues.length > 0}>
                     <span class="n" aria-hidden="true">{i + 1}</span>
                     <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
                       <span>What is</span>
@@ -871,79 +853,39 @@
           <aside id="randomization" class="panel" aria-labelledby="randomization-title" inert={!panelOpen}>
             <div class="panel-inner">
               <h2 id="randomization-title">Randomization settings</h2>
-              <p class="help">What New problems makes. Changing one makes a new set.</p>
+              <p class="help">Changing one makes new problems.</p>
               <!-- What the problems are: changing one makes a new set. -->
               <div class="group last">
                 {#key resetKey}
                   {#if fa}
-                    {@render rangeRow(
-                      'Denominator',
-                      (from, to) => setRange('denominators', from, to),
-                      fa.plan.denominators,
-                      DENOMINATOR_LIMITS,
-                      `How many equal groups, ${DENOMINATOR_LIMITS[0]} to ${DENOMINATOR_LIMITS[1]}.`,
-                    )}
-                    {@render rangeRow(
-                      'Total',
-                      (from, to) => setRange('wholes', from, to),
-                      fa.plan.wholes,
-                      WHOLE_LIMITS,
-                      `What’s shared, up to ${WHOLE_LIMITS[1]}. Only totals that split evenly are used.`,
-                    )}
+                    {@render rangeRow('groups', 'Denominator', (from, to) => setRange('denominators', from, to), fa.plan.denominators, DENOMINATOR_LIMITS)}
+                    {@render rangeRow('total', 'Total', (from, to) => setRange('wholes', from, to), fa.plan.wholes, WHOLE_LIMITS)}
+                    {@render switchRow('unitFractions', 'Unit fractions only', 'Like ¼ of 20.', fa.plan.unitOnly, setUnitOnly)}
                   {:else if pa}
-                    {@render rangeRow(
-                      'Square denominator',
-                      (from, to) => setProductRange('cardDenominators', from, to),
-                      pa.plan.cardDenominators,
-                      PRODUCT_DENOMINATOR_LIMITS,
-                      `How many strips the squares are cut into, ${PRODUCT_DENOMINATOR_LIMITS[0]} to ${PRODUCT_DENOMINATOR_LIMITS[1]}.`,
-                    )}
-                    {@render rangeRow(
-                      'Overlay denominator',
-                      (from, to) => setProductRange('overlayDenominators', from, to),
-                      pa.plan.overlayDenominators,
-                      PRODUCT_DENOMINATOR_LIMITS,
-                      `How many strips the overlay is cut into, ${PRODUCT_DENOMINATOR_LIMITS[0]} to ${PRODUCT_DENOMINATOR_LIMITS[1]}.`,
-                    )}
+                    {@render rangeRow('squareDenominator', 'Square denominator', (from, to) => setProductRange('cardDenominators', from, to), pa.plan.cardDenominators, PRODUCT_DENOMINATOR_LIMITS)}
+                    {@render rangeRow('overlayDenominator', 'Overlay denominator', (from, to) => setProductRange('overlayDenominators', from, to), pa.plan.overlayDenominators, PRODUCT_DENOMINATOR_LIMITS)}
+                    {@render switchRow('unitFactors', 'Unit fractions only', 'Like ⅓ × ¼.', pa.plan.unitOnly, setUnitOnly)}
+                    {@render switchRow('mixed', 'Mixed numbers', 'Like 2 ⅓ × ¼.', pa.plan.mixed, setMixed)}
+                    {#if pa.plan.mixed}
+                      {@render rangeRow('wholes', 'Wholes', (from, to) => setProductRange('wholeCards', from, to), pa.plan.wholeCards, WHOLE_CARD_LIMITS)}
+                    {/if}
                   {:else if da}
-                    {@render rangeRow(
-                      'Dividend wholes',
-                      (from, to) => setDivisionRange('wholes', from, to),
-                      da.plan.wholes,
-                      DIVIDEND_WHOLE_LIMITS,
-                      `How many wholes the dividend has, ${DIVIDEND_WHOLE_LIMITS[0]} to ${DIVIDEND_WHOLE_LIMITS[1]}. 0 makes fractions, with Fraction part on.`,
-                    )}
-                    <label class="switch-row">
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={da.plan.fraction}
-                        onchange={(event) => setDivisionSwitch('fraction', event.currentTarget.checked)}
-                      />
-                      <span class="switch" aria-hidden="true"></span>
-                      <span class="switch-text">
-                        <strong>Fraction part</strong>
-                        The dividend has a fraction part, like 1 ½ or ¾, not only wholes. It’s always one the divisor’s
-                        strips can show.
-                      </span>
-                    </label>
-                    {@render rangeRow(
-                      'Divisor denominator',
-                      (from, to) => setDivisionRange('divisorDenominators', from, to),
-                      da.plan.divisorDenominators,
-                      DIVISOR_DENOMINATOR_LIMITS,
-                      `How many strips each whole is cut into for the divisor, ${DIVISOR_DENOMINATOR_LIMITS[0]} to ${DIVISOR_DENOMINATOR_LIMITS[1]}.`,
+                    {@render rangeRow('dividendWholes', 'Dividend wholes', (from, to) => setDivisionRange('wholes', from, to), da.plan.wholes, DIVIDEND_WHOLE_LIMITS)}
+                    {@render switchRow('fractionPart', 'Fraction part', 'Like 1 ½ ÷ ¼.', da.plan.fraction, (on) => setDivisionSwitch('fraction', on))}
+                    {@render rangeRow('divisorDenominator', 'Divisor denominator', (from, to) => setDivisionRange('divisorDenominators', from, to), da.plan.divisorDenominators, DIVISOR_DENOMINATOR_LIMITS)}
+                    {@render switchRow('unitDivisors', 'Unit fractions only', 'Like 2 ÷ ⅓.', da.plan.unitOnly, setUnitOnly)}
+                    {@render switchRow(
+                      'noLeftovers',
+                      'No leftovers',
+                      da.plan.unitOnly ? 'Always on with unit fractions.' : 'Like 2 ÷ ⅔ = 3.',
+                      da.plan.noLeftovers || da.plan.unitOnly,
+                      (on) => setDivisionSwitch('noLeftovers', on),
+                      da.plan.unitOnly,
                     )}
                   {:else if ca}
                     <section class="forms" aria-labelledby="numbers-heading">
                       <h3 id="numbers-heading">Numbers</h3>
-                      {@render rangeRow(
-                        'Numbers between',
-                        (from, to) => setCompareRange('between', from, to),
-                        ca.plan.between,
-                        BETWEEN_LIMITS,
-                        'Every number is in this range, −10 to 10. Below 0 makes negative numbers.',
-                      )}
+                      {@render rangeRow('between', 'Numbers between', (from, to) => setCompareRange('between', from, to), ca.plan.between, BETWEEN_LIMITS)}
                       {#each FORMS as form (form)}
                         {@const on = ca.plan.forms[form]}
                         <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
@@ -958,22 +900,10 @@
                           {#if on && form !== 'whole'}
                             <div class="form-settings" transition:slide={{ duration: slideTime() }}>
                               {#if form === 'decimal'}
-                                {@render rangeRow(
-                                  'Decimal places',
-                                  (from, to) => setCompareRange('places', from, to),
-                                  ca.plan.places,
-                                  PLACES_LIMITS,
-                                  'Tenths, hundredths or thousandths: 1 to 3 places.',
-                                )}
+                                {@render rangeRow('places', 'Decimal places', (from, to) => setCompareRange('places', from, to), ca.plan.places, PLACES_LIMITS)}
                               {:else}
                                 {@const key = form === 'mixed' ? 'mixedDenominators' : 'denominators'}
-                                {@render rangeRow(
-                                  'Denominator',
-                                  (from, to) => setCompareRange(key, from, to),
-                                  ca.plan[key],
-                                  COMPARE_DENOMINATOR_LIMITS,
-                                  `How many strips a whole is cut into, ${COMPARE_DENOMINATOR_LIMITS[0]} to ${COMPARE_DENOMINATOR_LIMITS[1]}.`,
-                                )}
+                                {@render rangeRow('strips', 'Denominator', (from, to) => setCompareRange(key, from, to), ca.plan[key], COMPARE_DENOMINATOR_LIMITS)}
                               {/if}
                             </div>
                           {/if}
@@ -982,7 +912,12 @@
                     </section>
                     <h3>Every problem</h3>
                     <div class="range-row">
-                      <label class="range-name" for="numbers-per-problem">Numbers per problem</label>
+                      <span class="setting-text">
+                        <span class="setting-name">
+                          <label for="numbers-per-problem">Numbers per problem</label>{@render info('count', 'Numbers per problem')}
+                        </span>
+                        <span class="short">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}</span>
+                      </span>
                       <span class="range-boxes">
                         <input
                           id="numbers-per-problem"
@@ -995,99 +930,14 @@
                           onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
                         />
                       </span>
-                      <span class="range-help">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}, all on one number line.</span>
                     </div>
-                    <label class="switch-row">
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={ca.plan.equal}
-                        onchange={(event) => setComparePlan({ equal: event.currentTarget.checked })}
-                      />
-                      <span class="switch" aria-hidden="true"></span>
-                      <span class="switch-text">
-                        <strong>Include equal pairs</strong>
-                        Some problems compare two numbers that are equal but written differently, like ½ and 0.5. Needs
-                        Decimals on.
-                      </span>
-                    </label>
-                  {/if}
-                  {#if !ca}
-                  <label class="switch-row">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={'unitOnly' in activity.plan && activity.plan.unitOnly}
-                      onchange={(event) => setUnitOnly(event.currentTarget.checked)}
-                    />
-                    <span class="switch" aria-hidden="true"></span>
-                    <span class="switch-text">
-                      <strong>Unit fractions only</strong>
-                      {#if da}
-                        Every divisor is a unit fraction, like ÷ ⅓ or ÷ ¼, so every quotient is a whole number.
-                      {:else if pa}
-                        Every numerator is 1: ⅓ × ¼, 2 ½ × ⅓.
-                      {:else}
-                        Every numerator is 1: ¼ of 20, ⅓ of 12.
-                      {/if}
-                    </span>
-                    {#if da}
-                      <span class="picture-card" aria-hidden="true">
-                        <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={1} color={COLORS[da.color].hex} /></span>
-                        <span class="picture-label">2 ÷ ⅓ = 6</span>
-                      </span>
-                    {/if}
-                  </label>
-                  {/if}
-                  {#if da}
-                    <label class="switch-row" class:off={da.plan.unitOnly}>
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={da.plan.noLeftovers || da.plan.unitOnly}
-                        disabled={da.plan.unitOnly}
-                        onchange={(event) => setDivisionSwitch('noLeftovers', event.currentTarget.checked)}
-                      />
-                      <span class="switch" aria-hidden="true"></span>
-                      <span class="switch-text">
-                        <strong>No leftovers</strong>
-                        {#if da.plan.unitOnly}
-                          Unit fractions never leave any. Turn off Unit fractions only for divisors like ⅔ that still divide
-                          evenly.
-                        {:else}
-                          Any divisor, but every quotient is a whole number, like 2 ÷ ⅔ = 3, so there’s never a Leftover step.
-                        {/if}
-                      </span>
-                      <span class="picture-card" aria-hidden="true">
-                        <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={2} color={COLORS[da.color].hex} /></span>
-                        <span class="picture-label">2 ÷ ⅔ = 3</span>
-                      </span>
-                    </label>
-                  {/if}
-                  {#if pa}
-                    <label class="switch-row">
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={pa.plan.mixed}
-                        onchange={(event) => setMixed(event.currentTarget.checked)}
-                      />
-                      <span class="switch" aria-hidden="true"></span>
-                      <span class="switch-text">
-                        <strong>Mixed numbers</strong>
-                        The squares are a mixed number, like 2 ⅓: wholes and one more square for its fraction. Square denominator 1
-                        makes whole numbers, like 3.
-                      </span>
-                    </label>
-                    {#if pa.plan.mixed}
-                      {@render rangeRow(
-                        'Wholes',
-                        (from, to) => setProductRange('wholeCards', from, to),
-                        pa.plan.wholeCards,
-                        WHOLE_CARD_LIMITS,
-                        `How many fully shaded wholes come before the fraction, ${WHOLE_CARD_LIMITS[0]} to ${WHOLE_CARD_LIMITS[1]}.`,
-                      )}
-                    {/if}
+                    {@render switchRow(
+                      'equal',
+                      'Include equal pairs',
+                      ca.plan.forms.decimal ? 'Like ½ and 0.5.' : 'Needs Decimals on.',
+                      ca.plan.equal,
+                      (on) => setComparePlan({ equal: on }),
+                    )}
                   {/if}
                 {/key}
                 {@render noFit()}
@@ -1319,7 +1169,8 @@
   }
 
   .panel .box {
-    width: 60px;
+    width: 54px;
+    height: 38px;
   }
 
   /* No room beside the problems: the panel opens under the buttons' row, above the
@@ -1372,29 +1223,52 @@
     }
   }
 
-  /* Side by side, the settings, the problems and the panel each scroll on their own, each
-     as tall as the window leaves room for under the title, so the page never has to. */
+  /* Side by side, the settings, the problems and the panel each scroll on their own. The
+     card is always as tall as the window leaves room for under the title, however few
+     problems there are, so the page never has to scroll. */
   @media (min-width: 901px) {
     .settings,
-    .problems {
-      max-height: var(--room, none);
-      overflow-y: auto;
+    .problems,
+    .panel {
       overscroll-behavior: contain;
     }
 
     /* Room for focus rings, which scrolling would cut off. */
     .settings {
+      max-height: var(--room, none);
       margin: 0 -6px;
-      padding-inline: 6px;
+      padding: 0 6px 6px;
+      overflow-y: auto;
     }
 
-    .panel {
-      overscroll-behavior: contain;
+    .settings h2 {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      margin: 0 -6px -8px;
+      padding: 22px 6px 8px;
+      background: var(--bg);
+    }
+
+    .workspace {
+      box-sizing: border-box;
+      height: var(--room, auto);
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .problems {
+      overflow-y: auto;
+    }
+
+    .panel,
+    .open .panel {
+      max-height: none;
     }
 
     @container (max-width: 739px) {
       .workspace {
-        max-height: var(--room, none);
+        grid-template-rows: none;
+        align-content: start;
         overflow-y: auto;
         overscroll-behavior: contain;
       }
@@ -1428,19 +1302,40 @@
 
   .range-row {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: 1fr auto;
     align-items: center;
-    gap: 4px 12px;
+    gap: 10px;
   }
 
-  .range-name,
+  /* A setting's name and ⓘ, and a few words under them. */
+  .setting-text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  /* The ⓘ never wraps to a line of its own. */
+  .with-info {
+    white-space: nowrap;
+  }
+
+  .setting-name label {
+    cursor: pointer;
+  }
+
+  .short {
+    color: var(--ink-soft);
+    font: 400 13px/1.35 var(--font-text);
+  }
+
+  .setting-name,
   legend {
     padding: 0;
     font: 700 15px/1.25 var(--font);
   }
 
   legend {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
   .range-boxes {
@@ -1455,7 +1350,6 @@
     font: 500 14px/1 var(--font-text);
   }
 
-  .range-help,
   .help {
     grid-column: 1 / -1;
     margin: 0;
@@ -1502,10 +1396,15 @@
 
   /* A checkbox drawn as a switch. */
   .switch-row {
-    position: relative;
     display: flex;
     align-items: flex-start;
     gap: 12px;
+  }
+
+  .switch-box {
+    position: relative;
+    display: flex;
+    flex: none;
     cursor: pointer;
   }
 
@@ -1552,49 +1451,12 @@
     outline-offset: 2px;
   }
 
-  /* A small worked example beside a switch, as Digit Drills' Regrouping cards show one. */
-  .picture-card {
-    flex: none;
-    display: grid;
-    justify-items: center;
-    gap: 4px;
-    width: 96px;
-    padding: 8px 6px 6px;
-    border: 1.5px solid #2b2b3a1f;
-    border-radius: 10px;
-    background: #fff;
-  }
-
-  .picture {
-    width: 84px;
-    height: 30px;
-  }
-
-  .picture-label {
-    color: var(--ink-soft);
-    font: 600 12px/1.2 var(--font-text);
-    white-space: nowrap;
-  }
-
-  .switch-row.off {
+  .switch-row.off label {
     cursor: default;
   }
 
   .switch-row.off .switch {
     opacity: 0.55;
-  }
-
-  .switch-text {
-    flex: 1;
-    display: grid;
-    gap: 2px;
-    color: var(--ink-soft);
-    font: 400 13px/1.45 var(--font-text);
-  }
-
-  .switch-text strong {
-    color: var(--ink);
-    font: 700 15px/1.25 var(--font);
   }
 
   /* Radios are visually replaced by the cards around them. */
@@ -1626,8 +1488,8 @@
     display: grid;
     justify-items: center;
     gap: 4px;
-    padding: 8px 4px;
-    font: 600 14px/1.2 var(--font);
+    padding: 8px 2px;
+    font: 600 13px/1.2 var(--font);
   }
 
   .thumb {
@@ -1688,14 +1550,16 @@
   .mode {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px;
+    justify-content: center;
+    gap: 7px;
+    padding: 8px;
+    font: 600 15px/1.2 var(--font);
   }
 
   .mode svg {
     flex: none;
-    width: 28px;
-    height: 28px;
+    width: 22px;
+    height: 22px;
     fill: none;
     stroke: currentColor;
     stroke-width: 1.8;
@@ -1709,17 +1573,6 @@
 
   .mode.on svg {
     color: var(--go);
-  }
-
-  .mode span {
-    display: grid;
-    gap: 2px;
-    font: 400 12.5px/1.35 var(--font-text);
-  }
-
-  .mode strong {
-    color: var(--ink);
-    font: 700 15px/1.2 var(--font);
   }
 
   .problems-head {
@@ -2041,7 +1894,19 @@
     font-size: 17px;
   }
 
-  /* With the panel open on a small laptop, a long answer goes under its problem. */
+  /* With the panel open, a product's long answer ("85/36 = 2 13/36") goes under it. */
+  @container (max-width: 640px) {
+    .product-row {
+      grid-template-columns: 32px minmax(0, 1fr) 36px;
+    }
+
+    .product-row .answer {
+      grid-column: 2;
+      grid-row: 2;
+    }
+  }
+
+  /* With the panel open on a small laptop, the other long answers do too. */
   @container (max-width: 500px) {
     .sentence {
       font-size: 16px;
@@ -2071,22 +1936,23 @@
   .swatches {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 3px;
+    margin-left: -4px;
   }
 
   .swatch {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
     border: 2px solid transparent;
     border-radius: 50%;
     cursor: pointer;
   }
 
   .swatch .chip {
-    width: 32px;
-    height: 32px;
+    width: 26px;
+    height: 26px;
     border-radius: 50%;
     box-shadow: inset 0 0 0 1.5px #2b2b3a33;
   }
@@ -2098,32 +1964,6 @@
   .swatch:has(input:focus-visible) {
     outline: 3px solid #ffd23f;
     outline-offset: 2px;
-  }
-
-  .preview {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-
-  .thumb.big {
-    flex: none;
-    width: 76px;
-    height: 76px;
-  }
-
-  .key {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    margin: 0 2px 0 6px;
-    border-radius: 3px;
-    vertical-align: -1px;
-    box-shadow: inset 0 0 0 1px #2b2b3a33;
-  }
-
-  .key:first-child {
-    margin-left: 0;
   }
 
   .visually-hidden {

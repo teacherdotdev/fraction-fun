@@ -200,6 +200,9 @@ export const COLORS: Record<Color, { label: string; hex: string }> = {
   teal: { label: 'Teal', hex: '#3fd0d4' },
 }
 
+/** The bars in Dividing fractions and Comparing numbers. */
+export const BAR_COLOR = COLORS.blue.hex
+
 export const COLOR_NAMES = Object.keys(COLORS) as Color[]
 
 export type Colors = { card: Color; overlay: Color }

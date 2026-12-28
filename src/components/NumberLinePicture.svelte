@@ -1,13 +1,14 @@
 <script lang="ts">
   // A small still picture of Comparing numbers for the teacher's pages: one whole cut into
   // thirds with two shaded, over a number line from 0 to 1 with a dot at 2/3.
-  let { color }: { color: string } = $props()
+  import { BAR_COLOR } from '../lib/product'
+
   const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 </script>
 
 <svg viewBox="0 0 72 40" aria-hidden="true">
   {#each range(3) as s (s)}
-    <rect x={6 + s * 20} y="3" width="20" height="14" fill={s < 2 ? color : '#fff'} />
+    <rect x={6 + s * 20} y="3" width="20" height="14" fill={s < 2 ? BAR_COLOR : '#fff'} />
   {/each}
   <rect x="6" y="3" width="60" height="14" rx="2" fill="none" stroke="var(--ink)" stroke-width="1.6" />
   <line x1="26" y1="3" x2="26" y2="17" stroke="var(--ink)" stroke-opacity="0.4" stroke-width="0.8" />

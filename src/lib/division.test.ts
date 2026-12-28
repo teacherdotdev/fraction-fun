@@ -239,21 +239,24 @@ describe('problem settings', () => {
 })
 
 describe('activities and links', () => {
-  it('starts a ready activity, in blue', () => {
+  it('starts a ready activity', () => {
     const a = newActivity('dividing', seeded(1)) as DivisionActivity
-    expect(a).toMatchObject({ kind: 'dividing', color: 'blue' })
+    expect(a).toMatchObject({ kind: 'dividing' })
     expect(a.problems).toHaveLength(5)
     expect(isReady(a)).toBe(true)
   })
 
   it('stores with the letter d and reads back', () => {
     const a = newActivity('dividing', seeded(2)) as DivisionActivity
-    a.color = 'green'
     a.problems.push({ a: '1 1/2', b: '' })
     const stored = toStored(a)
     expect(stored.t).toBe('d')
-    expect(stored.c).toEqual(['green'])
     expect(fromStored(JSON.parse(JSON.stringify(stored)))).toEqual(a)
+  })
+
+  it('opens older links that chose a bar color, ignoring the color', () => {
+    const a = newActivity('dividing', seeded(2)) as DivisionActivity
+    expect(fromStored({ ...toStored(a), c: ['green'] })).toEqual(a)
   })
 
   it('carries only real problems to students', async () => {

@@ -47,14 +47,14 @@
     const n = a.problems.length
     const look =
       a.kind === 'dividing' || a.kind === 'comparing'
-        ? `${COLORS[a.color].label} bars`
+        ? ''
         : a.kind === 'multiplying'
         ? `${COLORS[a.colors.card].label} and ${COLORS[a.colors.overlay].label.toLowerCase()}`
         : a.item === 'mixed'
           ? 'Mixed foods'
           : ITEM_WORDS[a.item].label
     const mode = a.mode === 'watch' ? 'Watch' : 'Interactive'
-    return `${kind(a.kind).title} · ${n} ${n === 1 ? 'problem' : 'problems'} · ${look} · ${mode}${a.perStudent ? ' · different for each student' : ''}`
+    return `${kind(a.kind).title} · ${n} ${n === 1 ? 'problem' : 'problems'}${look && ` · ${look}`} · ${mode}${a.perStudent ? ' · different for each student' : ''}`
   }
 
   // A few toppings on each card's picture.
@@ -195,9 +195,9 @@
         <a class="open" href={`/edit/${encodeURIComponent(a.id)}`}>
           <span class="thumb" aria-hidden="true">
             {#if a.kind === 'comparing'}
-              <NumberLinePicture color={COLORS[a.color].hex} />
+              <NumberLinePicture />
             {:else if a.kind === 'dividing'}
-              <BarPicture bars={1} strips={4} shaded={3} group={3} color={COLORS[a.color].hex} />
+              <BarPicture bars={1} strips={4} shaded={3} group={3} />
             {:else if a.kind === 'multiplying'}
               <AreaSquare rows={3} shadedRows={[0, 1]} columns={4} shadedColumns={[0, 1, 2]} overlaid shades={shades(a.colors)} />
             {:else}

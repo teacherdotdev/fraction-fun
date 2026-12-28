@@ -27,7 +27,7 @@ An activity's problems, worked one after another in order, with "Problem 3 of 5"
 _Avoid_: Practice set (Digit Drills' word, which keeps a score), quiz, round
 
 **Activity settings**:
-The settings down the left of the editor, for the whole activity whatever its problems are: the item, or the bar, square and overlay colors; **Strip labels**; **Compare numbers**; the mode; and **Randomize per student**. Changing one never makes new problems.
+The settings down the left of the editor, for the whole activity whatever its problems are: the item, or the square and overlay colors; **Strip labels**; **Compare numbers**; the mode; and **Randomize per student**. Changing one never makes new problems. Each setting, here and in the randomization settings, has only a few words under its name; its ⓘ explains the rest, with a picture.
 _Avoid_: Settings (on its own, that's the site's backup page), options
 
 **Randomization settings**:
@@ -271,10 +271,6 @@ _Avoid_: Measuring bar, whole (it's one group, not one whole)
 
 **Dividing fractions steps**:
 In order: **Question**, **Dividend bars**, **Dividend shade**, **Divisor bars**, **Divisor shade**, **Group**, **Leftover cut** and **Leftover shade** (only when there is a leftover), **Answer**.
-
-**Bar color**:
-The shade a teacher picks for a Dividing fractions activity's bars, blue to start with, from the same colors as the square and overlay colors.
-_Avoid_: Theme
 
 **Divisor group**:
 A run of strips side by side together worth one divisor (three fourths, for ÷ 3/4); it can run on from one bar into the next, and onto the next line. The student taps the strips into a **Group being made**, then makes it into a divisor group, numbered. Students see it as "group"; the quotient's whole number is how many there are.

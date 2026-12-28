@@ -25,7 +25,7 @@
   import type { Problem } from '../lib/problem'
   import type { Division } from '../lib/division'
   import type { Comparing } from '../lib/compare'
-  import { COLORS, type Product } from '../lib/product'
+  import { BAR_COLOR, type Product } from '../lib/product'
   import { newSeed, seeded } from '../lib/random'
   import { play, preloadSounds } from '../lib/sound'
 
@@ -116,7 +116,7 @@
     {#if activity.kind === 'comparing'}
       <CompareProblem
         problem={problems[index] as Comparing}
-        color={COLORS[activity.color].hex}
+        color={BAR_COLOR}
         labels={activity.labels}
         watch={activity.mode === 'watch'}
         {index}
@@ -127,7 +127,7 @@
     {:else if activity.kind === 'dividing'}
       <DivisionProblem
         problem={problems[index] as Division}
-        color={COLORS[activity.color].hex}
+        color={BAR_COLOR}
         labels={activity.labels}
         watch={activity.mode === 'watch'}
         {index}
