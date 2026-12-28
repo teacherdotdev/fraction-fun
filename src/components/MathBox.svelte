@@ -23,13 +23,16 @@
   import '@bamboo-math/input/dom/fractions.css'
   import '@bamboo-math/input/dom/spacing.css'
   import FractionLine from './FractionLine.svelte'
-  import { mathPlugins, toStrand, toText } from '../lib/mathStrand'
+  import FractionKey from './FractionKey.svelte'
+  import { mathPlugins, numberPlugins, toStrand, toText } from '../lib/mathStrand'
 
   type Props = {
     text: string
     label: string
     placeholder?: string
     invalid?: boolean
+    /** Just one number, in a box only as wide as it needs. */
+    number?: boolean
     /** The caret has come into the box. */
     onenter?: () => void
     ontext: (text: string) => void
@@ -39,7 +42,7 @@
     onlines?: (text: string) => boolean
   }
 
-  let { text, label, placeholder = '', invalid = false, ontext, onenter, onleave, onlines }: Props = $props()
+  let { text, label, placeholder = '', invalid = false, number = false, ontext, onenter, onleave, onlines }: Props = $props()
 
   /** The text the box last gave or was given: any other is a change from outside. */
   let known = untrack(() => text)
@@ -95,7 +98,7 @@
   }
 </script>
 
-<div class="math-box" class:invalid class:blank={!value.length} data-placeholder={placeholder} onpastecapture={onpaste}
+<div class="math-box" class:invalid class:number class:blank={!value.length} onpastecapture={onpaste}
   onfocusin={onenter}
   onfocusout={onleave}
   bind:this={place}
@@ -104,7 +107,7 @@
   <MathInput
     bind:value
     bind:input
-    plugins={mathPlugins}
+    plugins={number ? numberPlugins : mathPlugins}
     grammar={null}
     aria-label={label}
     onchange={(state) => {
@@ -115,6 +118,8 @@
   {:else}
     <div class="drawn"><FractionLine {text} /></div>
   {/if}
+  {#if placeholder && !value.length}<span class="placeholder" aria-hidden="true"><FractionLine text={placeholder} /></span>{/if}
+  {#if number}<span class="key"><FractionKey {input} /></span>{/if}
 </div>
 
 <style>
@@ -158,8 +163,58 @@
     outline-style: solid;
   }
 
-  .blank::before {
-    content: attr(data-placeholder);
+  /* Room between one comparison and the next. */
+  .math-box :global([data-math-input] [data-spacing='punctuation']) {
+    padding-inline: 0.12em 1.1em;
+    color: var(--comma);
+  }
+
+  .math-box :global([data-math-input] [data-spacing='relation']) {
+    color: var(--accent);
+  }
+
+  .number {
+    width: fit-content;
+    min-width: 84px;
+  }
+
+  @media (max-width: 500px) {
+    .number {
+      min-width: 60px;
+    }
+  }
+
+  .number .drawn,
+  .number :global([data-math-input]) {
+    justify-content: center;
+  }
+
+  /* A touch screen's fraction key, under the box being typed in. */
+  .key {
+    --key-width: 64px;
+
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    z-index: 5;
+    transform: translateX(-50%);
+    border-radius: 8px;
+    box-shadow: 0 4px 14px #2b2b3a33;
+  }
+
+  .number:focus-within .key {
+    display: block;
+  }
+
+  @media (hover: none) {
+    .number .drawn,
+    .number :global([data-math-input]) {
+      padding-inline: 8px;
+    }
+  }
+
+  .placeholder {
     position: absolute;
     top: 50%;
     left: 16px;
@@ -169,5 +224,11 @@
     font: 500 16px/1 var(--font);
     opacity: 0.7;
     pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .number .placeholder {
+    left: 50%;
+    transform: translate(-50%, -50%);
   }
 </style>

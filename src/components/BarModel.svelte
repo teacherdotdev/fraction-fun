@@ -17,6 +17,7 @@
   // For the leftover, the camera zooms in on its strips and everything else grays out;
   // a group bar, one divisor group long, sits under them to measure them against. Like
   // a bracket, it splits where it runs over a line break.
+  import FractionLine from './FractionLine.svelte'
   import { stripsName } from '../lib/division'
   import type { Bar } from '../lib/division'
 
@@ -359,7 +360,7 @@
           onpointerdown={(e) => down(e, row, i, s)}
         >
           {#if labels && size >= 9}
-            <span class="label" style={`font-size: ${size}px`}>{b.denominator === 1 ? '1' : `1/${b.denominator}`}</span>
+            <span class="label" style={`font-size: ${size}px`}><FractionLine text={b.denominator === 1 ? '1' : `1/${b.denominator}`} /></span>
           {/if}
         </div>
       {/each}
@@ -427,7 +428,7 @@
               class:open-end={!piece.last}
               style={`left: ${piece.x}px; top: ${piece.y - layout.bracketLane}px; width: ${piece.w}px; height: ${layout.bracketLane}px`}
             >
-              {#if n === 0}<span class="number">{leftover.label}</span>{/if}
+              {#if n === 0}<span class="number"><FractionLine text={leftover.label} /></span>{/if}
             </div>
           {/each}
         {/if}
@@ -460,7 +461,7 @@
                   >
                     <!-- Big enough to read once the camera has zoomed in. -->
                     {#if labels && size * camera.scale >= 9}
-                      <span class="label" style={`font-size: ${Math.max(size, 9 / camera.scale)}px`}>{den === 1 ? '1 group' : `1/${den}`}</span>
+                      <span class="label" style={`font-size: ${Math.max(size, 9 / camera.scale)}px`}><FractionLine text={den === 1 ? '1 group' : `1/${den}`} /></span>
                     {/if}
                   </div>
                 {/each}
@@ -854,6 +855,13 @@
   }
 
   .bracket.faint .number {
+    /* Room for the leftover's fraction. */
+    --fraction-size: 11px;
+
+    box-sizing: border-box;
+    bottom: 6px;
+    min-width: 32px;
+    height: 32px;
     background: #fff;
     color: var(--ink-soft);
     border: 2px dashed var(--ink-soft);

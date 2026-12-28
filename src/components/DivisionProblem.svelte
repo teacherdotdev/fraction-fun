@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FractionWords from './FractionWords.svelte'
   import { untrack } from 'svelte'
   import { fly, scale } from 'svelte/transition'
   // One Dividing fractions problem, worked through its steps on a bar model: build the
@@ -771,7 +772,7 @@
 
     <section class="prompt" aria-live="polite">
       {#key step}
-        <h2 class:blank={step === 'answer'} in:fly={{ y: 24, duration: 400, delay: 150 }}>{promptFor(step) || ' '}</h2>
+        <h2 class:blank={step === 'answer'} in:fly={{ y: 24, duration: 400, delay: 150 }}><span><FractionWords text={promptFor(step) || ' '} /></span></h2>
       {/key}
     </section>
 
@@ -813,7 +814,7 @@
   <footer class="control">
     {#if step === 'answer'}
       <div class="summary" class:shown={showAnswer}>
-        <p><strong>{lines.equation}</strong></p>
+        <p><strong><FractionWords text={lines.equation} /></strong></p>
         <p>{lines.working}</p>
       </div>
     {/if}
@@ -821,7 +822,7 @@
     <div class="hint-spot" aria-live="polite">
       {#if hint && hintShown}
         {#key attempts}
-          <p class="hint" in:fly={{ y: 16, duration: 280 }} out:fly={{ y: 16, duration: 320 }}>{hint.text}</p>
+          <p class="hint" in:fly={{ y: 16, duration: 280 }} out:fly={{ y: 16, duration: 320 }}><FractionWords text={hint.text} /></p>
         {/key}
       {/if}
     </div>
@@ -847,7 +848,7 @@
       {/if}
     {:else if step === 'dividendShade'}
       <div class="picked" aria-live="polite">
-        {#key amount(top)}<span class="number">{amount(top)}</span>{/key}
+        {#key amount(top)}<span class="number"><FractionWords text={amount(top)} /></span>{/key}
         <span class="label">shaded</span>
       </div>
     {:else if step === 'divisorShade'}
@@ -859,7 +860,7 @@
     {:else if step === 'group'}
       <div class="picked" aria-live="polite">
         {#key made.size}<span class="number">{made.size}</span>{/key}
-        <span class="label">{made.size === 1 ? 'group' : 'groups'} of {divisorText}</span>
+        <span class="label">{made.size === 1 ? 'group' : 'groups'} of <FractionWords text={divisorText} /></span>
       </div>
     {:else if step === 'leftoverShade'}
       {@const n = groupBar.shaded.size}
@@ -1078,6 +1079,13 @@
   }
 
   .prompt h2 {
+    /* Every prompt as tall as one with a fraction, so the bars don't move between steps. */
+    --fraction-size: 0.72em;
+    --fraction-room: -0.6em;
+
+    display: grid;
+    align-content: center;
+    min-height: 1.75em;
     margin: 0;
     font: 700 clamp(22px, 3.2vw, 38px) / 1.2 var(--font);
   }
@@ -1088,9 +1096,8 @@
 
   @media (max-width: 700px) {
     .prompt h2 {
-      min-height: 2.4em;
-      display: grid;
-      align-items: center;
+      min-height: 2.95em;
+      line-height: 1.45;
     }
   }
 
@@ -1373,6 +1380,8 @@
 
   .value .number,
   .picked .number {
+    --fraction-size: 0.5em;
+
     font: 700 56px/1 var(--font);
   }
 

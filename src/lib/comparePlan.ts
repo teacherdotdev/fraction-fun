@@ -35,7 +35,7 @@ export type ComparePlan = {
   between: Range
   /** Some problems have two numbers equal in value, written differently. */
   equal: boolean
-  /** How many comparisons each problem asks for; null for just enough to use every number. */
+  /** How many comparisons each problem asks for: 0 to only plot its numbers, or null for just enough to use every number. */
   comparisons: number | null
   /** The kinds of comparison not asked for, such as "fx" for a fraction with a decimal. */
   skipped: Pairing[]
@@ -52,7 +52,7 @@ export const DEFAULT_COMPARE_PLAN: ComparePlan = {
   count: 3,
   between: [0, 3],
   equal: true,
-  comparisons: null,
+  comparisons: 0,
   skipped: [],
 }
 
@@ -83,7 +83,7 @@ export const comparisonsFor = (plan: ComparePlan, count: number) =>
   Math.min(plan.comparisons ?? Math.ceil(count / 2), mostComparisons(count))
 
 /** The fewest numbers a problem made from the settings can have: 2 when it compares them, else 1. */
-export const fewestNumbers = (compare: boolean) => (compare ? 2 : 1)
+export const fewestNumbers = (compare: boolean, plan: ComparePlan) => (compare && plan.comparisons !== 0 ? 2 : 1)
 
 const EVERY_PAIRING = pairingsOf({ fraction: true, mixed: true, whole: true, decimal: true }).map(({ id }) => id)
 
@@ -108,7 +108,7 @@ export function parseComparePlan(data: unknown): ComparePlan {
     // On unless switched off, as it starts on.
     equal: d.e !== 0,
     comparisons:
-      Number.isInteger(d.k) && Number(d.k) >= 1 && Number(d.k) <= mostComparisons(MAX_NUMBERS) ? Number(d.k) : null,
+      Number.isInteger(d.k) && Number(d.k) >= 0 && Number(d.k) <= mostComparisons(MAX_NUMBERS) ? Number(d.k) : null,
     skipped: typeof d.o === 'string' ? d.o.split(',').filter((id) => EVERY_PAIRING.includes(id)) : [],
   }
 }
@@ -285,14 +285,14 @@ function choosePairs(nums: Num[], asked: Set<Pairing>, want: number, random: () 
 /**
  * `count` problems from the plan, each with the plan's numbers per problem (at least
  * `fewest`). Each is written with its comparisons, unless one number is enough,
- * as it is when numbers aren't compared. Empty when nothing fits.
+ * as it is when numbers aren't compared, or the plan asks for no comparisons. Empty when nothing fits.
  */
 export function makeCompareRows(plan: ComparePlan, count: number, random: () => number = Math.random, fewest = 2): CompareRow[] {
   if (!comparePlanFits(plan, fewest)) return []
   const size = Math.max(fewest, Math.min(MAX_NUMBERS, plan.count))
   const asked = askedPairings(plan)
   const some = asked.length < pairingsOf(plan.forms).length
-  const chosen = fewest > 1
+  const chosen = fewest > 1 && plan.comparisons !== 0
   const ids = new Set(asked.map(({ id }) => id))
   // Every number should be in a comparison, so only the types that are compared get made.
   const used = Object.fromEntries(FORMS.map((form) => [form, asked.some(({ a, b }) => a === form || b === form)]))

@@ -9,7 +9,8 @@
 
 <span class="line" role="img" aria-label={text.replace(/-/g, '−')}>
   {#each pieces as piece, i (i)}
-    {#if typeof piece === 'string'}<span class="text">{piece.replace(/(\d) $/, '$1').replace(/-/g, '−')}</span
+    {#if typeof piece === 'string'}<span class="text"
+        >{#each piece.replace(/(\d) $/, '$1').replace(/-/g, '−').split(/([,;<>=])/) as part, n (n)}{#if n % 2}<span class={/[,;]/.test(part) ? 'comma' : 'sign'}>{part}</span>{:else}{part}{/if}{/each}</span
       >{:else}<span class="fraction"><span>{piece.top}</span><span class="under">{piece.bottom}</span></span>{/if}
   {/each}
 </span>
@@ -26,15 +27,26 @@
     white-space: pre;
   }
 
+  /* Room between one comparison and the next, as in a math box. */
+  .comma {
+    margin-inline: 0.12em 0.85em;
+    color: var(--comma);
+  }
+
+  .sign {
+    color: var(--accent);
+  }
+
   .fraction {
     display: inline-grid;
     justify-items: center;
     margin: 0 0.12em;
-    font-size: 0.88em;
+    font-size: var(--fraction-size, 0.88em);
     line-height: 1.12;
   }
 
   .fraction > span {
+    min-height: 1.12em;
     padding: 0 0.15em;
   }
 

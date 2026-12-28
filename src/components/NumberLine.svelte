@@ -8,6 +8,8 @@
   // Where everything is comes from lib/compareScene: heights from the screen and the whole
   // problem, the rest from one scene that one clock moves between steps. This draws it, in
   // screen pixels, so outlines stay crisp at any zoom (docs/adr/0004).
+  import FractionLine from './FractionLine.svelte'
+  import FractionText from './FractionText.svelte'
   import { onDestroy, untrack, type Snippet } from 'svelte'
   import { stripWord, subWord } from '../lib/compare'
   import {
@@ -380,9 +382,7 @@
             {#if labels && !(working && s === w.shade - w.flatStart[b])}
               {@const size = labelSize(qx - px, layout.barH)}
               {#if size >= 9}
-                <text class="strip-label" x={(px + qx) / 2} y={layout.barsTop + layout.barH / 2} font-size={size}
-                  >{d === 1 ? '1' : `1/${d}`}</text
-                >
+                <g class="strip-label"><FractionText x={(px + qx) / 2} y={layout.barsTop + layout.barH / 2} {size} text={d === 1 ? '1' : `1/${d}`} /></g>
               {/if}
             {/if}
             {#if s > 0}
@@ -436,9 +436,7 @@
         {#if labels && s.level === working?.level}
           {@const size = labelSize(qx - px, layout.barH)}
           {#if size >= 9}
-            <text class="strip-label" x={(px + qx) / 2} y={layout.barsTop + layout.barH / 2} font-size={size}
-              >1/{s.level === 0 ? 100 : 1000}</text
-            >
+            <g class="strip-label"><FractionText x={(px + qx) / 2} y={layout.barsTop + layout.barH / 2} {size} text={`1/${s.level === 0 ? 100 : 1000}`} /></g>
           {/if}
         {/if}
       {/if}
@@ -663,10 +661,10 @@
             style={at}
             aria-label={`Pick ${m.text}`}
             onpointerdown={(event) => onLabelDown?.(event, m.n)}
-            onclick={() => onLabel(m.n)}>{m.text}</button
+            onclick={() => onLabel(m.n)}><FractionLine text={m.text} /></button
           >
         {:else}
-          <div class="label" class:picked={picked.has(m.n)} style={at}>{m.text}</div>
+          <div class="label" class:picked={picked.has(m.n)} style={at}><FractionLine text={m.text} /></div>
         {/if}
       {/if}
     {/each}
@@ -753,8 +751,6 @@
     opacity: 0.32;
     font-family: var(--font);
     font-weight: 700;
-    text-anchor: middle;
-    dominant-baseline: central;
     pointer-events: none;
     user-select: none;
   }
@@ -1007,9 +1003,16 @@
   .label {
     position: absolute;
     z-index: 1;
+    --fraction-size: 14px;
+
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    /* The same with a fraction as without. */
+    height: 38px;
     transform: translateX(-50%);
     margin: 0;
-    padding: 4px 10px;
+    padding: 0 10px;
     border: 2px solid transparent;
     border-radius: 999px;
     background: #fff;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FractionWords from './FractionWords.svelte'
   import { untrack } from 'svelte'
   import { fade, fly, scale } from 'svelte/transition'
   // One Comparing numbers problem: each number in turn is built on bars over one shared
@@ -821,7 +822,7 @@
     <section class="prompt" aria-live="polite">
       {#key `${at}:${beat ?? ''}`}
         <h2 class:blank={!promptText} class:beat={!!beat} in:fly={{ y: 24, duration: 400, delay: beat ? 0 : 150 }} aria-label={promptText || undefined}>
-          {#if promptText}<span>{#each promptSegments as seg, k (k)}<span class:digit-lit={seg.lit}>{seg.text}</span>{/each}</span>{:else}&nbsp;{/if}
+          {#if promptText}<span>{#each promptSegments as seg, k (k)}<span class:digit-lit={seg.lit}><FractionWords text={seg.text} /></span>{/each}</span>{:else}&nbsp;{/if}
         </h2>
       {/key}
     </section>
@@ -872,10 +873,10 @@
       <div class="summary" class:shown={showAnswer}>
         {#if problem.comparisons.length}
           {#each problem.comparisons as numbers (numbers.join())}
-            <p><strong>{chainText(numbers.map((i) => NUMS[i]))}</strong></p>
+            <p><strong><FractionWords text={chainText(numbers.map((i) => NUMS[i]))} /></strong></p>
           {/each}
         {:else}
-          <p><strong>{NUMS.length === 1 ? `${formatNumber(NUMS[0])} is on the line.` : 'Every number is on the line.'}</strong></p>
+          <p><strong><FractionWords text={NUMS.length === 1 ? `${formatNumber(NUMS[0])} is on the line.` : 'Every number is on the line.'} /></strong></p>
         {/if}
       </div>
     {/if}
@@ -883,7 +884,7 @@
     <div class="hint-spot" aria-live="polite">
       {#if hint && hintShown}
         {#key attempts}
-          <p class="hint" in:fly={{ y: 16, duration: 280 }} out:fly={{ y: 16, duration: 320 }}>{hint.text}</p>
+          <p class="hint" in:fly={{ y: 16, duration: 280 }} out:fly={{ y: 16, duration: 320 }}><FractionWords text={hint.text} /></p>
         {/key}
       {/if}
     </div>
@@ -935,7 +936,7 @@
               onpointerdown={(event) => inIt !== null && startDrag(event, inIt)}
               onclick={() => inIt !== null && tapLabel(inIt)}
             >
-              {#if inIt !== null}{#key inIt}<span in:scale={{ start: 0.5, duration: 250 }}>{formatNumber(NUMS[inIt])}</span>{/key}{/if}
+              {#if inIt !== null}{#key inIt}<span in:scale={{ start: 0.5, duration: 250 }}><FractionWords text={formatNumber(NUMS[inIt])} /></span>{/key}{/if}
             </button>
           {/each}
         </div>
@@ -966,7 +967,7 @@
     >
   </footer>
   {#if drag}
-    <div class="dragged" style:left={`${drag.x}px`} style:top={`${drag.y}px`}>{formatNumber(NUMS[drag.n])}</div>
+    <div class="dragged" style:left={`${drag.x}px`} style:top={`${drag.y}px`}><FractionWords text={formatNumber(NUMS[drag.n])} /></div>
   {/if}
 </main>
 
@@ -979,7 +980,8 @@
     --top-h: 176px;
     --prompt-font: clamp(22px, 3.2vw, 38px);
     --prompt-pad: 18px;
-    --prompt-lines: 1;
+    /* In its font size: one line, with a fraction in it. */
+    --prompt-room: 1.75;
     --instruction-font: clamp(16px, 1.8vw, 20px);
     --instruction-lines: 1;
     --slot-h: 100px;
@@ -989,7 +991,7 @@
     --go-h: 58px;
     grid-template-rows:
       var(--top-h)
-      calc(var(--prompt-pad) + var(--prompt-lines) * 1.2 * var(--prompt-font))
+      calc(var(--prompt-pad) + var(--prompt-room) * var(--prompt-font))
       minmax(0, 1fr)
       calc(
         var(--control-top) + var(--instruction-lines) * 1.3 * var(--instruction-font) + var(--slot-h) + var(--go-h) + 2 *
@@ -1150,6 +1152,12 @@
   }
 
   .prompt h2 {
+    --fraction-size: 0.72em;
+    --fraction-room: -0.6em;
+
+    display: grid;
+    align-content: center;
+    min-height: 1.75em;
     margin: 0;
     font: 700 var(--prompt-font) / 1.2 var(--font);
   }
@@ -1171,14 +1179,12 @@
 
   @media (max-width: 700px) {
     .app {
-      --prompt-lines: 2;
+      --prompt-room: 2.4;
       --instruction-lines: 2;
     }
 
     .prompt h2 {
       min-height: 2.4em;
-      display: grid;
-      align-items: center;
     }
   }
 
@@ -1561,6 +1567,11 @@
   button.slot-number:not(:disabled) {
     cursor: grab;
     touch-action: none;
+  }
+
+  /* A fraction as tall as the box has room for. */
+  .slot-number {
+    --fraction-size: calc(var(--sentence-h, 44px) * 0.4);
   }
 
   /* Where the number being dragged would go. */

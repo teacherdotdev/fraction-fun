@@ -5,10 +5,12 @@ export type MathPiece = string | { top: string; bottom: string }
 
 export function mathPieces(text: string): MathPiece[] {
   return plainMath(text)
-    .split(/(\d+\/\d+)/)
-    .filter(Boolean)
-    .map((piece) => {
-      const [, top, bottom] = /^(\d+)\/(\d+)$/.exec(piece) ?? []
-      return top ? { top, bottom } : piece
+    .split(/(\d+\/\d*|(?<!\d)\/\d+)/)
+    .map((piece, i) => {
+      if (i % 2 === 0) return piece
+      // One half may still be missing: "3/".
+      const [top, bottom] = piece.split('/')
+      return { top, bottom }
     })
+    .filter(Boolean)
 }

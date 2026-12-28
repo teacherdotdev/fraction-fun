@@ -170,7 +170,7 @@ export const isReady = (activity: Activity) =>
 /** True when the activity's settings allow at least one problem. */
 export const fits = (activity: Activity) =>
   activity.kind === 'comparing'
-    ? comparePlanFits(activity.plan, fewestNumbers(activity.compare))
+    ? comparePlanFits(activity.plan, fewestNumbers(activity.compare, activity.plan))
     : activity.kind === 'dividing'
     ? divisionPlanFits(activity.plan)
     : activity.kind === 'multiplying'
@@ -179,7 +179,7 @@ export const fits = (activity: Activity) =>
 
 /** `count` fresh problems from the activity's settings, not added to it. Empty when the settings allow none. */
 export function madeProblems(activity: Activity, count: number, random: () => number = Math.random): Activity['problems'] {
-  if (activity.kind === 'comparing') return makeCompareRows(activity.plan, count, random, fewestNumbers(activity.compare))
+  if (activity.kind === 'comparing') return makeCompareRows(activity.plan, count, random, fewestNumbers(activity.compare, activity.plan))
   if (activity.kind === 'dividing') return makeDivisionRows(activity.plan, count, random)
   if (activity.kind === 'multiplying') return makeProductRows(activity.plan, count, random)
   return makeProblems(activity.plan, count, random)
@@ -225,7 +225,7 @@ export function studentProblems(
     const parse = (row: CompareRow) => parseCompareRow(row, activity.compare)
     const own = activity.problems.map(parse).filter((p): p is Comparing => p !== null)
     if (!activity.perStudent) return own
-    const fresh = makeCompareRows(activity.plan, size, random, fewestNumbers(activity.compare))
+    const fresh = makeCompareRows(activity.plan, size, random, fewestNumbers(activity.compare, activity.plan))
       .map(parse)
       .filter((p): p is Comparing => p !== null)
     return fresh.length ? fresh : own

@@ -19,8 +19,9 @@
   .fraction {
     display: inline-grid;
     justify-items: center;
-    margin: 0 0.12em;
-    font-size: 0.88em;
+    /* Negative where a fraction shouldn't make its line taller. */
+    margin: var(--fraction-room, 0) 0.12em;
+    font-size: var(--fraction-size, 0.88em);
     line-height: 1.12;
     vertical-align: middle;
   }

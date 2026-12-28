@@ -2,6 +2,7 @@
   // Home: "Your activities", every activity saved in this browser, newest first. New
   // activity makes a fresh set of the kind picked and opens it in the editor; each card's
   // ⋯ menu opens it, copies its student link or deletes it.
+  import FractionWords from '../components/FractionWords.svelte'
   import Donut, { type LandedSprinkle } from '../components/Donut.svelte'
   import Page from '../components/Page.svelte'
   import {
@@ -209,9 +210,9 @@
             <span class="title">{displayTitle(a)}</span>
             <span class="snippet">
               {#if a.perStudent}
-                A fresh set for each student, like {written(a, 3)} …
+                <FractionWords text={`A fresh set for each student, like ${written(a, 3)} …`} />
               {:else}
-                {written(a)}
+                <FractionWords text={written(a)} />
               {/if}
             </span>
             <span class="meta">{summary(a)}</span>

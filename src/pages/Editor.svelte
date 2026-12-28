@@ -50,7 +50,7 @@
   import { PRODUCT_DENOMINATOR_LIMITS, WHOLE_CARD_LIMITS, type ProductPlan } from '../lib/productPlan'
   import { divisionIssues, parseDivisionRow, quotientFactor } from '../lib/division'
   import { DIVIDEND_WHOLE_LIMITS, DIVISOR_DENOMINATOR_LIMITS } from '../lib/divisionPlan'
-  import { compareIssues, MAX_NUMBERS, replaceNumber, rowPlan, parseCompareRow, tidyRow, type CompareRow, type Form } from '../lib/compare'
+  import { compareIssues, MAX_NUMBERS, rowComparisons, replaceNumber, rowPlan, parseCompareRow, tidyRow, type CompareRow, type Form } from '../lib/compare'
   import CompareGuide from '../components/CompareGuide.svelte'
   import FractionLine from '../components/FractionLine.svelte'
   import FractionWords from '../components/FractionWords.svelte'
@@ -378,9 +378,9 @@
 
   function setNumberCount(n: number) {
     if (!ca || !Number.isFinite(n)) return
-    const count = Math.min(MAX_NUMBERS, Math.max(fewestNumbers(ca.compare), Math.round(n)))
+    const count = Math.min(MAX_NUMBERS, Math.max(fewestNumbers(ca.compare, ca.plan), Math.round(n)))
     // How many comparisons there can be depends on how many numbers there are.
-    setComparePlan({ count, comparisons: null })
+    setComparePlan({ count, comparisons: ca.plan.comparisons === 0 ? 0 : null })
   }
 
   const FORM_WORDS: Record<Form, [one: string, two: string]> = {
@@ -397,7 +397,7 @@
   function setComparisons(n: number) {
     if (!ca) return
     const most = mostComparisons(ca.plan.count)
-    setComparePlan({ comparisons: Number.isFinite(n) && n ? Math.min(most, Math.max(1, Math.round(n))) : null })
+    setComparePlan({ comparisons: Number.isFinite(n) ? Math.min(most, Math.max(0, Math.round(n))) : null })
   }
 
   function setPairing(id: string, on: boolean) {
@@ -411,7 +411,7 @@
   function setCompare(on: boolean) {
     if (!ca) return
     ca.compare = on
-    if (on && ca.plan.count < 2) ca.plan = { ...ca.plan, count: 2 }
+    if (on && ca.plan.comparisons !== 0 && ca.plan.count < 2) ca.plan = { ...ca.plan, count: 2 }
     remake()
     resetKey += 1
     save()
@@ -456,7 +456,7 @@
 
   /** Several lines pasted into a problem's box are problems of their own. */
   function pasteLines(text: string): boolean {
-    if (!ca || !readProblems('comparing', text).problems.length) return false
+    if (!activity || !readProblems(activity.kind, text).problems.length) return false
     importNote = importText(text, 'what you pasted') || importNote
     return true
   }
@@ -468,12 +468,36 @@
 
   // ——— the problems, by hand ———
 
-  const FIELDS: ProblemField[] = ['numerator', 'denominator', 'whole']
-
   function setField(index: number, field: ProblemField, text: string) {
     if (!fa) return
     fa.problems[index][field] = text.trim() === '' ? NaN : Number(text)
     save(`problem ${index} ${field}`)
+  }
+
+  /** Fractions as typed, half made or not a fraction at all: a problem only has its numbers. */
+  const wrote = new WeakMap<Problem, string>()
+
+  function readFraction(text: string) {
+    const [, top, bottom] = /^\s*(\d*)(?:\/(\d*))?\s*$/.exec(text) ?? []
+    return { numerator: top ? Number(top) : NaN, denominator: bottom ? Number(bottom) : NaN }
+  }
+
+  function fractionText(problem: Problem): string {
+    const { numerator, denominator } = problem
+    const typed = wrote.get(problem)
+    if (typed !== undefined) {
+      const read = readFraction(typed)
+      if (Object.is(read.numerator, numerator) && Object.is(read.denominator, denominator)) return typed
+    }
+    if (Number.isNaN(numerator) && Number.isNaN(denominator)) return ''
+    return `${shown(numerator)}${Number.isNaN(denominator) ? '' : `/${denominator}`}`
+  }
+
+  function setFraction(index: number, text: string) {
+    if (!fa) return
+    wrote.set(fa.problems[index], text)
+    Object.assign(fa.problems[index], readFraction(text))
+    save(`problem ${index} fraction`)
   }
 
   function useWhole(index: number, whole: number) {
@@ -600,14 +624,10 @@
       stepProblem(index, key === 'ArrowUp' ? -1 : 1, () => boxesIn(index + (key === 'ArrowUp' ? -1 : 1))[at])
     } else if (key === 'Enter') {
       take()
-      const empty = own.slice(at + 1).find((next) => next instanceof HTMLInputElement && !next.value.trim())
+      const empty = own.slice(at + 1).find((next) => (next instanceof HTMLInputElement ? !next.value.trim() : next.matches('.blank')))
       if (empty) focusBox(empty)
       else if (!last) focusBox(boxesIn(index + 1)[0])
       else if (!isBlank(problems[index])) addBlank(index + 1)
-    } else if (key === '/' && fa && at === 0) {
-      // 3/4 typed straight through.
-      take()
-      focusBox(own[1])
     } else if (key === 'Escape' && problems[index] === blank && isBlank(blank)) {
       take()
       if (index) focusBox(boxesIn(index - 1)[0])
@@ -616,11 +636,9 @@
       if (box.matches('.math-box') && movesInFraction(box, key)) return
       take()
       const down = key === 'ArrowDown'
-      // A fraction's top and bottom are over each other; any other box is over the next problem's.
-      if (fa && at === (down ? 0 : 1)) focusBox(own[down ? 1 : 0])
-      else if (down && last) {
+      if (down && last) {
         if (!isBlank(problems[index])) addBlank(index + 1)
-      } else focusBox(boxesIn(index + (down ? 1 : -1))[fa && at < 2 ? (down ? 0 : 1) : at])
+      } else focusBox(boxesIn(index + (down ? 1 : -1))[at])
     }
   }
 
@@ -927,6 +945,12 @@
     return `${count} problem${count === 1 ? '' : 's'}${activity?.perStudent ? ' for each student' : ''}`
   })
 
+  /** Whether any problem has students compare its numbers. */
+  const comparing = $derived.by(() => {
+    if (!ca?.compare) return false
+    return ca.perStudent ? ca.plan.comparisons !== 0 : ca.problems.some((row) => rowComparisons(row)?.length)
+  })
+
   /** Each of the activity's settings as a sentence. */
   const facts = $derived.by(() => {
     if (!activity) return []
@@ -947,7 +971,11 @@
     if (ca) {
       out.push({
         icon: 'compare',
-        text: ca.compare ? 'Students compare the numbers with <, = or >' : 'Students place numbers without comparing them',
+        text: comparing
+          ? 'Students compare the numbers with <, = or >'
+          : ca.compare
+            ? 'Students only plot the numbers'
+            : 'Students place numbers without comparing them',
       })
     }
     out.push(
@@ -1133,11 +1161,7 @@
       {@const problem = row as Problem}
       <span class="sentence">
         <span>What is</span>
-        <span class="frac">
-          <span class="num fixed">{problem.numerator}</span>
-          <span class="bar" aria-hidden="true"></span>
-          <span class="num fixed">{problem.denominator}</span>
-        </span>
+        <span class="num factor fixed"><FractionLine text={`${problem.numerator}/${problem.denominator}`} /></span>
         <span>of</span>
         <span class="num fixed">{problem.whole}</span>
         <span>?</span>
@@ -1147,22 +1171,21 @@
       {@const sides = row as ProductRow}
       <span class="sentence">
         <span>What is</span>
-        <span class="num factor fixed">{sides.a}</span>
+        <span class="num factor fixed"><FractionLine text={sides.a} /></span>
         <span>{pa ? '×' : '÷'}</span>
-        <span class="num factor fixed">{sides.b}</span>
+        <span class="num factor fixed"><FractionLine text={sides.b} /></span>
         <span>?</span>
       </span>
-      <span class="answer">= <strong>{pa ? productAnswer(sides) : quotientAnswer(sides)}</strong></span>
+      <span class="answer">= <strong><FractionWords text={pa ? productAnswer(sides) : quotientAnswer(sides)} /></strong></span>
     {/if}
   </li>
 {/snippet}
 
-<!-- Every setting but the number types and how many to add. -->
-{#snippet moreSettings()}
+<!-- What teachers change most: the kinds of numbers and their denominators. Comparing numbers' own number types go over these. -->
+{#snippet mainSettings()}
   {#if activity}
     {#if fa}
       {@render rangeRow('groups', 'Denominator', (from, to) => setRange('denominators', from, to), fa.plan.denominators, DENOMINATOR_LIMITS)}
-      {@render rangeRow('total', 'Total', (from, to) => setRange('wholes', from, to), fa.plan.wholes, WHOLE_LIMITS)}
       {@render switchRow('unitFractions', 'Unit fractions only', 'Like ¼ of 20.', fa.plan.unitOnly, setUnitOnly)}
     {:else if pa}
       {@render rangeRow('squareDenominator', 'Square denominator', (from, to) => setProductRange('cardDenominators', from, to), pa.plan.cardDenominators, PRODUCT_DENOMINATOR_LIMITS)}
@@ -1173,10 +1196,63 @@
         {@render rangeRow('wholes', 'Wholes', (from, to) => setProductRange('wholeCards', from, to), pa.plan.wholeCards, WHOLE_CARD_LIMITS)}
       {/if}
     {:else if da}
-      {@render rangeRow('dividendWholes', 'Dividend wholes', (from, to) => setDivisionRange('wholes', from, to), da.plan.wholes, DIVIDEND_WHOLE_LIMITS)}
-      {@render switchRow('fractionPart', 'Fraction part', 'Like 1 ½ ÷ ¼.', da.plan.fraction, (on) => setDivisionSwitch('fraction', on))}
       {@render rangeRow('divisorDenominator', 'Divisor denominator', (from, to) => setDivisionRange('divisorDenominators', from, to), da.plan.divisorDenominators, DIVISOR_DENOMINATOR_LIMITS)}
       {@render switchRow('unitDivisors', 'Unit fractions only', 'Like 2 ÷ ⅓.', da.plan.unitOnly, setUnitOnly)}
+      {@render switchRow('fractionPart', 'Fraction part', 'Like 1 ½ ÷ ¼.', da.plan.fraction, (on) => setDivisionSwitch('fraction', on))}
+    {:else if ca}
+      <div class="range-row">
+        <span class="setting-text">
+          <span class="setting-name">
+            <label for="numbers-per-problem">Numbers per problem</label>{@render info('count', 'Numbers per problem')}
+          </span>
+          <span class="short">{fewestNumbers(ca.compare, ca.plan)} to {MAX_NUMBERS}</span>
+        </span>
+        <span class="range-boxes">
+          <input
+            id="numbers-per-problem"
+            class="box"
+            type="number"
+            inputmode="numeric"
+            min={fewestNumbers(ca.compare, ca.plan)}
+            max={MAX_NUMBERS}
+            value={ca.plan.count}
+            onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
+          />
+        </span>
+      </div>
+      {#if ca.compare}
+        <div class="range-row">
+          <span class="setting-text">
+            <span class="setting-name">
+              <label for="comparisons">Comparisons per problem</label>{@render info('comparisons', 'Comparisons per problem')}
+            </span>
+            <span class="short">{ca.plan.comparisons === 0 ? 'None: students only plot.' : `0 to ${mostComparisons(ca.plan.count)}`}</span>
+          </span>
+          <span class="range-boxes">
+            <input
+              id="comparisons"
+              class="box"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              max={mostComparisons(ca.plan.count)}
+              value={comparisonsFor(ca.plan, ca.plan.count)}
+              onchange={(event) => setComparisons(Number(event.currentTarget.value))}
+            />
+          </span>
+        </div>
+      {/if}
+    {/if}
+  {/if}
+{/snippet}
+
+<!-- The rest, under Advanced settings. Multiplying fractions has none. -->
+{#snippet moreSettings()}
+  {#if activity}
+    {#if fa}
+      {@render rangeRow('total', 'Total', (from, to) => setRange('wholes', from, to), fa.plan.wholes, WHOLE_LIMITS)}
+    {:else if da}
+      {@render rangeRow('dividendWholes', 'Dividend wholes', (from, to) => setDivisionRange('wholes', from, to), da.plan.wholes, DIVIDEND_WHOLE_LIMITS)}
       {@render switchRow(
         'noLeftovers',
         'No leftovers',
@@ -1187,27 +1263,6 @@
       )}
     {:else if ca}
       {@render rangeRow('between', 'Numbers between', (from, to) => setCompareRange('between', from, to), ca.plan.between, BETWEEN_LIMITS)}
-      <h3>Every problem</h3>
-      <div class="range-row">
-        <span class="setting-text">
-          <span class="setting-name">
-            <label for="numbers-per-problem">Numbers per problem</label>{@render info('count', 'Numbers per problem')}
-          </span>
-          <span class="short">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}</span>
-        </span>
-        <span class="range-boxes">
-          <input
-            id="numbers-per-problem"
-            class="box"
-            type="number"
-            inputmode="numeric"
-            min={fewestNumbers(ca.compare)}
-            max={MAX_NUMBERS}
-            value={ca.plan.count}
-            onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
-          />
-        </span>
-      </div>
       {@render switchRow(
         'equal',
         'Include equal pairs',
@@ -1215,30 +1270,9 @@
         ca.plan.equal,
         (on) => setComparePlan({ equal: on }),
       )}
-      <h3>Comparisons</h3>
-      {#if ca.compare}
+      {#if ca.compare && ca.plan.comparisons !== 0}
         {@const kinds = pairingsOf(ca.plan.forms)}
         {@const asked = askedPairings(ca.plan).map(({ id }) => id)}
-        <div class="range-row">
-          <span class="setting-text">
-            <span class="setting-name">
-              <label for="comparisons">Comparisons per problem</label>{@render info('comparisons', 'Comparisons per problem')}
-            </span>
-            <span class="short">1 to {mostComparisons(ca.plan.count)}</span>
-          </span>
-          <span class="range-boxes">
-            <input
-              id="comparisons"
-              class="box"
-              type="number"
-              inputmode="numeric"
-              min="1"
-              max={mostComparisons(ca.plan.count)}
-              value={comparisonsFor(ca.plan, ca.plan.count)}
-              onchange={(event) => setComparisons(Number(event.currentTarget.value))}
-            />
-          </span>
-        </div>
         <fieldset class="pairings">
           <legend>What to compare{@render info('pairings', 'What to compare')}</legend>
           {#each kinds as { id, a, b } (id)}
@@ -1255,8 +1289,6 @@
             </label>
           {/each}
         </fieldset>
-      {:else}
-        <p class="help">Compare numbers is off in the activity settings.</p>
       {/if}
     {/if}
   {/if}
@@ -1316,6 +1348,7 @@
       </section>
       {/key}
     {/if}
+    <div class="group last main">{#key resetKey}{@render mainSettings()}{/key}</div>
     {#if !activity.perStudent}
       <div class="add-many">
         <label for="add-count">How many to add</label>
@@ -1339,10 +1372,7 @@
         </div>
       </div>
     {/if}
-    {#if activity.perStudent && !ca}
-      <!-- They're all the panel has, so there's nothing to fold them under. -->
-      <div class="group last">{#key resetKey}{@render moreSettings()}{/key}</div>
-    {:else}
+    {#if !pa}
       <div class="advanced">
         <button
           type="button"
@@ -1508,7 +1538,7 @@
               {#snippet fixes()}
               {#each shown as issue (issue.field + issue.message)}
                 <p class="issue">
-                  {issue.message}
+                  <FractionWords text={issue.message} />
                   {#if issue.suggestions?.length}
                     Try
                     {#each issue.suggestions as suggestion, s (suggestion)}
@@ -1524,11 +1554,18 @@
               {@render place(i, shown, fixes)}
               <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
                 <span>What is</span>
-                <span class="frac">
-                  {@render field(i, problem, 'numerator', 'Numerator', shown)}
-                  <span class="bar" aria-hidden="true"></span>
-                  {@render field(i, problem, 'denominator', 'Denominator', shown)}
-                </span>
+                <MathBox
+                  number
+                  text={fractionText(problem)}
+                  label={`Problem ${i + 1}: Fraction`}
+                  placeholder="3/4"
+                  invalid={shown.some(({ field }) => field !== 'whole')}
+                  ontext={(text) => {
+                    typing = problem
+                    setFraction(i, text)
+                  }}
+                  onlines={pasteLines}
+                />
                 <span>of</span>
                 {@render field(i, problem, 'whole', 'Total', shown)}
                 <span>?</span>
@@ -1554,11 +1591,11 @@
                 {#snippet fixes()}
                 {#each shown as issue (issue.side + issue.message)}
                   <p class="issue">
-                    {issue.message}
+                    <FractionWords text={issue.message} />
                     {#if issue.suggestion && issue.side !== 'both'}
                       {@const fix = issue.suggestion}
                       {@const where = issue.side}
-                      Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
+                      Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}><FractionWords text={fix} /></button>
                     {/if}
                   </p>
                 {/each}
@@ -1573,7 +1610,7 @@
                   <span>?</span>
                 </span>
                 <span class="answer">
-                  {#if !issues.length}= <strong>{productAnswer(row)}</strong>{/if}
+                  {#if !issues.length}= <strong><FractionWords text={productAnswer(row)} /></strong>{/if}
                 </span>
                 <button
                   type="button"
@@ -1593,11 +1630,11 @@
                 {#snippet fixes()}
                 {#each shown as issue (issue.side + issue.message)}
                   <p class="issue">
-                    {issue.message}
+                    <FractionWords text={issue.message} />
                     {#if issue.suggestion && issue.side !== 'both'}
                       {@const fix = issue.suggestion}
                       {@const where = issue.side}
-                      Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
+                      Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}><FractionWords text={fix} /></button>
                     {/if}
                   </p>
                 {/each}
@@ -1612,7 +1649,7 @@
                   <span>?</span>
                 </span>
                 <span class="answer">
-                  {#if !issues.length}= <strong>{quotientAnswer(row)}</strong>{/if}
+                  {#if !issues.length}= <strong><FractionWords text={quotientAnswer(row)} /></strong>{/if}
                 </span>
                 <button
                   type="button"
@@ -1632,11 +1669,11 @@
                 {#snippet fixes()}
                 {#each shown as issue, n (n)}
                   <p class="issue">
-                    {issue.message}
+                    <FractionWords text={issue.message} />
                     {#if issue.suggestion && issue.number}
                       {@const fix = issue.suggestion}
                       {@const from = issue.number}
-                      Try <button type="button" class="suggestion" onclick={() => setRowText(i, replaceNumber(row, from, fix).text)}>{fix.replace('-', '−')}</button>
+                      Try <button type="button" class="suggestion" onclick={() => setRowText(i, replaceNumber(row, from, fix).text)}><FractionWords text={fix.replace('-', '−')} /></button>
                     {/if}
                   </p>
                 {/each}
@@ -1860,7 +1897,7 @@
     {#if showImport}
       <ImportDialog
         kind={activity.kind}
-        compare={!!ca?.compare}
+        compare={comparing}
         onimport={importText}
         onclose={() => (showImport = false)}
       />
@@ -1880,22 +1917,17 @@
 {/if}
 
 {#snippet side(index: number, row: ProductRow, name: keyof ProductRow, label: string, issues: { side: string }[], example = '2/3')}
-  {@const bad = issues.some((issue) => issue.side === name || issue.side === 'both')}
-  <input
-    class="num factor"
-    class:invalid={bad}
-    type="text"
-    inputmode="text"
-    autocomplete="off"
-    spellcheck="false"
+  <MathBox
+    number
+    text={row[name]}
+    label={`Problem ${index + 1}: ${label}`}
     placeholder={example}
-    aria-label={`Problem ${index + 1}: ${label}`}
-    aria-invalid={bad ? 'true' : undefined}
-    value={row[name]}
-    oninput={(event) => {
+    invalid={issues.some((issue) => issue.side === name || issue.side === 'both')}
+    ontext={(text) => {
       typing = row
-      setSide(index, name, event.currentTarget.value)
+      setSide(index, name, text)
     }}
+    onlines={pasteLines}
   />
 {/snippet}
 
@@ -2352,6 +2384,11 @@
   }
 
   /* How many to add: the panel's biggest control. */
+  /* Room under the number types. */
+  .forms + .main {
+    margin-top: 12px;
+  }
+
   .add-many {
     display: grid;
     gap: 10px;
@@ -3238,22 +3275,9 @@
     font: 600 18px/1 var(--font);
   }
 
-  .frac {
-    display: inline-grid;
-    justify-items: center;
-    gap: 4px;
-  }
-
-  .frac .bar {
-    width: 100%;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--ink);
-  }
-
   .num {
-    width: 58px;
-    height: 42px;
+    width: 64px;
+    height: 56px;
     border: 2px solid #2b2b3a1f;
     border-radius: 12px;
     background: #fff;
@@ -3262,12 +3286,6 @@
     font: 600 17px/1 var(--font);
     -moz-appearance: textfield;
     appearance: textfield;
-  }
-
-  .frac .num {
-    width: 50px;
-    height: 34px;
-    font-size: 16px;
   }
 
   .num.invalid {
@@ -3423,16 +3441,6 @@
     }
   }
 
-  /* A section of the randomization settings: bigger and bolder than the settings' names. */
-  h3 {
-    margin: 0;
-    font: 800 18px/1.25 var(--font);
-  }
-
-  .group h3 {
-    margin-top: 16px;
-  }
-
   h4 {
     margin: 0;
   }
@@ -3557,8 +3565,9 @@
   }
 
   .num.factor {
-    width: 96px;
-    font-size: 17px;
+    width: fit-content;
+    min-width: 84px;
+    padding: 0 12px;
   }
 
   /* On a narrow sheet, a product's long answer ("85/36 = 2 13/36") goes under it. */
@@ -3593,16 +3602,12 @@
       gap: 6px;
     }
 
-    .num.factor {
-      width: 84px;
-    }
-
     .compare-row,
-    .row:has(.factor) {
+    .row:has(.math-box, .factor):not(.compare-row) {
       grid-template-columns: var(--lead) minmax(0, 1fr) 36px;
     }
 
-    .row:has(.factor) .answer {
+    .row:has(.math-box, .factor):not(.compare-row) .answer {
       grid-column: 2;
       grid-row: 2;
     }
@@ -3704,11 +3709,11 @@
     }
 
     .compare-row,
-    .row:has(.factor) {
+    .row:has(.math-box, .factor):not(.compare-row) {
       grid-template-columns: var(--lead) minmax(0, 1fr) 32px;
     }
 
-    .row:has(.factor) .answer {
+    .row:has(.math-box, .factor):not(.compare-row) .answer {
       grid-column: 1 / -1;
       grid-row: 2;
       white-space: normal;

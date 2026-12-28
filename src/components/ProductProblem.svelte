@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FractionWords from './FractionWords.svelte'
   import { untrack } from 'svelte'
   import { fly, scale } from 'svelte/transition'
   // One Multiplying fractions problem, worked through its steps: lay out the cards, cut
@@ -787,7 +788,7 @@
   <footer class="control">
     {#if step === 'answer'}
       <div class="summary" class:shown={showAnswer}>
-        <p><strong>{lines.equation}</strong></p>
+        <p><strong><FractionWords text={lines.equation} /></strong></p>
         <p>{lines.working}</p>
         <p class="soft">
           One whole is {product.denominator} cells; the overlap is {product.numerator}.
@@ -798,7 +799,7 @@
     <div class="hint-spot" aria-live="polite">
       {#if hint && hintShown}
         {#key attempts}
-          <p class="hint" in:fly={{ y: 16, duration: 280 }} out:fly={{ y: 16, duration: 320 }}>{hint.text}</p>
+          <p class="hint" in:fly={{ y: 16, duration: 280 }} out:fly={{ y: 16, duration: 320 }}><FractionWords text={hint.text} /></p>
         {/key}
       {/if}
     </div>

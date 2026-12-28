@@ -12,6 +12,7 @@ import {
   extraDecimalLevels,
   formatNumber,
   listNumbers,
+  onBars,
   signFor,
   stripsToShade,
   stripWord,
@@ -182,6 +183,12 @@ function nameHint(num: Num, named: Num): [string, string] | null {
     return ['Which number goes on the bottom?', 'The bottom is how many strips a whole is cut into. The top is how many are shaded.']
   }
   if (named.denominator !== denominator) return ['Look at the bottom number. How many strips is a whole cut into?', `A whole is cut into ${stripWord(denominator)} → ${denominator} on the bottom.`]
+  if (numerator > denominator && num.form === 'fraction') {
+    return [
+      `Look at the top number. Count ${denominator} for every whole that’s shaded all the way.`,
+      `${numerator} ${stripWord(denominator, numerator)} shaded in all → ${numerator} on top.`,
+    ]
+  }
   return ['Look at the top number. How many strips are shaded?', `${plural(numerator, 'strip')} shaded → ${numerator} on top.`]
 }
 
@@ -221,7 +228,8 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
   const count = barCount(num)
   const cut = cutFor(num)
   const way = num.negative ? ' to the left of 0' : ''
-  const part = num.form === 'decimal' ? `0.${digits(num).join('')}` : `${num.numerator}/${num.denominator}`
+  const { full, part: over } = onBars(num)
+  const part = num.form === 'decimal' ? `0.${digits(num).join('')}` : `${over}/${num.denominator}`
   switch (step.kind) {
     case 'bars': {
       const wrong = ctx.build ? barsWrong(num, ctx.build.bars, ctx.build.other) : 'count'
@@ -244,9 +252,9 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
       return say([
         `How many wholes does ${written} need${way}?`,
         num.numerator
-          ? num.whole
-            ? `${written} is ${plural(num.whole, 'whole')} and one more for ${part} → ${plural(count, 'whole')}.`
-            : `${written} is part of one whole → add 1 whole${way}.`
+          ? full
+            ? `${written} is ${plural(full, 'whole')} and one more for ${part} → ${plural(count, 'whole')}.`
+            : `${written} is ${over === cut && num.form === 'fraction' ? '' : 'part of '}one whole → add 1 whole${way}.`
           : `${written} is ${plural(num.whole, 'whole')}.`,
       ])
     }
@@ -264,7 +272,7 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
       return say([
         `Shade ${written} from 0${way}.`,
         num.numerator
-          ? `${num.whole ? `${plural(num.whole, 'whole')}, then ` : ''}${num.numerator} ${stripWord(num.denominator, num.numerator)} → ${plural(strips, 'strip')} from 0.`
+          ? `${full ? `${plural(full, 'whole')}, then ` : ''}${over} ${stripWord(num.denominator, over)} → ${plural(strips, 'strip')} from 0.`
           : `Shade all ${plural(num.whole, 'whole')}.`,
       ])
     }

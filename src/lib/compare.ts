@@ -145,16 +145,12 @@ export function numberIssue(text: string): NumberIssue | null {
       return { message: `The denominator must be from 2 to ${MAX_DENOMINATOR}, so a whole has at most ${MAX_DENOMINATOR} strips.` }
     }
     if (numerator < 1) return { message: 'The numerator must be 1 or more.' }
-    if (numerator >= denominator) {
-      if (n.form === 'mixed') {
-        return { message: `In a mixed number the fraction is less than one: ${numerator}/${denominator} isn’t.` }
+    if (n.form === 'mixed' && numerator >= denominator) {
+      const fixed: Num = { ...n, whole: whole + Math.floor(numerator / denominator), numerator: numerator % denominator }
+      return {
+        message: `In a mixed number the fraction is less than one: ${numerator}/${denominator} isn’t.`,
+        suggestion: plainNumber(fixed.numerator ? fixed : { ...fixed, form: 'whole', denominator: 1 }),
       }
-      const extra = Math.floor(numerator / denominator)
-      const left = numerator % denominator
-      const fixed: Num = left
-        ? { ...n, form: 'mixed', whole: whole + extra, numerator: left }
-        : { ...n, form: 'whole', whole: extra, numerator: 0, denominator: 1 }
-      return { message: `${numerator}/${denominator} is a whole or more: write it as a mixed or whole number.`, suggestion: plainNumber(fixed) }
     }
   }
   if (isZero(n)) return { message: 'Use a number that isn’t 0: 0 is already on the line.' }
@@ -406,8 +402,19 @@ export type Build = {
 export const startBuild = (n?: Num): Build =>
   n?.negative ? { bars: [], other: [1], shade: 0, subs: [] } : { bars: [1], shade: 0, subs: [] }
 
+/**
+ * How a number sits on its bars: the full ones before the last, and its part of the last,
+ * over the denominator. 23/9 is 2 full ones and 5 ninths; 18/9 is 1 and 9 ninths, as its
+ * last whole is cut into ninths too.
+ */
+export function onBars(n: Num): { full: number; part: number } {
+  if (n.form !== 'fraction') return { full: n.whole, part: n.numerator }
+  const full = Math.ceil(n.numerator / n.denominator) - 1
+  return { full, part: n.numerator - full * n.denominator }
+}
+
 /** How many bars a number takes: one per whole, and one for its fraction or decimal part. */
-export const barCount = (n: Num) => n.whole + (n.numerator > 0 ? 1 : 0)
+export const barCount = (n: Num) => onBars(n).full + (n.numerator > 0 ? 1 : 0)
 
 /** What the last bar is cut into: the fraction's denominator, tenths for a decimal, 1 for a whole number or 2.0. */
 export const cutFor = (n: Num) => (!n.numerator ? 1 : n.form === 'decimal' ? 10 : n.denominator)
@@ -418,9 +425,10 @@ export const digits = (n: Num) =>
 
 /** How many strips the Shade step shades, counted outward across bars cut as `bars` are. */
 export function stripsToShade(n: Num, bars: number[]): number {
-  const before = bars.slice(0, n.whole).reduce((s, d) => s + d, 0)
+  const { full, part } = onBars(n)
+  const before = bars.slice(0, full).reduce((s, d) => s + d, 0)
   if (!n.numerator) return before
-  const last = n.form === 'decimal' ? digits(n)[0] : n.numerator
+  const last = n.form === 'decimal' ? digits(n)[0] : part
   return before + last
 }
 

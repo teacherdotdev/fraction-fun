@@ -22,10 +22,10 @@ export type Current = { n: number; negative: boolean; build: Build }
 export const MARGIN = 28
 /** The lane of ‹ › over the wholes. */
 export const STEPPER = 46
-const LABEL_ROW = 36
+const LABEL_ROW = 44
 /** From the line down to the first row of labels, and a label's height. */
 const LABELS = 34
-const LABEL_H = 30
+const LABEL_H = 38
 /** The thinnest strip, in pixels, worth keeping the wholes' size for at Shade. */
 const TAPPABLE = 17
 /** The narrowest whole, in pixels, while wholes are worked: more than fit run off the screen. */
@@ -49,7 +49,9 @@ export const homeCamera = (width: number, from: number, to: number) => ({
   cx: (from + to) / 2,
 })
 
-export const labelWidth = (text: string) => 24 + 9 * text.length
+/** A label's width, about: a fraction is as wide as the longer of its two numbers. */
+export const labelWidth = (text: string) =>
+  24 + 9 * text.replace(/(\d+)\/(\d+)/, (_, top: string, bottom: string) => (top.length > bottom.length ? top : bottom)).length
 /** The middle of a Name box or a label, kept on screen. */
 export const boxX = (x: number, w: number, width: number) => Math.max(w / 2 + 4, Math.min(width - w / 2 - 4, x))
 

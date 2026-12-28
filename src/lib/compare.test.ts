@@ -85,8 +85,11 @@ describe('what makes a number', () => {
 
   it('says what to fix, with a rewrite where there is one', () => {
     expect(numberIssue('')?.message).toMatch(/Type a number/)
-    expect(numberIssue('5/3')).toMatchObject({ suggestion: '1 2/3' })
-    expect(numberIssue('-4/2')).toMatchObject({ suggestion: '-2' })
+    expect(numberIssue('1 5/3')).toMatchObject({ suggestion: '2 2/3' })
+    expect(numberIssue('-1 4/2')).toMatchObject({ suggestion: '-3' })
+    // A fraction can be a whole or more.
+    for (const text of ['5/3', '-4/2', '9/9', '23/9']) expect(numberIssue(text)).toBeNull()
+    expect(numberIssue('1201/12')?.message).toBe('Numbers go from −100 to 100.')
     expect(numberIssue('0.50')).toBeNull()
     expect(numberIssue('2.0')).toBeNull()
     expect(numberIssue('0.0')?.message).toMatch(/isn’t 0/)
@@ -105,9 +108,9 @@ describe('what makes a number', () => {
 
   it('reads a comma-separated list, skipping blanks and padding', () => {
     expect(parseCompareRow({ text: ' 1/2,  1.17 ,,0.2, ' }, true)?.numbers.map(formatNumber)).toEqual(['1/2', '1.17', '0.2'])
-    const row = { text: '1/2 < 5/3, 5/3 < 2' }
-    expect(compareIssues(row)).toEqual([expect.objectContaining({ number: '5/3', suggestion: '1 2/3' })])
-    expect(replaceNumber(row, '5/3', '1 2/3')).toEqual({ text: '1/2 < 1 2/3, 1 2/3 < 2' })
+    const row = { text: '1/2 < 1 5/3, 1 5/3 < 3' }
+    expect(compareIssues(row)).toEqual([expect.objectContaining({ number: '1 5/3', suggestion: '2 2/3' })])
+    expect(replaceNumber(row, '1 5/3', '2 2/3')).toEqual({ text: '1/2 < 2 2/3, 2 2/3 < 3' })
   })
 
   it('reads comparisons and numbers on one line, each number once but 2 and 2.0 apart', () => {
@@ -180,7 +183,7 @@ describe('what makes a number', () => {
       return p && [p.numbers.map(formatNumber).join(' '), p.comparisons.length]
     }
     expect(student('6/7, 0.9, 5/9 >')).toEqual(['6/7 0.9', 0])
-    expect(student('1 < 2, 5/3 < 3, 0.5')).toEqual(['1 2 0.5', 1])
+    expect(student('1 < 2, 1 5/3 < 3, 0.5')).toEqual(['1 2 0.5', 1])
     expect(student('1 < 2, 2 = 2')).toEqual(['1 2', 1])
     expect(student('1 < 2, 3 < 4, 5, 1 < 3')).toEqual(['1 2 3 4', 3])
     // Nothing left: the whole problem goes.
@@ -274,6 +277,13 @@ describe('building a number on bars', () => {
   it('shades from 0 outward: wholes, then the fraction (or the tenths)', () => {
     expect(stripsToShade(num('2 1/3'), [1, 1, 3])).toBe(3)
     expect(stripsToShade(num('2 1/3'), [3, 1, 3])).toBe(5)
+    // 23/9: two wholes and 5 ninths, or 23 ninths when they're all cut.
+    expect(barCount(num('23/9'))).toBe(3)
+    expect(barsWrong(num('23/9'), [1, 1, 9])).toBeNull()
+    expect(stripsToShade(num('23/9'), [1, 1, 9])).toBe(7)
+    expect(stripsToShade(num('23/9'), [9, 9, 9])).toBe(23)
+    expect(barCount(num('18/9'))).toBe(2)
+    expect(stripsToShade(num('18/9'), [1, 9])).toBe(10)
     expect(stripsToShade(num('-0.35'), [10])).toBe(3)
     expect(shadeRight(num('2/3'), build([3], 2))).toBe(true)
     expect(shadeRight(num('2/3'), build([3], 1))).toBe(false)
@@ -459,7 +469,8 @@ describe('the problem settings', () => {
   it('reads back what it stores', () => {
     const p = plan({ forms: { fraction: false, mixed: true, whole: true, decimal: false }, between: [-3, 2], equal: false, count: 4 })
     expect(parseComparePlan(storeComparePlan(p))).toEqual(p)
-    expect(parseComparePlan({})).toEqual(DEFAULT_COMPARE_PLAN)
+    // Activities from before 0 was a choice keep comparing.
+    expect(parseComparePlan({})).toEqual({ ...DEFAULT_COMPARE_PLAN, comparisons: null })
   })
 
   it('gives fractions and mixed numbers their own denominators', () => {
@@ -555,11 +566,12 @@ describe('a Comparing numbers activity', () => {
     expect(one.every((row) => rowComparisons(row)?.length === 1)).toBe(true)
   })
 
-  it('writes just enough comparisons to use every number to start with, and none when not comparing', () => {
-    expect(makeCompareRows(DEFAULT_COMPARE_PLAN, 5, seeded(1)).every((row) => new Set(rowComparisons(row)?.flat()).size === 3)).toBe(true)
+  it('writes no comparisons to start with, or just enough to use every number', () => {
+    expect(makeCompareRows(DEFAULT_COMPARE_PLAN, 5, seeded(1)).every((row) => !rowComparisons(row))).toBe(true)
+    expect(makeCompareRows({ ...DEFAULT_COMPARE_PLAN, comparisons: null }, 5, seeded(1)).every((row) => new Set(rowComparisons(row)?.flat()).size === 3)).toBe(true)
     expect(makeCompareRows(DEFAULT_COMPARE_PLAN, 5, seeded(1), 1).every((row) => !rowComparisons(row))).toBe(true)
     // Skipping every kind asks for them all: a problem has to ask something.
-    const none = { ...DEFAULT_COMPARE_PLAN, skipped: ['ff', 'fx', 'xx'] }
+    const none = { ...DEFAULT_COMPARE_PLAN, comparisons: null, skipped: ['ff', 'fx', 'xx'] }
     expect(makeCompareRows(none, 5, seeded(1)).every((row) => rowComparisons(row)?.length === 2)).toBe(true)
   })
 

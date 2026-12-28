@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts">
+  import FractionText from './FractionText.svelte'
   import type { Item } from '../lib/items'
   import type { KindName } from '../lib/kinds'
   import { BAR_COLOR, DEFAULT_COLORS, shades, type Colors } from '../lib/product'
@@ -58,7 +59,7 @@
 <!-- A number line from −1 to 2, with a range marked on it or numbers placed on it. -->
 {#snippet line(range: [number, number] | null, dots: [number, string][])}
   {@const x = (v: number) => 24 + (v + 1) * 56}
-  <svg class="line" viewBox="0 0 216 46">
+  <svg class="line" viewBox="0 -14 216 60">
     <line x1="8" y1="24" x2="208" y2="24" />
     {#if range}<line class="range" x1={x(range[0])} y1="24" x2={x(range[1])} y2="24" />{/if}
     {#each [-1, 0, 1, 2] as v (v)}
@@ -67,7 +68,7 @@
     {/each}
     {#each dots as [v, text] (v)}
       <circle cx={x(v)} cy="24" r="5" />
-      <text class="dot" x={x(v)} y="12">{text}</text>
+      <g class="dot"><FractionText x={x(v)} y={2} size={12} {text} /></g>
     {/each}
   </svg>
 {/snippet}
@@ -111,7 +112,7 @@
       <svg class="labeled" viewBox="0 0 184 40">
         {#each [0, 1, 2, 3] as s (s)}
           <rect x={2 + s * 45} y="2" width="45" height="36" fill={s < 3 ? BAR_COLOR : '#fff'} />
-          <text x={24.5 + s * 45} y="25">1/4</text>
+          <FractionText x={24.5 + s * 45} y={20} size={13} text="1/4" />
         {/each}
         <rect class="edge" x="2" y="2" width="180" height="36" rx="3" />
       </svg>
@@ -236,7 +237,7 @@
 {:else if tip === 'comparisons'}
   <InfoTip {name}>
     {#snippet picture()}<MathText text="1/2 [<] 0.7" /><MathText text="0.7 [<] 3" />{/snippet}
-    How many times a problem asks for &lt;, = or &gt;. Three numbers can be compared up to three ways.
+    How many times a problem asks for &lt;, = or &gt;. With none, students only plot the numbers.
   </InfoTip>
 {:else if tip === 'pairings'}
   <InfoTip {name}>
