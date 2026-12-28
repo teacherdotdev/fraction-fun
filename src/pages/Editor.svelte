@@ -3,11 +3,12 @@
   // the problem set, on a sheet in the middle. The button joined to New problems slides the
   // randomization settings in from the right: how many problems, and what makes them. With
   // Randomize per student on (in the activity settings) the problems are only an example,
-  // so they're gray and can't be edited.
+  // so they're gray and can't be edited, and
+  // turning it on opens the panel.
   // Every change is saved as it happens. Changing a randomization setting or
   // pressing New problems makes a new set, asking first if the problems were edited by
   // hand; it's always the same size as the set it replaces.
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { slide } from 'svelte/transition'
   import Donut, { type LandedSprinkle } from '../components/Donut.svelte'
@@ -113,8 +114,9 @@
   let nothingFits = $state(false)
   let showQr = $state(false)
   let showSettings = $state(false)
-  /** The randomization settings, open at the right of the window. */
-  let panelOpen = $state(false)
+  /** The randomization settings, open at the right of the window. They start open, and open
+      by themselves, when each student's problems are made from them. */
+  let panelOpen = $state(untrack(() => !!activity?.perStudent))
   let panelButton: HTMLButtonElement | undefined = $state()
 
   function closePanel() {
@@ -233,6 +235,7 @@
   }
 
   function setPerStudent(on: boolean) {
+    if (on) panelOpen = true
     if (!activity) return
     activity.perStudent = on
     save()
@@ -1191,7 +1194,8 @@
   }
 
   .layout {
-    --drawer: 364px;
+    /* Narrower where the sheet would have to shrink for it. */
+    --drawer: clamp(364px, 100vw - 836px, 440px);
     display: grid;
     grid-template-columns: minmax(0, 1fr) 0px;
     align-items: start;
@@ -1232,7 +1236,7 @@
     flex: none;
     box-sizing: border-box;
     width: var(--drawer);
-    padding: 0 24px 28px;
+    padding: 0 32px 32px;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -1307,6 +1311,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    box-sizing: border-box;
+    min-height: 66px;
     margin: 0 -10px -8px 0;
     padding: 20px 0 8px;
     background: #fffdf9;
@@ -1314,6 +1320,7 @@
 
   .inside .make-head {
     position: static;
+    min-height: 56px;
     padding-top: 10px;
     background: none;
   }
@@ -1469,7 +1476,7 @@
   }
 
   /* The sheet reaches the window's side with the drawer out, so it stops above the help button. */
-  @media (max-width: 1260px) {
+  @media (max-width: 1340px) {
     .problems {
       height: max(320px, 100dvh - 64px - 28px - 60px);
       margin-bottom: 60px;
@@ -1540,6 +1547,11 @@
   .settings > .group:last-child {
     padding-bottom: 0;
     border-bottom: none;
+  }
+
+  /* Room between the randomization settings. */
+  .drawer .group {
+    gap: 20px;
   }
 
   .range-row {
@@ -2021,6 +2033,29 @@
     border: none;
     display: grid;
     gap: 8px;
+  }
+
+  .drawer .forms {
+    gap: 14px;
+  }
+
+  .drawer .form-head {
+    padding: 12px 16px;
+  }
+
+  .drawer .form-settings {
+    padding: 4px 16px 16px;
+  }
+
+  @media (max-width: 1260px) {
+    .drawer .make {
+      padding-inline: 24px;
+    }
+
+    .drawer .form-head,
+    .drawer .form-settings {
+      padding-inline: 12px;
+    }
   }
 
   h3,

@@ -40,7 +40,7 @@ New problems makes as many as the activity has now (5 to start with).
 _Avoid_: Problem settings, generator, filters
 
 **Randomize per student**:
-The switch, in the activity settings, that gives each student a fresh set of the same size, made from the activity's randomization settings every time they open the link, instead of the teacher's own problems. Turning it on grays out the problem set, which is then only an example (**Problems per student** still sets how many). The problems can't be edited until it's turned off.
+The switch, in the activity settings, that gives each student a fresh set of the same size, made from the activity's randomization settings every time they open the link, instead of the teacher's own problems. Turning it on grays out the problem set, which is then only an example (**Problems per student** still sets how many). It also opens the randomization settings, and the problems can't be edited until it's turned off.
 _Avoid_: Shuffle, different problems for each student
 
 ### Models
