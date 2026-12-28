@@ -1,8 +1,9 @@
 <script lang="ts">
   // The editor: a bar across the top (back, the title, the activity settings, sharing) over
-  // the problem set, on a sheet in the middle. Turning on Randomize per student, at the top
-  // of the sheet, slides the randomization settings out of its right side. While it's on the problems
-  // are only an example, so they're gray, and editing one offers to turn it off.
+  // the problem set, on a sheet in the middle. The button joined to New problems slides the
+  // randomization settings in from the right: how many problems, and what makes them. With
+  // Randomize per student on (in the activity settings) the problems are only an example,
+  // so they're gray and can't be edited.
   // Every change is saved as it happens. Changing a randomization setting or
   // pressing New problems makes a new set, asking first if the problems were edited by
   // hand; it's always the same size as the set it replaces.
@@ -112,33 +113,13 @@
   let nothingFits = $state(false)
   let showQr = $state(false)
   let showSettings = $state(false)
+  /** The randomization settings, open at the right of the window. */
+  let panelOpen = $state(false)
+  let panelButton: HTMLButtonElement | undefined = $state()
 
-  // ——— editing while each student gets their own problems ———
-
-  let askEdit = $state(false)
-  /** The box to type in once Randomize per student is off. */
-  let editTarget = $state.raw<HTMLElement | null>(null)
-
-  /** Asks to turn Randomize per student off, remembering the box that was pressed. */
-  function startEdit(event?: MouseEvent) {
-    const boxes = [...(rows?.querySelectorAll<HTMLInputElement>('input') ?? [])]
-    const under = (el: Element) => {
-      const r = el.getBoundingClientRect()
-      return !!event && event.clientY >= r.top && event.clientY <= r.bottom && event.clientX >= r.left && event.clientX <= r.right
-    }
-    const row = [...(rows?.children ?? [])].find(under)
-    editTarget = boxes.find(under) ?? row?.querySelector('input') ?? boxes[0] ?? null
-    askEdit = true
-  }
-
-  function keepRandomizing() {
-    editTarget = null
-    askEdit = false
-  }
-
-  function stopRandomizing() {
-    setPerStudent(false)
-    askEdit = false
+  function closePanel() {
+    panelOpen = false
+    panelButton?.focus()
   }
 
   /** Runs a change that makes a new set, asking first when there are hand edits to lose. */
@@ -511,10 +492,53 @@
 <!-- What the problems are: changing one makes a new set. -->
 {#snippet randomization()}
   {#if activity}
-    <div class="make-intro">
+    <div class="make-head">
       <h2 id="randomization-title">Randomization settings</h2>
-      <p class="help">Changing one makes new problems.</p>
+      <button type="button" class="close" aria-label="Close randomization settings" onclick={closePanel}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
     </div>
+    <div class="group">
+      <div class="count-row">
+        <label class="setting-name" for="problem-count">Problems per student</label>
+        <span class="count">
+          <input
+            id="problem-count"
+            class="box"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max={MAX_PROBLEMS}
+            value={activity.problems.length}
+            onfocus={(event) => event.currentTarget.select()}
+            onchange={(event) => typeCount(event.currentTarget)}
+            onkeydown={(event) => {
+              if (event.key === 'Enter') typeCount(event.currentTarget)
+              const by = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0
+              if (!by) return
+              event.preventDefault()
+              stepCount(event.currentTarget, by)
+            }}
+          />
+          <!-- Only while the box is selected, and pressing one keeps it selected. The keyboard has ↑ and ↓. -->
+          {#each [1, -1] as by (by)}
+            <button
+              type="button"
+              class="arrow"
+              class:down={by < 0}
+              tabindex="-1"
+              aria-hidden="true"
+              onpointerdown={(event) => event.preventDefault()}
+              onmousedown={(event) => event.preventDefault()}
+              onclick={(event) => stepCount(event.currentTarget.parentElement!.querySelector('input')!, by)}
+            >
+              <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
+            </button>
+          {/each}
+        </span>
+      </div>
+    </div>
+    <p class="help">Changing one of these makes new problems.</p>
     <div class="group last">
       {#key resetKey}
         {#if fa}
@@ -633,7 +657,9 @@
         <div class="actions">
           <button type="button" class="btn-ghost" title="Activity settings" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"
-              ><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg
+              ><circle cx="12" cy="12" r="3" /><path
+                d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+              /></svg
             >
             <span class="label">Settings</span>
           </button>
@@ -662,71 +688,39 @@
       </header>
     {/snippet}
 
-    <div class="card sheet" class:open={activity.perStudent}>
-      <section class="problems" aria-labelledby="problems-title">
+    <div class="layout" class:open={panelOpen}>
+      <section class="card problems" aria-labelledby="problems-title">
         <div class="sheet-head">
           <h2 id="problems-title">Problem Set</h2>
-          <button type="button" class="btn-ghost" onclick={() => replacing(() => remake())}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"
-              ><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1" class="dot" /><circle
-                cx="15"
-                cy="15"
-                r="1"
-                class="dot"
-              /><circle cx="15" cy="9" r="1" class="dot" /><circle cx="9" cy="15" r="1" class="dot" /></svg
+          <div class="split">
+            <button type="button" class="btn-ghost" onclick={() => replacing(() => remake())}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"
+                ><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1" class="dot" /><circle
+                  cx="15"
+                  cy="15"
+                  r="1"
+                  class="dot"
+                /><circle cx="15" cy="9" r="1" class="dot" /><circle cx="9" cy="15" r="1" class="dot" /></svg
+              >
+              New problems
+            </button>
+            <button
+              type="button"
+              class="btn-ghost options"
+              aria-label="Randomization settings"
+              title="Randomization settings"
+              aria-expanded={panelOpen}
+              bind:this={panelButton}
+              onclick={() => (panelOpen = !panelOpen)}
             >
-            New problems
-          </button>
-        </div>
-        <div class="sheet-head">
-          {@render switchRow(
-            'perStudent',
-            'Randomize per student',
-            'Different problems for each.',
-            activity.perStudent,
-            setPerStudent,
-          )}
-          <div class="count-row">
-            <label class="setting-name" for="problem-count">Problems per student</label>
-            <span class="count">
-              <input
-                id="problem-count"
-                class="box"
-                type="number"
-                inputmode="numeric"
-                min="1"
-                max={MAX_PROBLEMS}
-                value={activity.problems.length}
-                onfocus={(event) => event.currentTarget.select()}
-                onchange={(event) => typeCount(event.currentTarget)}
-                onkeydown={(event) => {
-                  if (event.key === 'Enter') typeCount(event.currentTarget)
-                  const by = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0
-                  if (!by) return
-                  event.preventDefault()
-                  stepCount(event.currentTarget, by)
-                }}
-              />
-              <!-- Only while the box is selected, and pressing one keeps it selected. The keyboard has ↑ and ↓. -->
-              {#each [1, -1] as by (by)}
-                <button
-                  type="button"
-                  class="arrow"
-                  class:down={by < 0}
-                  tabindex="-1"
-                  aria-hidden="true"
-                  onpointerdown={(event) => event.preventDefault()}
-                  onmousedown={(event) => event.preventDefault()}
-                  onclick={(event) => stepCount(event.currentTarget.parentElement!.querySelector('input')!, by)}
-                >
-                  <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
-                </button>
-              {/each}
-            </span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"
+                ><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg
+              >
+            </button>
           </div>
         </div>
-        <!-- No room beside the sheet: the settings open under their switch. -->
-        {#if narrow.current && activity.perStudent}
+        <!-- No room beside the sheet: the settings open under their button. -->
+        {#if narrow.current && panelOpen}
           <div class="make inside" transition:slide={{ duration: slideTime() }}>{@render randomization()}</div>
         {/if}
         {@render noFit()}
@@ -734,12 +728,13 @@
           <div class="example">
             <p>
               {#if activity.edited}
-                Each student gets their own problems, made from the randomization settings, not these.
+                Each student gets their own problems, not these.
               {:else}
                 Each student gets their own problems. These are an example.
               {/if}
+              To edit them, turn off Randomize per student.
             </p>
-            <button type="button" class="btn-ghost" onclick={() => startEdit()}>Edit problems</button>
+            <button type="button" class="btn-ghost" aria-haspopup="dialog" onclick={() => (showSettings = true)}>Settings</button>
           </div>
         {/if}
         {#if !ready}
@@ -747,9 +742,7 @@
         {/if}
 
         <div class="sheet-scroll">
-        <!-- Inert rows let a press through to here; the keyboard has the Edit problems button. -->
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="rows-wrap" class:locked={activity.perStudent} onclick={activity.perStudent ? startEdit : undefined}>
+        <div class="rows-wrap" class:locked={activity.perStudent}>
         <ol class="rows" bind:this={rows} inert={activity.perStudent}>
           {#if fa}
           {#each fa.problems as problem, i (i)}
@@ -935,19 +928,28 @@
         </div>
       </section>
 
-      <!-- Slides out of the sheet's right side while Randomize per student is on. -->
+      <!-- Slides in from the window's right edge, and the sheet moves over to stay in the middle
+           of the room that's left. -->
       {#if !narrow.current}
-        <aside class="drawer" aria-labelledby="randomization-title" inert={!activity.perStudent}>
+        <aside class="drawer" aria-labelledby="randomization-title" inert={!panelOpen}>
           <div class="make">{@render randomization()}</div>
         </aside>
       {/if}
-
     </div>
 
     <!-- How students work the problems, whatever the problems are. -->
     {#if showSettings}
       <Modal title="Activity settings" closeLabel="Close settings" onclose={() => (showSettings = false)}>
         <div class="settings">
+          <div class="group">
+            {@render switchRow(
+              'perStudent',
+              'Randomize per student',
+              'Different problems for each.',
+              activity.perStudent,
+              setPerStudent,
+            )}
+          </div>
           {#if fa}
           <fieldset class="group choice">
             <legend>Item{@render info('item', 'Item')}</legend>
@@ -1027,16 +1029,6 @@
         </div>
         <div class="dialog-actions">
           <button type="button" class="btn-primary" onclick={() => (showSettings = false)}>Done</button>
-        </div>
-      </Modal>
-    {/if}
-
-    {#if askEdit}
-      <Modal title="Turn off randomizing?" closeLabel="Keep randomizing" returnTo={editTarget} onclose={keepRandomizing}>
-        <p>To edit these problems, every student has to get the same ones. You can turn randomizing back on anytime.</p>
-        <div class="dialog-actions">
-          <button type="button" class="btn-ghost" onclick={keepRandomizing}>Keep randomizing</button>
-          <button type="button" class="btn-primary" onclick={stopRandomizing}>Turn off and edit</button>
         </div>
       </Modal>
     {/if}
@@ -1198,27 +1190,16 @@
     font: 400 14px/1.45 var(--font-text);
   }
 
-  /* The problem set, in the middle of the window and as tall as it leaves room for. With
-     the drawer out it's wider by the drawer, so both stay in the middle together. */
-  .sheet {
+  .layout {
     --drawer: 364px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 0px;
-    grid-template-rows: minmax(0, 1fr);
-    box-sizing: border-box;
-    width: min(780px, 100% - 56px);
-    height: max(320px, 100dvh - 64px - 56px);
-    margin: 28px auto;
-    overflow: hidden;
-    box-shadow: 0 16px 44px #2b2b3a0f;
-    transition:
-      width 0.25s ease-out,
-      grid-template-columns 0.25s ease-out;
+    align-items: start;
+    transition: grid-template-columns 0.25s ease-out;
   }
 
-  .sheet.open {
+  .layout.open {
     grid-template-columns: minmax(0, 1fr) var(--drawer);
-    width: min(780px + var(--drawer), 100% - 56px);
   }
 
   .make,
@@ -1229,13 +1210,15 @@
     align-content: start;
   }
 
-  /* As wide as it's out so far, its right side first, as if it had been under the sheet. */
+  /* As tall as the window under the bar, and as wide as it's in so far, its left side first. */
   .drawer {
+    position: sticky;
+    top: 64px;
     min-width: 0;
+    height: calc(100dvh - 64px);
     display: flex;
-    justify-content: flex-end;
     overflow: hidden;
-    background: #fffaf1;
+    background: #fffdf9;
     box-shadow: inset 1px 0 #2b2b3a1f;
     visibility: hidden;
     transition: visibility 0.25s;
@@ -1249,27 +1232,26 @@
     flex: none;
     box-sizing: border-box;
     width: var(--drawer);
-    padding: 28px 24px;
+    padding: 0 24px 28px;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
   .make.inside {
     width: auto;
-    padding: 16px;
+    padding: 0 16px 16px;
     overflow: visible;
     border-radius: 10px;
     background: var(--bg);
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .sheet,
+    .layout,
     .drawer {
       transition: none;
     }
   }
 
-  /* The sheet's title and New problems, then the switch and how many. */
   .sheet-head {
     display: flex;
     flex-wrap: wrap;
@@ -1283,25 +1265,98 @@
     stroke: none;
   }
 
+  /* New problems and the button for its settings, joined into one. */
+  .split {
+    display: flex;
+  }
+
+  .split .btn-ghost:first-child {
+    border-radius: 8px 0 0 8px;
+  }
+
+  .split .options {
+    margin-left: -1px;
+    padding-inline: 11px;
+    border-radius: 0 8px 8px 0;
+  }
+
+  .split .btn-ghost:hover,
+  .split .btn-ghost:focus-visible {
+    position: relative;
+    z-index: 1;
+  }
+
+  .split .options[aria-expanded='true'] {
+    background: #eff6fe;
+    color: var(--go);
+  }
+
   .count-row {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 12px;
   }
 
-  .make-intro {
-    display: grid;
-    gap: 2px;
+  /* Stays put as the settings under it scroll. */
+  .make-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 -10px -8px 0;
+    padding: 20px 0 8px;
+    background: #fffdf9;
   }
 
-  /* The problems scroll under the title and switch. */
+  .inside .make-head {
+    position: static;
+    padding-top: 10px;
+    background: none;
+  }
+
+  .close {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: var(--ink-soft);
+  }
+
+  .close:hover {
+    background: #2b2b3a0f;
+    color: var(--ink);
+  }
+
+  .close svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+  }
+
+  /* The problem set, in the middle of the room there is and as tall as the window leaves
+     it. The problems scroll under its title. */
   .problems {
     container-type: inline-size;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    min-height: 0;
+    width: min(780px, 100% - 56px);
+    height: max(320px, 100dvh - 64px - 56px);
+    margin: 28px auto;
     padding: 28px 28px 0;
+    overflow: hidden;
+    box-shadow: 0 16px 44px #2b2b3a0f;
   }
 
   .problems > :global(*) {
@@ -1344,7 +1399,7 @@
   }
 
   .locked {
-    cursor: pointer;
+    cursor: not-allowed;
   }
 
   .locked .rows {
@@ -1415,8 +1470,9 @@
 
   /* The sheet reaches the window's side with the drawer out, so it stops above the help button. */
   @media (max-width: 1260px) {
-    .sheet {
+    .problems {
       height: max(320px, 100dvh - 64px - 28px - 60px);
+      margin-bottom: 60px;
     }
   }
 
@@ -1437,13 +1493,15 @@
       margin-left: auto;
     }
 
-
-    .sheet,
-    .sheet.open {
+    .layout,
+    .layout.open {
       grid-template-columns: minmax(0, 1fr);
+      transition: none;
+    }
+
+    .problems {
       width: calc(100% - 40px);
       height: auto;
-      transition: none;
       margin: 20px 20px 88px;
     }
   }
