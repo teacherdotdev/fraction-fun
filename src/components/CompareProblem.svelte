@@ -172,7 +172,7 @@
       case 'bars':
         return `Tap + to add wholes${NEGATIVES ? ' on either side of 0' : ''}, then use ‹\u00a0› to cut the last one into strips.`
       case 'shade':
-        if (num?.form !== 'decimal') return 'Tap a strip to shade from 0 up to it.'
+        if (num?.form !== 'decimal' || !num.numerator) return 'Tap a strip to shade from 0 up to it.'
         if (!num.whole && !digits(num)[0]) return 'There are no tenths to shade: leave them all white and press Shade!'
         return 'Tap a strip to shade from 0 up to it.'
       case 'subCut':

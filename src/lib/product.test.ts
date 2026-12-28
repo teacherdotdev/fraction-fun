@@ -319,10 +319,11 @@ describe('Multiplying fractions activities', () => {
     expect(back?.problems).toEqual(a.problems)
   })
 
-  it("isn't ready while a row isn't a problem, and a student link drops such rows", async () => {
+  it("leaves rows that aren't problems out of the student link, and needs one that is", async () => {
     const a = activity({ problems: [{ a: '1/2', b: '1/3' }, { a: '5/2', b: '' }] })
-    expect(isReady(a)).toBe(false)
-    expect(fromStored(toStored(a), { forStudent: true })?.problems).toEqual([{ a: '1/2', b: '1/3' }])
+    expect(isReady(a)).toBe(true)
+    expect((await decodeStudent(await encodeStudent(a)))?.problems).toEqual([{ a: '1/2', b: '1/3' }])
+    expect(isReady({ ...a, problems: a.problems.slice(1) })).toBe(false)
   })
 
   it('gives each student a fresh set of the same size with Randomize per student', () => {

@@ -7,7 +7,7 @@
   // the settings every student's problems are made from, and the sheet shows an example of
   // them in place of the teacher's own problems, which are kept.
   // Every change is saved as it happens.
-  import { tick, untrack } from 'svelte'
+  import { tick, untrack, type Snippet } from 'svelte'
   import { IMPORT_EXAMPLES, isAiInstructions, readProblems } from '../lib/importProblems'
   import { MediaQuery } from 'svelte/reactivity'
   import { slide } from 'svelte/transition'
@@ -47,7 +47,10 @@
   import { PRODUCT_DENOMINATOR_LIMITS, WHOLE_CARD_LIMITS, type ProductPlan } from '../lib/productPlan'
   import { divisionIssues, parseDivisionRow, quotientFactor } from '../lib/division'
   import { DIVIDEND_WHOLE_LIMITS, DIVISOR_DENOMINATOR_LIMITS } from '../lib/divisionPlan'
-  import { compareIssues, MAX_NUMBERS, orderText, parseCompareRow, parseNumber, formatNumber, rowNumbers, rowPairs, splitNumbers, type CompareRow, type Form } from '../lib/compare'
+  import { compareIssues, MAX_NUMBERS, replaceNumber, parseCompareRow, tidyRow, type CompareRow, type Form } from '../lib/compare'
+  import FractionLine from '../components/FractionLine.svelte'
+  import InfoTip from '../components/InfoTip.svelte'
+  import MathBox from '../components/MathBox.svelte'
   import {
     BETWEEN_LIMITS,
     askedPairings,
@@ -78,7 +81,6 @@
   let link = $state('')
   let copied = $state(false)
   let copyTimer = 0
-  const ready = $derived(activity ? isReady(activity) : false)
 
   function save() {
     copied = false
@@ -345,46 +347,26 @@
     save()
   }
 
-  // Each row's list exactly as typed, so the box doesn't rewrite itself under the cursor;
-  // a row made or loaded shows its numbers joined with ", ".
-  const typed = new WeakMap<CompareRow, string>()
-  function rowText(row: CompareRow) {
-    // Read the numbers every time, so a suggestion taken (or a new set) redraws the box.
-    const joined = rowNumbers(row).join(', ')
-    return typed.get(row) ?? joined
-  }
-
+  /** The problem as typed; its answers and what's wrong with it follow along. */
   function setRowText(row: number, text: string) {
     if (!ca) return
-    const r = ca.problems[row]
-    const numbers = splitNumbers(text)
-    // The comparisons say which numbers by their places, so they go when one comes or goes.
-    if (numbers.length !== rowNumbers(r).length) delete r.pairs
-    r.numbers = numbers
-    typed.set(r, text)
+    ca.problems[row].text = text
     save()
   }
 
-  /** A suggestion taken: the number replaced, and the list written out fresh. */
-  function setNumber(row: number, at: number, text: string) {
-    if (!ca) return
-    const r = ca.problems[row]
-    r.numbers = rowNumbers(r).map((t, k) => (k === at ? text : t))
-    typed.delete(r)
-    save()
+  /** Once the caret leaves a problem: its spaces evened out and its signs right. */
+  function tidyProblem(row: number) {
+    const r = ca?.problems[row]
+    if (!r) return
+    const { text } = tidyRow(r)
+    if (text !== r.text) setRowText(row, text)
   }
 
-  /** The row's answer key: its numbers in order, "0.2 < 1/2 < 1.17". */
-  function answerKey(row: CompareRow): string {
-    if (!ca) return ''
-    const p = parseCompareRow(row, ca.compare)
-    return p ? orderText(p.numbers) : ''
-  }
-
-  /** The comparisons a row asks for, "1/2 & 0.5, 0.5 & 3", when its settings chose them. */
-  function askedText(row: CompareRow): string {
-    const numbers = rowNumbers(row).map((text) => parseNumber(text)!)
-    return (rowPairs(row) ?? []).map(([a, b]) => `${formatNumber(numbers[a])} & ${formatNumber(numbers[b])}`).join(', ')
+  /** Several lines pasted into a problem's box are problems of their own. */
+  function pasteLines(text: string): boolean {
+    if (!ca || !readProblems('comparing', text, fewestNumbers(ca.compare)).problems.length) return false
+    importNote = importText(text, 'what you pasted') || importNote
+    return true
   }
 
   function setMixed(on: boolean) {
@@ -462,17 +444,133 @@
     box.value = String(activity?.problems.length)
   }
 
+  /** The problem just added by hand, to type over. */
+  let fresh = $state(-1)
+
   /** Write your own: a fresh one, ready to type over. */
   async function add() {
     if (!activity || !room) return
     spare = []
     importNote = ''
+    // A math box selects what's in it itself, once it's there.
+    fresh = activity.problems.length
     addProblems(activity, 1)
     save()
     await tick()
+    fresh = -1
+    if (ca) return
     const box = [...(rows?.children ?? [])].findLast((row) => row.querySelector('input'))?.querySelector('input')
     box?.focus()
     box?.select()
+  }
+
+  // ——— what's wrong with them ———
+
+  /** The problem being typed: nothing's wrong with it until the caret leaves it. */
+  let typing = $state(-1)
+
+  /** The caret left a problem's boxes, not just one for another. */
+  function leaveRow(event: FocusEvent) {
+    const from = (event.target as Element).closest('.row')
+    const to = (event.relatedTarget as Element | null)?.closest('.sentence, .math-box')
+    if (to && to.closest('.row') === from) return
+    typing = -1
+  }
+
+  // ——— putting them in order ———
+
+  /** The problem being dragged: where it is in the set now, and how far it's drawn from there. */
+  let drag: { index: number; y: number } | null = $state(null)
+
+  function moveProblem(from: number, to: number) {
+    const problems = activity!.problems as unknown[]
+    problems.splice(to, 0, ...problems.splice(from, 1))
+    importNote = ''
+  }
+
+  /** Drags a problem by its handle: it follows the pointer, and the others make way as it passes them. */
+  function startDrag(event: PointerEvent, start: number) {
+    if (!activity || !rows || drag || event.button || activity.problems.length < 2) return
+    const list = rows
+    const row = (index: number) => list.children[index] as HTMLElement
+    let pointer = event.clientY
+    const grabbed = pointer - row(start).getBoundingClientRect().top
+    drag = { index: start, y: 0 }
+
+    let moving = false
+    const follow = async () => {
+      if (moving) return
+      // One place at a time, measured afresh, as problems aren't all as tall.
+      while (drag) {
+        const { index } = drag
+        const self = row(index)
+        const home = self.getBoundingClientRect().top - drag.y
+        const top = pointer - grabbed
+        const middle = top + self.offsetHeight / 2
+        const above = index > 0 ? row(index - 1).getBoundingClientRect() : null
+        const below = index < activity!.problems.length - 1 ? row(index + 1).getBoundingClientRect() : null
+        const to = above && middle < above.top + above.height / 2 ? index - 1 : below && middle > below.top + below.height / 2 ? index + 1 : index
+        if (to === index) {
+          drag.y = top - home
+          return
+        }
+        moveProblem(index, to)
+        drag = { index: to, y: 0 }
+        moving = true
+        await tick()
+        moving = false
+      }
+    }
+
+    // Near the top or bottom of what's in view, the problems scroll by.
+    const pane = scroller && scroller.scrollHeight > scroller.clientHeight ? scroller : null
+    let frame = 0
+    const scroll = () => {
+      const { top, bottom } = pane?.getBoundingClientRect() ?? { top: 64, bottom: innerHeight }
+      const by = pointer < top + 48 ? pointer - top - 48 : pointer > bottom - 48 ? pointer - bottom + 48 : 0
+      if (by) {
+        ;(pane ?? window).scrollBy(0, Math.max(-16, Math.min(16, by / 3)))
+        follow()
+      }
+      frame = requestAnimationFrame(scroll)
+    }
+    frame = requestAnimationFrame(scroll)
+
+    const done = new AbortController()
+    const end = () => {
+      done.abort()
+      cancelAnimationFrame(frame)
+      if (!drag) return
+      const { index } = drag
+      drag = null
+      if (index !== start) save()
+    }
+    const { signal } = done
+    addEventListener('pointermove', (move) => {
+      if (move.pointerId !== event.pointerId) return
+      pointer = move.clientY
+      follow()
+    }, { signal })
+    addEventListener('pointerup', (up) => up.pointerId === event.pointerId && end(), { signal })
+    addEventListener('pointercancel', (up) => up.pointerId === event.pointerId && end(), { signal })
+    addEventListener('keydown', (key) => {
+      if (key.key !== 'Escape' || !drag) return
+      moveProblem(drag.index, start)
+      drag = { index: start, y: 0 }
+      end()
+    }, { signal })
+  }
+
+  /** ↑ and ↓ on a handle move its problem, and stay with it. */
+  async function keyMove(event: KeyboardEvent, index: number) {
+    const to = index + (event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0)
+    if (to === index || drag || !activity) return
+    event.preventDefault()
+    if (to < 0 || to >= activity.problems.length) return
+    moveProblem(index, to)
+    save()
+    await tick()
+    rows?.children[to]?.querySelector<HTMLElement>('.grip')?.focus()
   }
 
   // ——— importing ———
@@ -766,14 +864,35 @@
   {/if}
 {/snippet}
 
+<!-- A problem's place in the set, and the handle to change it. A warning takes the number's place when something's wrong. -->
+{#snippet place(i: number, issues: { message: string }[], fixes: Snippet)}
+  <span class="lead">
+    <button
+      type="button"
+      class="grip"
+      title="Drag to reorder"
+      aria-label={`Move problem ${i + 1}: drag, or press the up and down arrow keys`}
+      disabled={(activity?.problems.length ?? 0) < 2}
+      onpointerdown={(event) => startDrag(event, i)}
+      onkeydown={(event) => keyMove(event, i)}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" /></svg>
+    </button>
+    {#if issues.length}
+      <InfoTip name={`Problem ${i + 1}`} warning={issues.map(({ message }) => message).join(' ')}>{@render fixes()}</InfoTip>
+    {:else}
+      <span class="n" aria-hidden="true">{i + 1}</span>
+    {/if}
+  </span>
+{/snippet}
+
 <!-- A problem made from the settings that isn't in the set: as it would look there, but not editable. -->
 {#snippet madeRow(row: Row, n: number)}
   <li class="row made" class:compare-row={!!ca} class:product-row={!!pa}>
-    <span class="n" aria-hidden="true">{n}</span>
+    <span class="lead"><span class="grip"></span><span class="n" aria-hidden="true">{n}</span></span>
     {#if ca}
       {@const compared = row as CompareRow}
-      <span class="list fixed">{compared.numbers.join(', ')}</span>
-      {@render compareAnswer(compared)}
+      <span class="list fixed"><FractionLine text={compared.text} /></span>
     {:else if fa}
       {@const problem = row as Problem}
       <span class="sentence">
@@ -800,15 +919,6 @@
       <span class="answer">= <strong>{pa ? productAnswer(sides) : quotientAnswer(sides)}</strong></span>
     {/if}
   </li>
-{/snippet}
-
-{#snippet compareAnswer(row: CompareRow)}
-  <span class="answer">
-    {#if ca?.compare && !compareIssues(row, true).length}
-      <strong>{answerKey(row)}</strong>
-      {#if rowPairs(row)}<span class="asked">Compares {askedText(row)}</span>{/if}
-    {/if}
-  </span>
 {/snippet}
 
 <!-- Every setting but the number types and how many to add. -->
@@ -1069,7 +1179,7 @@
             >
             <span class="label">QR code</span>
           </button>
-          <button type="button" class="btn-primary" disabled={!link} onclick={copyLink}>
+          <button type="button" class="btn-primary" disabled={!link} title={link ? undefined : 'There are no problems students can use yet'} onclick={copyLink}>
             {#if copied}
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
               Copied
@@ -1143,24 +1253,39 @@
             <strong>Add your first problems</strong>
             <span>Choose what they’re like and insert a few at once.</span>
           </button>
-        {:else if activity.problems.length && !ready}
-          <p class="no-link" role="status">Fix the marked problems to get a student link.</p>
         {/if}
-        <ol class="rows" bind:this={rows}>
+        <ol class="rows" bind:this={rows} onfocusout={leaveRow}>
           {#if fa}
           {#each fa.problems as problem, i (i)}
             {@const issues = issuesFor(problem)}
-            <li class="row" class:faulty={issues.length > 0}>
-              <span class="n" aria-hidden="true">{i + 1}</span>
+            {@const shown = typing === i ? [] : issues}
+            <li class="row" class:faulty={shown.length > 0} class:dragged={drag?.index === i} style:translate={drag?.index === i ? `0 ${drag.y}px` : null}>
+              {#snippet fixes()}
+              {#each shown as issue (issue.field + issue.message)}
+                <p class="issue">
+                  {issue.message}
+                  {#if issue.suggestions?.length}
+                    Try
+                    {#each issue.suggestions as suggestion, s (suggestion)}
+                      {#if s > 0}{' or '}{/if}<button type="button" class="suggestion" onclick={() => useWhole(i, suggestion)}
+                        >{suggestion}</button
+                      >
+                    {/each}
+                  {/if}
+                </p>
+              {/each}
+                <p class="issue skip">Students skip this problem.</p>
+              {/snippet}
+              {@render place(i, shown, fixes)}
               <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
                 <span>What is</span>
                 <span class="frac">
-                  {@render field(i, problem, 'numerator', 'Numerator', issues)}
+                  {@render field(i, problem, 'numerator', 'Numerator', shown)}
                   <span class="bar" aria-hidden="true"></span>
-                  {@render field(i, problem, 'denominator', 'Denominator', issues)}
+                  {@render field(i, problem, 'denominator', 'Denominator', shown)}
                 </span>
                 <span>of</span>
-                {@render field(i, problem, 'whole', 'Total', issues)}
+                {@render field(i, problem, 'whole', 'Total', shown)}
                 <span>?</span>
               </span>
               <span class="answer">
@@ -1174,35 +1299,32 @@
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
               </button>
-              {#if issues.length}
-                <div class="issues" role="alert">
-                  {#each issues as issue (issue.field + issue.message)}
-                    <p class="issue">
-                      {issue.message}
-                      {#if issue.suggestions?.length}
-                        Try
-                        {#each issue.suggestions as suggestion, s (suggestion)}
-                          {#if s > 0}{' or '}{/if}<button type="button" class="suggestion" onclick={() => useWhole(i, suggestion)}
-                            >{suggestion}</button
-                          >
-                        {/each}
-                      {/if}
-                    </p>
-                  {/each}
-                </div>
-              {/if}
             </li>
           {/each}
           {:else if pa}
             {#each pa.problems as row, i (i)}
               {@const issues = productIssues(row)}
-              <li class="row product-row" class:faulty={issues.length > 0}>
-                <span class="n" aria-hidden="true">{i + 1}</span>
+              {@const shown = typing === i ? [] : issues}
+              <li class="row product-row" class:faulty={shown.length > 0} class:dragged={drag?.index === i} style:translate={drag?.index === i ? `0 ${drag.y}px` : null}>
+                {#snippet fixes()}
+                {#each shown as issue (issue.side + issue.message)}
+                  <p class="issue">
+                    {issue.message}
+                    {#if issue.suggestion && issue.side !== 'both'}
+                      {@const fix = issue.suggestion}
+                      {@const where = issue.side}
+                      Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
+                    {/if}
+                  </p>
+                {/each}
+                  <p class="issue skip">Students skip this problem.</p>
+                {/snippet}
+                {@render place(i, shown, fixes)}
                 <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
                   <span>What is</span>
-                  {@render side(i, row, 'a', 'First number', issues)}
+                  {@render side(i, row, 'a', 'First number', shown)}
                   <span>×</span>
-                  {@render side(i, row, 'b', 'Second number', issues)}
+                  {@render side(i, row, 'b', 'Second number', shown)}
                   <span>?</span>
                 </span>
                 <span class="answer">
@@ -1216,32 +1338,32 @@
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
                 </button>
-                {#if issues.length}
-                  <div class="issues" role="alert">
-                    {#each issues as issue (issue.side + issue.message)}
-                      <p class="issue">
-                        {issue.message}
-                        {#if issue.suggestion && issue.side !== 'both'}
-                          {@const fix = issue.suggestion}
-                          {@const where = issue.side}
-                          Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
-                        {/if}
-                      </p>
-                    {/each}
-                  </div>
-                {/if}
               </li>
             {/each}
           {:else if da}
             {#each da.problems as row, i (i)}
               {@const issues = divisionIssues(row)}
-              <li class="row" class:faulty={issues.length > 0}>
-                <span class="n" aria-hidden="true">{i + 1}</span>
+              {@const shown = typing === i ? [] : issues}
+              <li class="row" class:faulty={shown.length > 0} class:dragged={drag?.index === i} style:translate={drag?.index === i ? `0 ${drag.y}px` : null}>
+                {#snippet fixes()}
+                {#each shown as issue (issue.side + issue.message)}
+                  <p class="issue">
+                    {issue.message}
+                    {#if issue.suggestion && issue.side !== 'both'}
+                      {@const fix = issue.suggestion}
+                      {@const where = issue.side}
+                      Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
+                    {/if}
+                  </p>
+                {/each}
+                  <p class="issue skip">Students skip this problem.</p>
+                {/snippet}
+                {@render place(i, shown, fixes)}
                 <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
                   <span>What is</span>
-                  {@render side(i, row, 'a', 'Dividend', issues, '2')}
+                  {@render side(i, row, 'a', 'Dividend', shown, '2')}
                   <span>÷</span>
-                  {@render side(i, row, 'b', 'Divisor', issues, '3/4')}
+                  {@render side(i, row, 'b', 'Divisor', shown, '3/4')}
                   <span>?</span>
                 </span>
                 <span class="answer">
@@ -1255,40 +1377,40 @@
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
                 </button>
-                {#if issues.length}
-                  <div class="issues" role="alert">
-                    {#each issues as issue (issue.side + issue.message)}
-                      <p class="issue">
-                        {issue.message}
-                        {#if issue.suggestion && issue.side !== 'both'}
-                          {@const fix = issue.suggestion}
-                          {@const where = issue.side}
-                          Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
-                        {/if}
-                      </p>
-                    {/each}
-                  </div>
-                {/if}
               </li>
             {/each}
           {:else if ca}
             {#each ca.problems as row, i (i)}
               {@const issues = compareIssues(row, ca.compare)}
-              <li class="row compare-row" class:faulty={issues.length > 0}>
-                <span class="n" aria-hidden="true">{i + 1}</span>
-                <input
-                  class="list"
-                  class:invalid={issues.length > 0}
-                  type="text"
-                  autocomplete="off"
-                  spellcheck="false"
-                  placeholder="1/2, 1.17, 0.2"
-                  aria-label={`Problem ${i + 1}: numbers, separated by commas`}
-                  aria-invalid={issues.length ? 'true' : undefined}
-                  value={rowText(row)}
-                  oninput={(event) => setRowText(i, event.currentTarget.value)}
+              {@const shown = typing === i ? [] : issues}
+              <li class="row compare-row" class:faulty={shown.length > 0} class:dragged={drag?.index === i} style:translate={drag?.index === i ? `0 ${drag.y}px` : null}>
+                {#snippet fixes()}
+                {#each shown as issue, n (n)}
+                  <p class="issue">
+                    {issue.message}
+                    {#if issue.suggestion && issue.number}
+                      {@const fix = issue.suggestion}
+                      {@const from = issue.number}
+                      Try <button type="button" class="suggestion" onclick={() => setRowText(i, replaceNumber(row, from, fix).text)}>{fix.replace('-', '−')}</button>
+                    {/if}
+                  </p>
+                {/each}
+                  <p class="issue skip">{parseCompareRow(row, ca.compare) ? 'Students skip that part.' : 'Students skip this problem.'}</p>
+                {/snippet}
+                {@render place(i, shown, fixes)}
+                <MathBox
+                  text={row.text}
+                  label={`Problem ${i + 1}: numbers and comparisons, separated by commas`}
+                  placeholder={IMPORT_EXAMPLES.comparing}
+                  invalid={shown.length > 0}
+                  selected={fresh === i}
+                  ontext={(text) => {
+                    typing = i
+                    setRowText(i, text)
+                  }}
+                  onleave={() => tidyProblem(i)}
+                  onlines={pasteLines}
                 />
-                {@render compareAnswer(row)}
                 <button
                   type="button"
                   class="remove"
@@ -1297,20 +1419,6 @@
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
                 </button>
-                {#if issues.length}
-                  <div class="issues" role="alert">
-                    {#each issues as issue, n (n)}
-                      <p class="issue">
-                        {issue.message}
-                        {#if issue.suggestion && issue.index !== null}
-                          {@const fix = issue.suggestion}
-                          {@const at = issue.index}
-                          Try <button type="button" class="suggestion" onclick={() => setNumber(i, at, fix)}>{fix.replace('-', '−')}</button>
-                        {/if}
-                      </p>
-                    {/each}
-                  </div>
-                {/if}
               </li>
             {/each}
           {/if}
@@ -1521,7 +1629,10 @@
     aria-label={`Problem ${index + 1}: ${label}`}
     aria-invalid={bad ? 'true' : undefined}
     value={row[name]}
-    oninput={(event) => setSide(index, name, event.currentTarget.value)}
+    oninput={(event) => {
+      typing = index
+      setSide(index, name, event.currentTarget.value)
+    }}
   />
 {/snippet}
 
@@ -1536,7 +1647,10 @@
     aria-label={`Problem ${index + 1}: ${label}`}
     aria-invalid={bad ? 'true' : undefined}
     value={shown(problem[name])}
-    oninput={(event) => setField(index, name, event.currentTarget.value)}
+    oninput={(event) => {
+      typing = index
+      setField(index, name, event.currentTarget.value)
+    }}
   />
 {/snippet}
 
@@ -1643,11 +1757,6 @@
     padding-inline: 12px;
   }
 
-  .no-link {
-    margin: 0;
-    color: #a3261f;
-    font: 400 14px/1.45 var(--font-text);
-  }
 
   /*
     The summary and the sheet, in the middle of the window together. The panel covers the
@@ -2318,12 +2427,6 @@
     border-color: transparent;
   }
 
-  .asked {
-    display: block;
-    margin-top: 3px;
-    font: 500 12.5px/1.3 var(--font-text);
-  }
-
   /* The count's box, with its own small arrows inside it on the right. */
   .count {
     position: relative;
@@ -2772,8 +2875,9 @@
   }
 
   .row {
+    --lead: 52px;
     display: grid;
-    grid-template-columns: 32px minmax(0, 1fr) auto 36px;
+    grid-template-columns: var(--lead) minmax(0, 1fr) auto 36px;
     align-items: center;
     gap: 6px 12px;
     padding: 10px 12px;
@@ -2781,8 +2885,68 @@
     background: var(--bg);
   }
 
-  .row.faulty {
-    background: #fff4f4;
+  .row.dragged {
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 8px 24px #2b2b3a33;
+  }
+
+  .lead {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: -6px;
+  }
+
+  .grip {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 38px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--ink-soft);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  span.grip {
+    visibility: hidden;
+  }
+
+  .grip:hover:not(:disabled) {
+    background: #2b2b3a12;
+    color: var(--ink);
+  }
+
+  .grip:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+
+  .dragged .grip {
+    cursor: grabbing;
+  }
+
+  .grip svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+  }
+
+  /* An example isn't the teacher's to put in order. */
+  .examples .grip {
+    display: none;
+  }
+
+  .examples .row {
+    --lead: 26px;
   }
 
   .n {
@@ -2881,16 +3045,18 @@
     stroke-linecap: round;
   }
 
-  .issues {
-    grid-column: 2 / -1;
-    display: grid;
-    gap: 6px;
-  }
-
   .issue {
     margin: 0;
     color: var(--ink);
     font: 400 14px/1.5 var(--font-text);
+  }
+
+  .issue + .issue {
+    margin-top: 6px;
+  }
+
+  .skip {
+    color: var(--ink-soft);
   }
 
   .suggestion {
@@ -2908,12 +3074,12 @@
     color: #fff;
   }
 
-  /* Comparing numbers: one comma-separated list per problem, the answer key beside it. */
+  /* Comparing numbers: one line of numbers and comparisons per problem. */
   .list {
     width: 100%;
     min-width: 0;
-    height: 42px;
-    padding: 0 12px;
+    min-height: 50px;
+    padding: 4px 14px;
     border: 2px solid #2b2b3a1f;
     border-radius: 12px;
     background: #fff;
@@ -2921,19 +3087,8 @@
     font: 600 17px/1 var(--font);
   }
 
-  /* The answer keys in one column, so the lists line up. */
   .compare-row {
-    grid-template-columns: 32px minmax(0, 1fr) 14em 36px;
-  }
-
-  .compare-row .answer {
-    white-space: normal;
-    line-height: 1.25;
-  }
-
-  .list.invalid {
-    border-style: solid;
-    border-color: #d9363e;
+    grid-template-columns: var(--lead) minmax(0, 1fr) 36px;
   }
 
   .forms {
@@ -3117,7 +3272,7 @@
   /* On a narrow sheet, a product's long answer ("85/36 = 2 13/36") goes under it. */
   @container (max-width: 640px) {
     .product-row {
-      grid-template-columns: 32px minmax(0, 1fr) 36px;
+      grid-template-columns: var(--lead) minmax(0, 1fr) 36px;
     }
 
     .product-row .answer {
@@ -3152,17 +3307,17 @@
 
     .compare-row,
     .row:has(.factor) {
-      grid-template-columns: 32px minmax(0, 1fr) 36px;
+      grid-template-columns: var(--lead) minmax(0, 1fr) 36px;
     }
 
-    .compare-row .answer,
     .row:has(.factor) .answer {
       grid-column: 2;
       grid-row: 2;
     }
 
-    .row .answer:empty {
-      display: none;
+    /* Keeps its room without an answer, so nothing moves when there is one. */
+    .row .answer:empty::before {
+      content: '\00a0';
     }
   }
 
@@ -3233,7 +3388,8 @@
     }
 
     .row {
-      grid-template-columns: minmax(0, 1fr) auto 32px;
+      --lead: 24px;
+      grid-template-columns: var(--lead) minmax(0, 1fr) auto 32px;
       padding: 10px;
     }
 
@@ -3241,8 +3397,13 @@
       display: none;
     }
 
-    .issues {
-      grid-column: 1 / -1;
+    /* A warning goes under the handle, in the room it has. */
+    .lead {
+      flex-direction: column;
+    }
+
+    .faulty .grip {
+      height: 22px;
     }
 
     .sentence {
@@ -3252,10 +3413,9 @@
 
     .compare-row,
     .row:has(.factor) {
-      grid-template-columns: minmax(0, 1fr) 32px;
+      grid-template-columns: var(--lead) minmax(0, 1fr) 32px;
     }
 
-    .compare-row .answer,
     .row:has(.factor) .answer {
       grid-column: 1 / -1;
       grid-row: 2;

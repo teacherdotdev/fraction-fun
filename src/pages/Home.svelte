@@ -33,13 +33,14 @@
     const ok = (_: unknown, i: number) => isProblem(a, i)
     const rows =
       a.kind === 'comparing'
-        ? a.problems.filter(ok).map((p) => p.numbers.map((t) => t.trim().replace(/-/g, '−')).join(' and '))
+        ? a.problems.filter(ok).map((p) => p.text.trim().replace(/-/g, '−'))
         : a.kind === 'dividing'
         ? a.problems.filter(ok).map((p) => `${p.a.trim()} ÷ ${p.b.trim()}`)
         : a.kind === 'multiplying'
           ? a.problems.filter(ok).map((p) => `${p.a.trim()} × ${p.b.trim()}`)
           : a.problems.filter(ok).map((p) => `${p.numerator}/${p.denominator} of ${p.whole}`)
-    return rows.slice(0, count).join(', ')
+    // Comparing numbers problems have commas of their own.
+    return rows.slice(0, count).join(a.kind === 'comparing' ? ' · ' : ', ')
   }
 
   /** A card's second line: what kind, how many problems, on what, worked how. */
@@ -240,7 +241,7 @@
               {:else}
                 <button type="button" role="menuitem" onclick={() => open(a)}>Open</button>
                 <button type="button" role="menuitem" disabled={!isReady(a)} onclick={() => copyLink(a)}>
-                  {copied === a.id ? 'Copied the student link' : isReady(a) ? 'Copy student link' : 'Fix its problems to get a link'}
+                  {copied === a.id ? 'Copied the student link' : isReady(a) ? 'Copy student link' : 'Add a problem to get a link'}
                 </button>
                 <button type="button" role="menuitem" class="danger" onclick={() => (confirmingDelete = a.id)}
                   >Delete</button

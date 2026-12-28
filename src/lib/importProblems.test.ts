@@ -9,7 +9,7 @@ describe('importing problems', () => {
     expect(read('fractionOfWhole', IMPORT_EXAMPLES.fractionOfWhole)).toEqual([{ numerator: 3, denominator: 4, whole: 20 }])
     expect(read('multiplying', IMPORT_EXAMPLES.multiplying)).toEqual([{ a: '1/2', b: '3/4' }])
     expect(read('dividing', IMPORT_EXAMPLES.dividing)).toEqual([{ a: '2', b: '1/3' }])
-    expect(read('comparing', IMPORT_EXAMPLES.comparing)).toEqual([{ numbers: ['1/2', '1.17', '0.2'] }])
+    expect(read('comparing', IMPORT_EXAMPLES.comparing)).toEqual([{ text: '1/2 < 0.75, 2' }])
   })
 
   it('reads problems the ways people write them', () => {
@@ -23,14 +23,31 @@ describe('importing problems', () => {
 
   it('reads lists of numbers, negatives and answer keys', () => {
     expect(read('comparing', '−1/2, 0.5\n- 1/4, 3\n1.17, 0.2\n2. 1.17, 0.2\n0.2 < 1/2 = 0.5')).toEqual([
-      { numbers: ['-1/2', '0.5'] },
-      { numbers: ['1/4', '3'] },
-      { numbers: ['1.17', '0.2'] },
-      { numbers: ['1.17', '0.2'] },
-      { numbers: ['0.2', '1/2', '0.5'] },
+      { text: '-1/2, 0.5' },
+      { text: '1/4, 3' },
+      { text: '1.17, 0.2' },
+      { text: '1.17, 0.2' },
+      { text: '0.2 < 1/2 = 0.5' },
     ])
     expect(read('comparing', '1/2')).toEqual([])
-    expect(read('comparing', '1/2', 1)).toEqual([{ numbers: ['1/2'] }])
+    expect(read('comparing', '1/2', 1)).toEqual([{ text: '1/2' }])
+    expect(readProblems('comparing', '1 <, 2\n1 << 2\n1 < 2 <').skipped).toHaveLength(3)
+  })
+
+  it('reads comparisons from a spreadsheet, however its cells split them', () => {
+    const wanted = [{ text: '1 < 2, 1/2, 2.0, 2 = 2.0' }]
+    const line = '1>2, 1/2, 2.0, 2=2.0'
+    const quoted = line.split(', ').map((cell) => `"${cell}"`).join()
+    for (const row of [line, `"${line}"`, quoted, line.replace(/, /g, '\t'), line.replace(/, /g, ';'), `${line},,`, `Q1,"${line}",Friday`]) {
+      expect(read('comparing', row), row).toEqual(wanted)
+    }
+    // Under a header, the first column only numbers the rows.
+    expect(readProblems('comparing', '\uFEFF#,Problem\r\n1,1/2 < 3\r\n2,"0.5 = 1/2, 2"\r\n3,1 1/2 > 1,2.5\r\n')).toEqual({
+      problems: [{ text: '1/2 < 3' }, { text: '0.5 = 1/2, 2' }, { text: '1 1/2 > 1, 2.5' }],
+      skipped: ['#,Problem'],
+    })
+    // Without one, they're numbers like any other.
+    expect(read('comparing', '1, 1/2\n2, 3/4')).toEqual([{ text: '1, 1/2' }, { text: '2, 3/4' }])
   })
 
   it('gives an AI assistant examples that all import and work', () => {
@@ -42,7 +59,7 @@ describe('importing problems', () => {
       expect(problems).toHaveLength(3)
       expect(isReady({ ...newActivity(kind), problems } as Activity)).toBe(true)
     }
-    expect(aiInstructions('comparing', false)).toContain('list of 1 to 4 numbers')
+    expect(aiInstructions('comparing', false)).toContain('using 1 to 4 different numbers')
   })
 
   it('says which lines are not problems, and skips blank ones', () => {

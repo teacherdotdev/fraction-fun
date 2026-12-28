@@ -1,12 +1,20 @@
 <!--
-  An ⓘ button that explains a setting: hovering it, focusing it with the keyboard or
+  An ⓘ button that explains a setting, or with `warning` a red one that says what's wrong: hovering it, focusing it with the keyboard or
   tapping it shows a small card with a picture and a few words. The card is a popover, in
   the browser's top layer, so the scrolling settings around it never cut it off.
 -->
 <script lang="ts">
   import { tick, type Snippet } from 'svelte'
 
-  let { name, picture, children }: { name: string; picture?: Snippet; children: Snippet } = $props()
+  type Props = {
+    name: string
+    /** What's wrong, in words, for a warning: its card can have buttons in it. */
+    warning?: string
+    picture?: Snippet
+    children: Snippet
+  }
+
+  let { name, warning, picture, children }: Props = $props()
 
   const id = $props.id()
   let button: HTMLButtonElement
@@ -43,6 +51,12 @@
 
   function enter(event: PointerEvent) {
     if (event.pointerType === 'mouse') show()
+  }
+
+  /** Not when it only went from the button to one on the card, or back. */
+  function blur(event: FocusEvent) {
+    const to = event.relatedTarget as Node | null
+    if (!to || !(button.contains(to) || card.contains(to))) hide()
   }
 
   // A moment's grace, so the pointer can cross the gap onto the card.
@@ -86,28 +100,33 @@
 <button
   type="button"
   class="info"
-  aria-label={`About ${name}`}
-  aria-describedby={id}
+  class:warning={!!warning}
+  aria-label={warning ? `${name}: ${warning}` : `About ${name}`}
+  aria-describedby={warning ? undefined : id}
+  aria-expanded={warning ? open : undefined}
   bind:this={button}
   onpointerenter={enter}
   onpointerleave={leave}
-  onblur={hide}
+  onblur={blur}
   onclick={press}
 >
-  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11.2v5M12 7.6v.1" /></svg>
+  <svg viewBox="0 0 24 24" aria-hidden="true">{#if warning}<path d="M12 4 21 19.5H3zM12 10v4.2M12 16.8v.1" />{:else}<circle cx="12" cy="12" r="9" /><path d="M12 11.2v5M12 7.6v.1" />{/if}</svg>
 </button>
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   {id}
   class="tip"
-  role="tooltip"
+  role={warning ? 'group' : 'tooltip'}
+  aria-label={warning ? name : undefined}
   popover="manual"
   bind:this={card}
   onpointerenter={enter}
   onpointerleave={leave}
+  onpointerdown={(event) => event.preventDefault()}
+  onfocusout={blur}
 >
   {#if open && picture}<div class="picture" aria-hidden="true">{@render picture()}</div>{/if}
-  <p>{@render children()}</p>
+  <div class="words">{@render children()}</div>
 </div>
 
 <style>
@@ -145,6 +164,25 @@
     stroke-linecap: round;
   }
 
+  .warning {
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    background: #fff;
+    cursor: pointer;
+  }
+
+  .warning,
+  .warning:hover {
+    color: #d9363e;
+  }
+
+  .warning svg {
+    width: 20px;
+    height: 20px;
+    stroke-linejoin: round;
+  }
+
   .tip {
     position: fixed;
     inset: auto;
@@ -171,8 +209,7 @@
     background: var(--bg);
   }
 
-  p {
-    margin: 0;
+  .words {
     font: 400 13.5px/1.45 var(--font-text);
   }
 </style>

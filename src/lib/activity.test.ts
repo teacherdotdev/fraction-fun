@@ -115,7 +115,9 @@ describe('the stored form', () => {
     expect(stored.p[1]).toEqual([1, null, 22])
     expect(fromStored(stored)?.problems).toHaveLength(2)
     expect(fromStored(stored, { forStudent: true })?.problems).toEqual([{ numerator: 1, denominator: 4, whole: 20 }])
-    expect(isReady(a)).toBe(false)
+    expect(isReady(a)).toBe(true)
+    expect(studentProblems(a)).toHaveLength(1)
+    expect(isReady({ ...a, problems: a.problems.slice(1) })).toBe(false)
   })
 
   it('holds as many problems as a teacher wants, short of a slip of the keyboard', () => {
@@ -254,7 +256,6 @@ describe('adding problems', () => {
     const a = activity({ perStudent: true })
     a.problems.push({ numerator: NaN, denominator: 4, whole: 12 })
     expect(isReady(a)).toBe(true)
-    expect(isReady({ ...a, perStudent: false })).toBe(false)
     const back = (await decodeStudent(await encodeStudent(a)))!
     expect(back.problems).toHaveLength(a.problems.length)
   })

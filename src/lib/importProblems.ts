@@ -1,5 +1,5 @@
 import type { Activity } from './activity'
-import { parseNumber } from './compare'
+import { parseNumber, plainMath, rowNumbers, tidyRow } from './compare'
 import { MAX_WHOLE } from './problem'
 
 /** A line of each kind of activity's problems, for the hint beside Import. */
@@ -7,7 +7,7 @@ export const IMPORT_EXAMPLES: Record<Activity['kind'], string> = {
   fractionOfWhole: '3/4 of 20',
   multiplying: '1/2 × 3/4',
   dividing: '2 ÷ 1/3',
-  comparing: '1/2, 1.17, 0.2',
+  comparing: '1/2 < 0.75, 2',
 }
 
 /** What an AI assistant has to know to write problems the activity can use. */
@@ -45,12 +45,14 @@ const RULES: Record<Activity['kind'], { about: string; rules: string[]; examples
   comparing: {
     about: 'placing numbers on a number line',
     rules: [
+      'Join two numbers with <, > or = to have students compare them, or write a number on its own to only place it on the number line.',
+      'If a problem has no comparisons in it, students get random ones.',
       'Numbers can be fractions, mixed numbers like 1 1/2, whole numbers or decimals, from -10 to 10, but not 0.',
       'Denominators go from 2 to 12. Write anything greater than 1 as a mixed number, whole number or decimal, never an improper fraction.',
-      'Decimals have at most 3 places and no zeros at the end: 0.5, not 0.50.',
-      'Don’t repeat a number in a problem. Equal numbers written differently, like 1/2 and 0.5, are fine.',
+      'Decimals have at most 3 places.',
+      'A number can be in more than one comparison. Equal numbers written differently, like 1/2 and 0.5 or 2 and 2.0, count as different numbers.',
     ],
-    examples: ['1/2, 1.17, 0.2', '3/4, 0.75', '-1 1/2, 2, 0.6'],
+    examples: ['1/2 < 0.75, 0.75 < 2', '3/4 = 0.75, 1/8', '-1 1/2, 2, 0.6'],
   },
 }
 
@@ -64,7 +66,7 @@ export function aiInstructions(kind: Activity['kind'], compare = true): string {
   const { about, rules, examples } = RULES[kind]
   const list =
     kind === 'comparing'
-      ? [`Write each problem as a list of ${compare ? '2' : '1'} to 4 numbers with commas between them.`, ...rules]
+      ? [`Write each problem as a list with commas between its parts, using ${compare ? '2' : '1'} to 4 different numbers.`, ...rules]
       : rules
   return [
     `Write math problems for my students about ${about}${kind === 'comparing' && compare ? ' and comparing them' : ''}.`,
@@ -95,10 +97,7 @@ const isNumber = (text: string) => /^(\d+|\d+\/\d+|\d+ \d+\/\d+)$/.test(text)
 
 /** A line without what isn't the problem: its list number or bullet, quotes, "What is" and "?". */
 function tidy(line: string): string {
-  return line
-    .replace(/(\d?)([¼-¾⅐-⅞])/g, (_, whole: string, part: string) => `${whole && whole + ' '}${part.normalize('NFKD')}`)
-    .replace(/⁄/g, '/')
-    .replace(/[−–]/g, '-')
+  return plainMath(line.replace(/\t/g, ';'))
     .replace(/["“”?]/g, '')
     .trim()
     .replace(/^(\d+[.)]|[-*•])\s+/, '')
@@ -107,11 +106,43 @@ function tidy(line: string): string {
     .trim()
 }
 
+/** A line of a CSV file as its cells, each with whether it was in quotes. */
+function csvCells(line: string): { text: string; quoted: boolean }[] {
+  return [...line.matchAll(/(?:^|[,;\t])\s*(?:"((?:[^"]|"")*)"|([^,;\t]*))/g)].map(([, quoted, plain]) => ({
+    text: (quoted ?? plain ?? '').replace(/""/g, '"').trim(),
+    quoted: quoted !== undefined,
+  }))
+}
+
+/**
+ * The part of a spreadsheet's row that's a Comparing numbers problem, which has commas of
+ * its own: a cell quoted for its commas, or the whole row with one number or comparison to
+ * a cell, without the first cell when that only numbers the rows.
+ */
+function problemCell(line: string, numbered: boolean): string {
+  const cells = csvCells(line)
+  const whole = cells.find(({ text, quoted }) => quoted && /[,;]/.test(text))
+  if (whole) return whole.text
+  return cells.slice(numbered ? 1 : 0).map(({ text }) => text).filter(Boolean).join(', ')
+}
+
+/** Whether a table's first column just counts its rows: under a header, 1, 2, 3 and so on. */
+function countsRows(lines: string[]): boolean {
+  const [header, ...rest] = lines.map(csvCells)
+  return (
+    rest.length > 0 &&
+    header.length > 1 &&
+    /[a-z#]/i.test(header[0].text) &&
+    rest.every((cells, i) => cells.length > 1 && cells[0].text === String(i + 1))
+  )
+}
+
 function readLine(kind: Activity['kind'], line: string, fewest: number): Activity['problems'][number] | null {
   if (kind === 'comparing') {
-    // A list, or an answer key: "0.2 < 1/2 < 1.17".
-    const numbers = line.split(/[,;\t<>=]/).map((part) => part.trim()).filter(Boolean)
-    return numbers.length >= fewest && numbers.every((n) => parseNumber(n)) ? { numbers } : null
+    const row = tidyRow({ text: line })
+    const numbers = rowNumbers(row)
+    const whole = !line.split(/[,;]/).some((item) => /^\s*[<>=]|[<>=]\s*([<>=]|$)/.test(item))
+    return whole && numbers.length >= fewest && numbers.every((n) => parseNumber(n)) ? row : null
   }
   // An answer after it isn't kept: the editor works it out.
   const parts = line.replace(/\s*=.*$/, '').split(SIDES[kind]).map((part) => part.trim())
@@ -132,10 +163,11 @@ function readLine(kind: Activity['kind'], line: string, fewest: number): Activit
 export function readProblems(kind: Activity['kind'], text: string, fewest = 2): { problems: Activity['problems']; skipped: string[] } {
   const problems: Activity['problems'][number][] = []
   const skipped: string[] = []
-  for (const raw of text.replace(/^\uFEFF/, '').split(/\r\n?|\n/)) {
-    // Blank, or the edge of a code block copied from an AI assistant.
-    if (!raw.trim() || /^\s*```\w*\s*$/.test(raw)) continue
-    const problem = readLine(kind, tidy(raw), fewest)
+  // Not blank lines, or the edges of a code block copied from an AI assistant.
+  const lines = text.replace(/^\uFEFF/, '').split(/\r\n?|\n/).filter((raw) => raw.trim() && !/^\s*```\w*\s*$/.test(raw))
+  const numbered = kind === 'comparing' && countsRows(lines)
+  for (const raw of lines) {
+    const problem = readLine(kind, tidy(kind === 'comparing' ? problemCell(raw, numbered) : raw), fewest)
     if (problem) problems.push(problem)
     else skipped.push(raw.trim())
   }

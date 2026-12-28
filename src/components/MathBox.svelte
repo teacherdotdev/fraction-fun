@@ -1,0 +1,145 @@
+<!--
+  A box for a line of numbers and comparisons, with real fractions as they're typed: a
+  bamboo-math input that takes and gives plain text, "1 1/2 < 2, 0.5".
+-->
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import { MathInput } from '@bamboo-math/input-svelte'
+  import type { Input } from '@bamboo-math/input/dom'
+  import '@bamboo-math/input/dom/base.css'
+  import '@bamboo-math/input/dom/fractions.css'
+  import '@bamboo-math/input/dom/spacing.css'
+  import FractionLine from './FractionLine.svelte'
+  import { mathPlugins, toStrand, toText } from '../lib/mathStrand'
+
+  type Props = {
+    text: string
+    label: string
+    placeholder?: string
+    invalid?: boolean
+    /** Starts with the caret in it and everything selected, to type over. */
+    selected?: boolean
+    ontext: (text: string) => void
+    /** The caret has left the box. */
+    onleave?: () => void
+    /** Several lines were pasted. True when they were taken, so they don't go in the box. */
+    onlines?: (text: string) => boolean
+  }
+
+  let { text, label, placeholder = '', invalid = false, selected = false, ontext, onleave, onlines }: Props = $props()
+
+  /** The text the box last gave or was given: any other is a change from outside. */
+  let known = untrack(() => text)
+  let value = $state.raw(untrack(() => toStrand(text)))
+  let input: Input | undefined = $state.raw()
+
+  $effect(() => {
+    if (text === known) return
+    known = text
+    value = toStrand(text)
+  })
+
+  /**
+   * A real input only once it's been on screen: a set can have a thousand problems. Until
+   * then the same math is only drawn.
+   */
+  let live = $state(untrack(() => selected))
+  let place: HTMLElement | undefined = $state()
+  $effect(() => {
+    if (live || !place) return
+    const options: IntersectionObserverInit & { scrollMargin?: string } = { rootMargin: '400px', scrollMargin: '400px' }
+    const watcher = new IntersectionObserver((seen) => {
+      if (seen.some(({ isIntersecting }) => isIntersecting)) live = true
+    }, options)
+    watcher.observe(place)
+    return () => watcher.disconnect()
+  })
+
+  let started = false
+  $effect(() => {
+    if (!input || started) return
+    started = true
+    if (!untrack(() => selected)) return
+    input.focus()
+    input.act((tx) => tx.select({ anchor: { path: [], gap: 0 }, head: { path: [], gap: tx.state.root.length } }))
+  })
+
+  function onpaste(event: ClipboardEvent) {
+    const pasted = event.clipboardData?.getData('text/plain') ?? ''
+    if (pasted.trim().split(/[\r\n]+/).length < 2 || !onlines?.(pasted)) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+</script>
+
+<div class="math-box" class:invalid class:blank={!value.length} data-placeholder={placeholder} onpastecapture={onpaste} onfocusout={onleave} bind:this={place}>
+  {#if live}
+  <MathInput
+    bind:value
+    bind:input
+    plugins={mathPlugins}
+    grammar={null}
+    aria-label={label}
+    onchange={(state) => {
+      known = toText(state.root)
+      ontext(known)
+    }}
+  />
+  {:else}
+    <div class="drawn"><FractionLine {text} /></div>
+  {/if}
+</div>
+
+<style>
+  .math-box {
+    position: relative;
+    min-width: 0;
+  }
+
+  .math-box :global([data-math-input]) {
+    --math-input-caret-width: 2px;
+    --math-input-range-color: #cfe3fb;
+    --math-input-range-text-color: var(--ink);
+  }
+
+  .drawn,
+  .math-box :global([data-math-input]) {
+    display: flex;
+    box-sizing: border-box;
+    align-items: center;
+    width: 100%;
+    min-height: 50px;
+    padding: 4px 12px;
+    border: 2px solid #2b2b3a1f;
+    border-radius: 12px;
+    background: #fff;
+    color: var(--ink);
+    font: 600 18px/1.2 var(--font);
+  }
+
+  .math-box :global([data-math-input]:focus-within) {
+    outline: none;
+    border-color: var(--go);
+  }
+
+  .math-box.invalid :global([data-math-input]) {
+    border-color: #d9363e;
+  }
+
+  .math-box :global([data-slot][data-empty]) {
+    outline-style: solid;
+  }
+
+  .blank::before {
+    content: attr(data-placeholder);
+    position: absolute;
+    top: 50%;
+    left: 16px;
+    z-index: 1;
+    transform: translateY(-50%);
+    color: var(--ink-soft);
+    font: 500 16px/1 var(--font);
+    opacity: 0.7;
+    pointer-events: none;
+  }
+</style>

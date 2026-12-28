@@ -1,6 +1,7 @@
 // Comparing numbers: a problem is 1 to 4 numbers, as the teacher wrote them (fractions,
 // mixed numbers, whole numbers and decimals up to thousandths, all from −10 to 10).
-// Each time a student opens it, random pairs that cover every number are compared. Each number is built on bars over one shared number
+// It's written as one line: comparisons and numbers with commas between them. A line of just
+// numbers has random pairs that cover every number compared, new each time it's opened. Each number is built on bars over one shared number
 // line, plotted with a dot, named, and then compared with others using <, = or >.
 
 export const MIN_VALUE = -10
@@ -27,11 +28,12 @@ export type Num = {
 }
 
 /**
- * A problem row as typed in the editor (one comma-separated list) or carried in a link: its
- * numbers as written, and the pairs it asks about, if its settings chose them. Without
- * them the student gets random pairs that cover every number.
+ * A problem row as typed in the editor or carried in a link: numbers and comparisons with
+ * commas between them, "1 < 2, 1/2, 2 = 2.0". Each number is placed once however often it's
+ * written, but 2 and 2.0 are two numbers. A sign only says which two to compare: which sign
+ * is right is worked out. With no comparisons, the student gets random ones.
  */
-export type CompareRow = { numbers: string[]; pairs?: [number, number][] }
+export type CompareRow = { text: string }
 
 /** A problem that makes sense: its numbers, and the pairs it compares (none when Compare numbers is off). */
 export type Comparing = { numbers: Num[]; pairs: [number, number][] }
@@ -131,10 +133,6 @@ export function numberIssue(text: string): NumberIssue | null {
   if (!n) return { message: `“${text.trim()}” isn’t a number we can show. Write it ${EXAMPLES}.` }
   if (n.form === 'decimal') {
     if (n.places > MAX_PLACES) return { message: `Decimals go up to thousandths: at most ${MAX_PLACES} places.` }
-    if (n.numerator % 10 === 0) {
-      const tidy = parseNumber(text.trim().replace(/0+$/, '').replace(/\.$/, ''))
-      return { message: 'Leave off the zeros at the end of a decimal.', suggestion: tidy ? plainNumber(tidy) : undefined }
-    }
   }
   if (n.form === 'fraction' || n.form === 'mixed') {
     const { numerator, denominator, whole } = n
@@ -161,29 +159,137 @@ export function numberIssue(text: string): NumberIssue | null {
   return null
 }
 
-/** Why a row can't be used. Empty exactly when it parses to a valid problem. */
-export function compareIssues(row: CompareRow, compare: boolean): { index: number | null; message: string; suggestion?: string }[] {
-  const out: { index: number | null; message: string; suggestion?: string }[] = []
-  rowNumbers(row).forEach((text, index) => {
-    const issue = numberIssue(text)
-    if (issue) out.push({ index, ...issue })
-  })
-  if (out.length) return out
-  const nums = rowNumbers(row).map((t) => parseNumber(t)!)
-  const min = compare ? 2 : 1
-  if (nums.length < min) out.push({ index: null, message: compare ? 'Compare at least 2 numbers.' : 'Give at least one number.' })
-  if (nums.length > MAX_NUMBERS) out.push({ index: null, message: `A problem has at most ${MAX_NUMBERS} numbers.` })
-  nums.forEach((n, i) => {
-    if (nums.slice(0, i).some((m) => sameWritten(m, n))) out.push({ index: i, message: `${formatNumber(n)} is in this problem already.` })
-  })
-  return out
+/** Math as people write or copy it, in plain characters: "½", "−", "\\frac{1}{2}" and odd spaces. */
+export const plainMath = (text: string) =>
+  text
+    .replace(/\\[dt]?frac\s*\{\s*(\d+)\s*\}\s*\{\s*(\d+)\s*\}/g, ' $1/$2')
+    .replace(/(\d?)([¼-¾⅐-⅞])/g, (_, whole: string, part: string) => `${whole && whole + ' '}${part.normalize('NFKD')}`)
+    .replace(/⁄/g, '/')
+    .replace(/[−–]/g, '-')
+    .replace(/\s+/g, ' ')
+
+/** What's between the commas: the numbers written there, and the signs between them. */
+const readItems = (text: string) =>
+  plainMath(text)
+    .split(/[,;]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => ({ item, sides: item.split(/[<>=]/).map((side) => side.trim()) }))
+
+/** One way to write each number, so ".5" and "0.5" are the same one but "2" and "2.0" aren't. */
+const written = (text: string) => {
+  const n = parseNumber(text)
+  return n ? plainNumber(n) : text
 }
 
-/** A row's numbers without blanks or padding: "1/2, 1.17,, 0.2" is three numbers. */
-export const rowNumbers = (row: CompareRow) => row.numbers.map((t) => t.trim()).filter((t) => t !== '')
+/** A row's different numbers as written, in the order they first come. */
+export const rowNumbers = (row: CompareRow): string[] => [
+  ...new Set(readItems(row.text).flatMap(({ sides }) => sides.filter(Boolean).map(written))),
+]
 
-/** A comma-separated list as a row's numbers: "1/2, 1.17, 0.2". */
-export const splitNumbers = (text: string) => rowNumbers({ numbers: text.split(',') })
+/** The pairs of numbers a row's comparisons ask about, each once, or null when it's only numbers. */
+export function rowPairs(row: CompareRow): [number, number][] | null {
+  const numbers = rowNumbers(row)
+  const pairs: [number, number][] = []
+  for (const { sides } of readItems(row.text)) {
+    sides.slice(1).forEach((side, i) => {
+      const [a, b] = [numbers.indexOf(written(sides[i])), numbers.indexOf(written(side))]
+      if (a < 0 || b < 0 || a === b || pairs.some((p) => p.includes(a) && p.includes(b))) return
+      pairs.push([a, b])
+    })
+  }
+  return pairs.length ? pairs : null
+}
+
+export type RowIssue = {
+  message: string
+  /** The number it's about, as written, when there's a better way to write it. */
+  number?: string
+  suggestion?: string
+}
+
+/**
+ * A row's parts between commas, checked: the ones that work, which are what a student gets
+ * (null when they don't make a problem), and what's wrong with the others.
+ */
+function checkRow(row: CompareRow, compare: boolean): { usable: CompareRow | null; issues: RowIssue[] } {
+  const items = readItems(row.text)
+  if (!items.length) {
+    return { usable: null, issues: [{ message: 'Type numbers or comparisons with commas between them, like 1/2 < 0.75, 2.' }] }
+  }
+  const issues: RowIssue[] = []
+  const kept: string[] = []
+  const numbers = new Set<string>()
+  const wrong = (issue: RowIssue) => {
+    if (!issues.some(({ message }) => message === issue.message)) issues.push(issue)
+  }
+  for (const { item, sides } of items) {
+    const before = issues.length
+    if (sides.some((side) => !side)) wrong({ message: `“${item.replace(/-/g, '−')}” needs a number on each side.` })
+    const own = new Set(sides.filter(Boolean).map(written))
+    const bad = [...own].flatMap((number) => {
+      const issue = numberIssue(number)
+      return issue ? [{ number, ...issue }] : []
+    })
+    bad.forEach(wrong)
+    if (bad.length || issues.length > before) continue
+    const twice = sides.find((side, i) => i > 0 && written(side) === written(sides[i - 1]))
+    if (twice) wrong({ message: `Compare ${written(twice).replace('-', '−')} with a number that’s written another way.` })
+    else if (new Set([...numbers, ...own]).size > MAX_NUMBERS) wrong({ message: `A problem has at most ${MAX_NUMBERS} different numbers.` })
+    else {
+      kept.push(item)
+      own.forEach((number) => numbers.add(number))
+    }
+  }
+  const enough = numbers.size >= (compare ? 2 : 1)
+  if (!enough && !issues.length) issues.push({ message: 'Compare at least 2 numbers.' })
+  return { usable: enough ? { text: kept.join(', ') } : null, issues }
+}
+
+/** What's wrong with a row, whether or not the rest of it still makes a problem. */
+export const compareIssues = (row: CompareRow, compare: boolean): RowIssue[] => checkRow(row, compare).issues
+
+/** A row with one of its numbers written another way, everywhere it's used. */
+export const replaceNumber = (row: CompareRow, from: string, to: string): CompareRow => ({
+  text: plainMath(row.text)
+    .split(/([,;<>=])/)
+    .map((part) => (part.trim() && written(part.trim()) === from ? part.replace(part.trim(), to) : part))
+    .join(''),
+})
+
+/** Numbers and the pairs of them to compare as a row: "1/2 < 0.7, 3", the right signs in. */
+export function writeRow(numbers: Num[], pairs: [number, number][] | null = null): CompareRow {
+  const plain = (text: string) => text.replace(/−/g, '-')
+  const compared = new Set(pairs?.flat())
+  return {
+    text: [
+      ...(pairs ?? []).map(([a, b]) => plain(comparisonText(numbers[a], numbers[b]))),
+      ...numbers.filter((_, i) => !compared.has(i)).map(plainNumber),
+    ].join(', '),
+  }
+}
+
+/**
+ * A row tidied up once it's typed: even spaces, every number written one way, and the right
+ * signs. A part that isn't finished stays as it is.
+ */
+export function tidyRow(row: CompareRow): CompareRow {
+  const items = readItems(row.text)
+  if (!items.length) return row
+  return {
+    text: items
+      .map(({ item, sides }) => {
+        const nums = sides.map(parseNumber)
+        if (!nums.every((n) => n !== null)) return item
+        const signs = nums.slice(1).map((n, i) => signFor(nums[i], n))
+        // 1 < 3 > 2 isn't how a chain is written, so its comparisons are written apart.
+        if (signs.includes('<') && signs.includes('>')) return nums.slice(1).map((n, i) => comparisonText(nums[i], n)).join(', ')
+        return nums.map((n, i) => (i ? `${signs[i - 1]} ` : '') + plainNumber(n)).join(' ')
+      })
+      .join(', ')
+      .replace(/−/g, '-'),
+  }
+}
 
 /**
  * The fewest pairs that compare every number at least once, chosen at random: 2 numbers
@@ -206,24 +312,13 @@ export function coveringPairs(count: number, random: () => number = Math.random)
     .sort((p, q) => p[0] - q[0] || p[1] - q[1])
 }
 
-/** The pairs a row asks about, or null when it has none that fit its numbers. */
-export function rowPairs(row: CompareRow): [number, number][] | null {
-  const count = rowNumbers(row).length
-  const pairs = (row.pairs ?? []).filter(([a, b]) => a >= 0 && a < b && b < count)
-  return pairs.length ? pairs : null
-}
-
+/** The problem a row makes, without any part of it that doesn't work. */
 export function parseCompareRow(row: CompareRow, compare: boolean, random: () => number = Math.random): Comparing | null {
-  if (compareIssues(row, compare).length) return null
-  const numbers = rowNumbers(row).map((t) => parseNumber(t)!)
+  const { usable } = checkRow(row, compare)
+  if (!usable) return null
+  const numbers = rowNumbers(usable).map((t) => parseNumber(t)!)
   if (!compare) return { numbers, pairs: [] }
-  return { numbers, pairs: rowPairs(row) ?? coveringPairs(numbers.length, random) }
-}
-
-/** The numbers in order as an answer key: "0.2 < 1/2 < 1.17", or "0.5 = 1/2 < 0.95". */
-export function orderText(numbers: Num[]): string {
-  const sorted = [...numbers].sort(compareNums)
-  return sorted.map((n, i) => (i ? `${signFor(sorted[i - 1], n)} ${formatNumber(n)}` : formatNumber(n))).join(' ')
+  return { numbers, pairs: rowPairs(usable) ?? coveringPairs(numbers.length, random) }
 }
 
 // ——— the number line ———
@@ -266,8 +361,8 @@ export const startBuild = (n?: Num): Build =>
 /** How many bars a number takes: one per whole, and one for its fraction or decimal part. */
 export const barCount = (n: Num) => n.whole + (n.numerator > 0 ? 1 : 0)
 
-/** What the last bar is cut into: the fraction's denominator, tenths for a decimal, 1 for a whole number. */
-export const cutFor = (n: Num) => (n.form === 'decimal' ? 10 : n.numerator ? n.denominator : 1)
+/** What the last bar is cut into: the fraction's denominator, tenths for a decimal, 1 for a whole number or 2.0. */
+export const cutFor = (n: Num) => (!n.numerator ? 1 : n.form === 'decimal' ? 10 : n.denominator)
 
 /** The number's digits after the point: 2.305 → [3, 0, 5]. */
 export const digits = (n: Num) =>
@@ -344,8 +439,8 @@ export const subCutRight = (build: Build, level: number) => build.subs[level]?.d
 export const subShadeRight = (n: Num, build: Build, level: number) =>
   subCutRight(build, level) && build.subs[level].shade === digits(n)[level + 1]
 
-/** The decimal steps a number needs: 2 for hundredths, 4 with thousandths too. */
-export const extraDecimalLevels = (n: Num) => Math.max(0, n.places - 1)
+/** The decimal steps a number needs: 2 for hundredths, 4 with thousandths too. 2.0 is built like 2. */
+export const extraDecimalLevels = (n: Num) => (n.numerator ? Math.max(0, n.places - 1) : 0)
 
 /** The words a student sees for strips: "thirds", "a third", "tenths"; "wholes" for 1. */
 export const FRACTION_WORDS: Record<number, [string, string]> = {

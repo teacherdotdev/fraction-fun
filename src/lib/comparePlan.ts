@@ -13,6 +13,7 @@ import {
   MAX_VALUE,
   MIN_VALUE,
   plainNumber,
+  writeRow,
   valueOf,
   type CompareRow,
   type Form,
@@ -299,7 +300,7 @@ export function makeCompareRows(plan: ComparePlan, count: number, random: () => 
   const pool = sources(from)
 
   const make = (): CompareRow => {
-    if (!chosen) return { numbers: makeNumbers(from, pool, size, random).map(plainNumber) }
+    if (!chosen) return writeRow(makeNumbers(from, pool, size, random))
     let best: { nums: Num[]; pairs: [number, number][]; score: number } | null = null
     // Numbers whose types can't make enough of the comparisons asked for are drawn again.
     for (let tries = 0; tries < 40; tries++) {
@@ -312,14 +313,14 @@ export function makeCompareRows(plan: ComparePlan, count: number, random: () => 
       if (pairs.length === want && covered === Math.min(nums.length, want * 2)) break
     }
     const { nums, pairs } = best!
-    return { numbers: nums.map(plainNumber), pairs: pairs.length ? pairs : coveringPairs(nums.length, random) }
+    return writeRow(nums, pairs.length ? pairs : coveringPairs(nums.length, random))
   }
 
   const rows: CompareRow[] = []
   for (let i = 0; i < count; i++) {
     let row = make()
     // Try a few times for a problem not made yet in this set.
-    for (let tries = 0; tries < 10 && rows.some((r) => r.numbers.join() === row.numbers.join()); tries++) row = make()
+    for (let tries = 0; tries < 10 && rows.some((r) => r.text === row.text); tries++) row = make()
     rows.push(row)
   }
   return rows

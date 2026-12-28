@@ -72,7 +72,8 @@ export type Segment = { text: string; lit?: boolean }
 
 /** The part a step builds, for a decimal; null for any other number or step. */
 export function decimalPart(num: Num, step: CompareStep, build: Build): DecimalPart | null {
-  if (num.form !== 'decimal') return null
+  // 2.0 has no tenths to build, so it's built like 2.
+  if (num.form !== 'decimal' || !num.numerator) return null
   if (step.kind === 'bars') return num.whole > 0 && build.bars.length < num.whole ? 'whole' : 0
   if (step.kind === 'shade') return 0
   if (step.kind === 'subCut' || step.kind === 'subShade') return step.level + 1
@@ -141,7 +142,7 @@ export function showPrompt(num: Num, step: CompareStep, build: Build): Segment[]
 
 /** After a decimal's place is shaded right: "0.9 shaded!" */
 export function shadedBeat(num: Num, step: CompareStep): string | null {
-  if (num.form !== 'decimal') return null
+  if (num.form !== 'decimal' || !num.numerator) return null
   if (step.kind === 'shade') return `${runningDecimal(num, 1)} shaded!`
   if (step.kind === 'subShade') return `${runningDecimal(num, step.level + 2)} shaded!`
   return null
@@ -219,7 +220,7 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
     }
     case 'shade': {
       const strips = ctx.build ? stripsToShade(num, ctx.build.bars) : 0
-      if (num.form === 'decimal') {
+      if (num.form === 'decimal' && num.numerator) {
         const tenths = digits(num)[0]
         return say([
           num.whole

@@ -13,7 +13,7 @@ import { seeded } from './random'
 import { isValidProblem, modeFromParams, problemFromParams, type Mode, type Problem } from './problem'
 import { DEFAULT_COLORS, isColor, parseRow, type Colors, type Product, type ProductRow } from './product'
 import { parseDivisionRow, type Division, type DivisionRow } from './division'
-import { parseCompareRow, rowNumbers, rowPairs, type CompareRow, type Comparing } from './compare'
+import { parseCompareRow, parseNumber, writeRow, type CompareRow, type Comparing, type Num } from './compare'
 import {
   comparePlanFits,
   DEFAULT_COMPARE_PLAN,
@@ -87,11 +87,11 @@ export type DivisionActivity = Shared & {
 /** A Comparing numbers activity. */
 export type CompareActivity = Shared & {
   kind: 'comparing'
-  /** Each problem's numbers as written ("2/3", "-1 1/2", "0.25"); a row may not parse yet while it's typed. */
+  /** Each problem as written ("1/2 < 0.75, -1 1/2"); a row may not parse yet while it's typed. */
   problems: CompareRow[]
   /** Strip labels: off to start with. */
   labels: boolean
-  /** Compare numbers: random pairs covering each problem's numbers. On to start with; off, students only build and plot. */
+  /** Compare numbers: the comparisons a problem is written with, or random ones covering its numbers. On to start with; off, students only build and plot. */
   compare: boolean
   plan: ComparePlan
 }
@@ -160,12 +160,12 @@ export function isProblem(activity: Activity, index: number): boolean {
 }
 
 /**
- * True when the activity can have a student link: every problem is a real one or, with
- * Randomize per student, the settings can make some.
+ * True when the activity can have a student link: a problem in it is a real one, as students
+ * skip any that aren't, or, with Randomize per student, the settings can make some.
  */
 export const isReady = (activity: Activity) =>
   activity.problems.length > 0 &&
-  (activity.perStudent ? fits(activity) : activity.problems.every((_, i) => isProblem(activity, i)))
+  (activity.perStudent ? fits(activity) : activity.problems.some((_, i) => isProblem(activity, i)))
 
 /** True when the activity's settings allow at least one problem. */
 export const fits = (activity: Activity) =>
@@ -187,7 +187,7 @@ export function madeProblems(activity: Activity, count: number, random: () => nu
 
 /** A row with nothing typed in it yet. */
 function blankProblem(activity: Activity): Activity['problems'][number] {
-  if (activity.kind === 'comparing') return { numbers: [''] }
+  if (activity.kind === 'comparing') return { text: '' }
   if (activity.kind === 'fractionOfWhole') return { numerator: NaN, denominator: NaN, whole: NaN }
   return { a: '', b: '' }
 }
@@ -240,9 +240,10 @@ export function studentProblems(
     const fresh = makeProductRows(activity.plan, size, random).map(parseRow).filter((p): p is Product => p !== null)
     return fresh.length ? fresh : own
   }
-  if (!activity.perStudent) return activity.problems
+  const own = activity.problems.filter(isValidProblem)
+  if (!activity.perStudent) return own
   const fresh = makeProblems(activity.plan, size, random)
-  return fresh.length ? fresh : activity.problems
+  return fresh.length ? fresh : own
 }
 
 // ——— the compact form ———
@@ -259,9 +260,9 @@ export type StoredActivity = {
    * The problems. Fraction of a whole: [numerator, denominator, whole], null for a number
    * not typed yet. Multiplying fractions: the two factors as written, ["2 1/3", "3/4"].
    * Dividing fractions: the dividend and divisor as written, ["1 1/2", "3/4"].
-   * Comparing numbers: the numbers as written, [["1/4", "2/3", "0.5"]], then the pairs
-   * to compare if its settings chose them, "01,12". Older links may carry pairs written
-   * another way; those are ignored.
+   * Comparing numbers: the problem as written, ["1/4 < 2/3, 0.5"]. Older links have its
+   * numbers, [["1/4", "2/3", "0.5"]], then the pairs to compare if its settings chose
+   * them, "01,12"; pairs written another way are ignored.
    */
   p: unknown[][]
   /** Fraction of a whole's item, or "mixed"; a donut when it's missing. */
@@ -292,10 +293,7 @@ export function toStored(activity: Activity): StoredActivity {
   const letter = KIND_LETTERS[activity.kind]
   if (letter) stored.t = letter
   if (activity.kind === 'comparing') {
-    stored.p = activity.problems.map((row) => {
-      const pairs = rowPairs(row)
-      return pairs ? [rowNumbers(row), pairs.map((pair) => pair.join('')).join()] : [rowNumbers(row)]
-    })
+    stored.p = activity.problems.map(({ text }) => [text.trim()])
     stored.g = storeComparePlan(activity.plan)
     if (activity.labels !== DEFAULT_LABELS.comparing) stored.s = activity.labels ? 1 : 0
     if (!activity.compare) stored.q = 0
@@ -320,6 +318,18 @@ export function toStored(activity: Activity): StoredActivity {
   return stored
 }
 
+/** A Comparing numbers problem from before it was kept as written: its numbers, and the pairs to compare. */
+function olderRow(written: unknown, pairs: unknown): CompareRow {
+  const texts = (Array.isArray(written) ? written : []).filter((n) => typeof n === 'string' && n.trim()).slice(0, 4) as string[]
+  const numbers = texts.map(parseNumber)
+  if (typeof pairs !== 'string' || !/^\d\d(,\d\d)*$/.test(pairs) || numbers.includes(null)) return { text: texts.join(', ') }
+  const asked = pairs
+    .split(',')
+    .map(([a, b]) => [Number(a), Number(b)] as [number, number])
+    .filter(([a, b]) => a < b && b < numbers.length)
+  return writeRow(numbers as Num[], asked)
+}
+
 /**
  * An activity read back from storage or a link, or null if it doesn't make sense. A
  * student's copy keeps only real problems; the teacher's keeps rows still being typed.
@@ -342,12 +352,7 @@ export function fromStored(data: unknown, { forStudent = false } = {}): Activity
   if (kindName === 'comparing') {
     const compare = d.q !== 0
     const problems: CompareRow[] = rows
-      .map(([numbers, pairs]) => ({
-        numbers: (Array.isArray(numbers) ? numbers : []).map((n) => (typeof n === 'string' ? n : '')).slice(0, 4),
-        ...(typeof pairs === 'string' && /^\d\d(,\d\d)*$/.test(pairs)
-          ? { pairs: pairs.split(',').map(([a, b]) => [Number(a), Number(b)] as [number, number]) }
-          : {}),
-      }))
+      .map(([written, pairs]) => (typeof written === 'string' ? { text: written } : olderRow(written, pairs)))
       .filter((row) => !forStudent || parseCompareRow(row, compare) !== null)
       .slice(0, MAX_PROBLEMS)
     if (forStudent && !problems.length) return null
@@ -414,14 +419,16 @@ export function fromStored(data: unknown, { forStudent = false } = {}): Activity
 /**
  * The student link's copy. The plan is only in it when each student gets their own
  * problems; the problems then only say how many, so they're made ones, and a row the
- * teacher hasn't finished typing doesn't cost students a problem.
+ * teacher hasn't finished typing doesn't cost students a problem. Otherwise a row that isn't
+ * a problem is left out.
  */
 function forLink(activity: Activity): StoredActivity {
   if (activity.perStudent) {
     const problems = madeProblems(activity, activity.problems.length, seeded(1))
     return toStored(problems.length ? ({ ...activity, problems } as Activity) : activity)
   }
-  const stored = toStored(activity)
+  const problems = (activity.problems as unknown[]).filter((_, i) => isProblem(activity, i))
+  const stored = toStored({ ...activity, problems } as Activity)
   delete stored.g
   return stored
 }
