@@ -1303,8 +1303,9 @@
     gap: 12px;
   }
 
-  /* Stays put as the settings under it scroll. */
+  /* Stays put as the settings under it scroll. Its line goes a little past them on each side. */
   .make-head {
+    --past: 16px;
     position: sticky;
     top: 0;
     z-index: 1;
@@ -1313,16 +1314,18 @@
     justify-content: space-between;
     gap: 8px;
     box-sizing: border-box;
-    min-height: 66px;
-    margin: 0 -10px -8px 0;
-    padding: 20px 0 8px;
+    min-height: 74px;
+    margin: 0 calc(-1 * var(--past)) 4px;
+    padding: 20px calc(var(--past) - 10px) 14px var(--past);
+    border-bottom: 2px solid #2b2b3a0f;
     background: #fffdf9;
   }
 
   .inside .make-head {
+    --past: 8px;
     position: static;
-    min-height: 56px;
-    padding-top: 10px;
+    min-height: 62px;
+    padding: 10px 0 12px var(--past);
     background: none;
   }
 
@@ -2051,6 +2054,10 @@
   @media (max-width: 1260px) {
     .drawer .make {
       padding-inline: 24px;
+    }
+
+    .drawer .make-head {
+      --past: 12px;
     }
 
     .drawer .form-head,
