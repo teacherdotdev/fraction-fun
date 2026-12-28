@@ -31,7 +31,7 @@ An activity's problems, worked one after another in order, with "Problem 3 of 5"
 _Avoid_: Practice set (Digit Drills' word, which keeps a score), quiz, round
 
 **Summary**:
-The left side of the editor, in two parts: **Activity instructions**, the steps of a problem in a few words with a small picture each; and **Activity settings**, each of the settings as a sentence with an icon, with an **Edit** button beside the title. The problem set moves over it while the Add bulk panel is open.
+The right side of the editor, in two parts: **Activity instructions**, the steps of a problem in a few words with a small picture each; and **Activity settings**, each of the settings as a sentence with an icon, with an **Edit** button beside the title.
 _Avoid_: Overview, stats
 
 **Activity settings**:
@@ -39,7 +39,7 @@ The settings in the pop-up the summary's **Edit** button opens, for the whole ac
 _Avoid_: Settings (on its own, that's the site's backup page), options
 
 **Add bulk**:
-The button under the problems, and the panel it slides in from the right (titled "Add problems"): how many to add, then the randomization settings. The problems it would add show highlighted at the end of the problem set and change with the settings; **Insert** puts them in the set and closes the panel, and closing it any other way leaves the set as it was. So one set can be built from several goes with different settings. **Write your own**, after the last problem, adds one to type over, and **Clear**, over the problems, takes them all out.
+The button under the problems, and the panel it slides in from the left (titled "Add problems"): how many to add, then the randomization settings. The problems it would add show highlighted at the end of the problem set and change with the settings; the button itself turns into **Insert**, which puts them in the set and closes the panel; **Cancel** leaves the set as it was. So one set can be built from several goes with different settings. **Write your own**, after the last problem, adds one to type over, and **Clear**, over the problems, takes them all out.
 _Avoid_: New problems, generate, replace
 
 **Import**:

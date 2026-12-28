@@ -1,7 +1,7 @@
 <script lang="ts">
   // The editor: a bar across the top (back, the title, sharing), a summary of the activity on
-  // the left, and its problems on a sheet in the middle. Add bulk slides a panel in from
-  // the right, and the sheet moves over the summary to make room: the panel's settings make
+  // the right, and its problems on a sheet in the middle. Add bulk slides a panel in from
+  // the left and turns into Insert where it is: the panel's settings make
   // problems, which show in the sheet, highlighted, and only
   // join the set when they're inserted. With Randomize per student on, the same panel holds
   // the settings every student's problems are made from, and the sheet shows an example of
@@ -132,7 +132,7 @@
   /** How many problems to add at once. */
   let addCount = $state(SET_SIZE)
 
-  /** The panel at the right of the window: Add problems, or the randomization settings. */
+  /** The panel at the left of the window: Add problems, or the randomization settings. */
   let panelOpen = $state(untrack(() => !!activity?.perStudent))
   let panelButton: HTMLButtonElement | undefined = $state()
   let scroller: HTMLElement | undefined = $state()
@@ -160,8 +160,12 @@
     panelOpen = true
     importNote = ''
     if (!activity?.perStudent) await preview()
-    // Under the sheet it slides open first, or there's nothing to scroll to yet.
-    if (narrow.current) setTimeout(() => document.querySelector('.make')?.scrollIntoView(), slideTime() + 20)
+    // Under the sheet it slides open first, or there's nothing to scroll to yet. Beside it,
+    // the sheet is narrower afterwards, and its rows may be taller.
+    setTimeout(() => {
+      if (narrow.current) document.querySelector('.make')?.scrollIntoView()
+      else if (made.length && !activity?.perStudent) scroller?.scrollTo({ top: scroller.scrollHeight })
+    }, slideTime() + 90)
   }
 
   /** Closing it leaves the set as it was: problems not inserted are gone. */
@@ -243,7 +247,7 @@
   }
 
   /** No room for the panel beside the sheet. The same width as in the styles. */
-  const narrow = new MediaQuery('max-width: 1100px')
+  const narrow = new MediaQuery('max-width: 1180px')
 
   /** How long settings take to open under their switch: at once with reduced motion. */
   const slideTime = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
@@ -952,10 +956,6 @@
         <button type="button" class="btn-ghost" onclick={remake}>Show another</button>
       {:else}
         <button type="button" class="btn-ghost" onclick={preview}>Try others</button>
-        <!-- The count stays put while the panel slides away. -->
-        <button type="button" class="btn-primary" disabled={!made.length} onclick={insert}>
-          Insert {made.length || addCount} problem{(made.length || addCount) === 1 ? '' : 's'}
-        </button>
       {/if}
     </div>
   {/if}
@@ -1014,7 +1014,7 @@
     {/snippet}
 
     <div class="work" class:open={panelOpen}>
-      <section class="summary" aria-label="About this activity" inert={panelOpen && !narrow.current}>
+      <section class="summary" aria-label="About this activity">
         <div class="summary-part">
           <h2>Activity instructions</h2>
           <StudentSteps {activity} />
@@ -1041,6 +1041,13 @@
         </ul>
         </div>
       </section>
+
+      <!-- Slides in from the window's left edge. The sheet makes room on that side only. -->
+      {#if !narrow.current}
+        <aside class="drawer" aria-labelledby="panel-title" inert={!panelOpen}>
+          <div class="make">{@render randomization()}</div>
+        </aside>
+      {/if}
 
       <section class="card problems" aria-labelledby="problems-title">
         <div class="sheet-head">
@@ -1258,34 +1265,43 @@
               Randomization settings
             </button>
           {:else}
+            {#if panelOpen}
+              <p role="status">{importNote}</p>
+              <button type="button" class="btn-ghost" onclick={closePanel}>Cancel</button>
+            {:else}
+              <button type="button" class="btn-ghost" disabled={!room} aria-haspopup="dialog" onclick={() => (showImport = true)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"
+                  ><path d="M12 13v8M8 17l4-4 4 4M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" /></svg
+                >
+                Import
+              </button>
+              <p role="status">{importNote || `or paste problems, one per line, like ${IMPORT_EXAMPLES[activity.kind]}`}</p>
+            {/if}
+            <!--
+              One button that turns from Add bulk into Insert, so the mouse can stay where it is.
+              A double click only opens the panel.
+            -->
             <button
               type="button"
               class="btn-primary"
-              aria-expanded={panelOpen}
-              disabled={!room}
+              disabled={panelOpen ? !made.length : !room}
               bind:this={panelButton}
-              onclick={() => (panelOpen ? closePanel() : openPanel())}
+              onclick={(event) => {
+                if (event.detail > 1) return
+                if (panelOpen) insert()
+                else openPanel()
+              }}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-              Add bulk
+              {#if panelOpen}
+                Insert {made.length || addCount} problem{(made.length || addCount) === 1 ? '' : 's'}
+              {:else}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                Add bulk
+              {/if}
             </button>
-            <button type="button" class="btn-ghost" disabled={!room} aria-haspopup="dialog" onclick={() => (showImport = true)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"
-                ><path d="M12 13v8M8 17l4-4 4 4M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" /></svg
-              >
-              Import
-            </button>
-            <p role="status">{importNote || `or paste problems, one per line, like ${IMPORT_EXAMPLES[activity.kind]}`}</p>
           {/if}
         </div>
       </section>
-
-      <!-- Slides in from the window's right edge, and the sheet moves over the summary to make room. -->
-      {#if !narrow.current}
-        <aside class="drawer" aria-labelledby="panel-title" inert={!panelOpen}>
-          <div class="make">{@render randomization()}</div>
-        </aside>
-      {/if}
     </div>
 
     <!-- How students work the problems, whatever the problems are. -->
@@ -1555,24 +1571,21 @@
   }
 
   /*
-    The summary and the sheet, in the middle while there's room on both sides. With the panel
-    open the sheet is in the middle of what's left, over the summary, which stays where it was.
+    The sheet in the middle, and the summary to its right. The panel opens on the left, and the
+    sheet's left side moves in as far as it needs: its right side, with Add bulk, stays put.
   */
   .work {
-    /* Narrower where the sheet would have to shrink for it. */
-    --drawer: clamp(364px, 100vw - 868px, 440px);
+    --drawer: clamp(364px, 28vw, 440px);
+    --right: max(296px, (100vw - 780px) / 2);
+    --left: max(28px, 100vw - 780px - var(--right));
     display: grid;
-    grid-template-columns: minmax(296px, 1fr) minmax(0, 780px) minmax(28px, 1fr);
+    grid-template-columns: var(--left) minmax(0, 1fr) var(--right);
     align-items: start;
-    transition:
-      grid-template-columns 0.25s ease-out,
-      padding-right 0.25s ease-out;
+    transition: grid-template-columns 0.25s ease-out;
   }
 
   .work.open {
-    /* Clear of the help button, in the window's corner. */
-    grid-template-columns: minmax(60px, 1fr) minmax(0, 780px) minmax(28px, 1fr);
-    padding-right: var(--drawer);
+    grid-template-columns: max(var(--left), var(--drawer) + 28px) minmax(0, 1fr) var(--right);
   }
 
   .work > * {
@@ -1581,30 +1594,18 @@
 
   .problems {
     grid-column: 2;
-    z-index: 1;
   }
 
   .summary {
     display: grid;
     gap: 16px;
-    grid-column: 1;
-    /* Up against the sheet as it is with the panel closed. */
-    margin-left: max(0px, (100vw - 780px) / 2 - 296px);
+    grid-column: 3;
     justify-items: start;
     box-sizing: border-box;
     width: 296px;
     max-height: calc(100dvh - 64px - 60px);
     padding: 44px 20px 12px 28px;
     overflow-y: auto;
-    transition:
-      opacity 0.2s,
-      visibility 0.2s;
-  }
-
-  /* Out of sight once the sheet is over it, which can leave some of it showing. */
-  .open .summary {
-    opacity: 0;
-    visibility: hidden;
   }
 
   .summary h2 {
@@ -1697,13 +1698,13 @@
   .drawer {
     position: fixed;
     top: 64px;
-    right: 0;
     bottom: 0;
-    z-index: 2;
+    left: 0;
+    z-index: 1;
     display: flex;
     background: #fffdf9;
     visibility: hidden;
-    transform: translateX(100%);
+    transform: translateX(-100%);
     transition:
       transform 0.25s ease-out,
       visibility 0.25s;
@@ -1721,7 +1722,7 @@
     flex-direction: column;
     width: var(--drawer);
     padding: 0 32px;
-    border-left: 1px solid #2b2b3a1f;
+    border-right: 1px solid #2b2b3a1f;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -1739,7 +1740,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     .work,
-    .summary,
     .drawer {
       transition: none;
     }
@@ -1766,10 +1766,11 @@
     margin-left: auto;
   }
 
-  /* Under them: the ways to add several at once. */
+  /* Under them: the ways to add several at once. Add bulk, and Insert in its place, are always at the right end. */
   .sheet-foot {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 10px;
     margin: 0 -28px;
     padding: 14px 28px;
@@ -1777,6 +1778,7 @@
   }
 
   .sheet-foot p {
+    flex: 1;
     margin: 0 0 0 4px;
     color: var(--ink-soft);
     font: 500 15px/1.35 var(--font-text);
@@ -1838,6 +1840,11 @@
   .make-foot .help,
   .make-foot :global(.note) {
     flex: 1;
+  }
+
+  /* Clear of the help button, in the window's corner. */
+  .drawer .make-foot .help {
+    margin-left: 32px;
   }
 
   .inside .make-foot {
@@ -2158,11 +2165,10 @@
   }
 
   /* No room for three columns: the summary, the sheet and its panel go one under another, and the page scrolls. */
-  @media (max-width: 1100px) {
+  @media (max-width: 1180px) {
     .work,
     .work.open {
       grid-template-columns: minmax(0, 1fr);
-      padding-right: 0;
       transition: none;
     }
 
@@ -2171,14 +2177,8 @@
       grid-column: 1;
     }
 
-    .open .summary {
-      opacity: 1;
-      visibility: visible;
-    }
-
     .summary {
       justify-self: stretch;
-      margin-left: 0;
       width: auto;
       max-height: none;
       padding: 24px 20px 0;
@@ -2894,6 +2894,20 @@
   @container (max-width: 500px) {
     .sheet-foot {
       flex-wrap: wrap;
+    }
+
+    .sheet-foot p {
+      order: 1;
+      flex-basis: 100%;
+      margin: 0;
+    }
+
+    .sheet-foot > button:has(+ p) {
+      margin-right: auto;
+    }
+
+    .sheet-foot p:empty {
+      display: none;
     }
 
     .sentence {
