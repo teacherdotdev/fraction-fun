@@ -140,7 +140,7 @@
     askEdit = false
   }
 
-  /** One problem fewer for each student. */
+  /** One problem fewer, off the end. */
   function removeLast() {
     if (!activity || activity.problems.length <= 1) return
     activity.problems.pop()
@@ -349,11 +349,16 @@
 
   let rows: HTMLOListElement | undefined = $state()
 
-  async function add() {
+  /** One problem more, made from the settings, so there's nothing by hand to lose until it's typed over. */
+  function addLast() {
     if (!activity || activity.problems.length >= MAX_PROBLEMS) return
-    // Made from the settings, so there's nothing by hand to lose until it's typed over.
     addProblems(activity, 1)
     save()
+  }
+
+  /** Add a problem: one more, ready to type over. */
+  async function add() {
+    addLast()
     await tick()
     rows?.querySelector<HTMLInputElement>('li:last-of-type input')?.focus()
   }
@@ -563,6 +568,21 @@
           activity.perStudent,
           setPerStudent,
         )}
+        <div class="range-row" role="group" aria-label="Problems per student">
+          <span class="setting-text">
+            <span class="setting-name">Problems per student</span>
+            <span class="short">1 to {MAX_PROBLEMS}</span>
+          </span>
+          <span class="stepper">
+            <button type="button" aria-label="One fewer" disabled={activity.problems.length <= 1} onclick={removeLast}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
+            </button>
+            <strong aria-live="polite">{activity.problems.length}</strong>
+            <button type="button" aria-label="One more" disabled={activity.problems.length >= MAX_PROBLEMS} onclick={addLast}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
+            </button>
+          </span>
+        </div>
         <!-- Off, everyone gets the problems listed, so what makes new ones stays out of the way. -->
         {#if activity.perStudent}
           <div class="randomization" transition:slide={{ duration: slideTime() }}>
@@ -858,32 +878,11 @@
           {/if}
         </ol>
         </div>
-        {#if activity.perStudent}
-          <div class="per-student" role="group" aria-label="Problems per student">
-            <button type="button" aria-label="One fewer" disabled={activity.problems.length <= 1} onclick={removeLast}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
-            </button>
-            <span aria-live="polite"
-              ><strong>{activity.problems.length}</strong>
-              {activity.problems.length === 1 ? 'problem' : 'problems'} per student</span
-            >
-            <button type="button" aria-label="One more" disabled={activity.problems.length >= MAX_PROBLEMS} onclick={add}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
-            </button>
-          </div>
-        {:else}
-          {#if activity.problems.length < MAX_PROBLEMS}
-            <button type="button" class="add" onclick={add}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-              Add a problem
-            </button>
-          {/if}
-          <p class="total">
-            {activity.problems.length}
-            {activity.problems.length === 1 ? 'problem' : 'problems'}{activity.problems.length >= MAX_PROBLEMS
-              ? ', the most an activity can have'
-              : ''}
-          </p>
+        {#if !activity.perStudent && activity.problems.length < MAX_PROBLEMS}
+          <button type="button" class="add" onclick={add}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            Add a problem
+          </button>
         {/if}
       </section>
 
@@ -1214,13 +1213,6 @@
     flex: none;
   }
 
-  /* How many problems there are, at the foot of the sheet however few or many. */
-  .total {
-    margin: auto 0 0;
-    color: var(--ink-soft);
-    font: 500 13px/1.3 var(--font-text);
-  }
-
   /* While each student gets their own, the problems are only an example. */
   .example {
     display: flex;
@@ -1248,15 +1240,20 @@
     filter: grayscale(1);
   }
 
-  .per-student {
-    align-self: start;
+  .stepper {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font: 500 15px/1.3 var(--font-text);
+    gap: 4px;
   }
 
-  .per-student button {
+  .stepper strong {
+    min-width: 30px;
+    text-align: center;
+    font: 700 17px/1 var(--font);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stepper button {
     display: grid;
     place-items: center;
     width: 36px;
@@ -1268,17 +1265,17 @@
     color: var(--ink);
   }
 
-  .per-student button:hover:not(:disabled) {
+  .stepper button:hover:not(:disabled) {
     border-color: var(--go);
     color: var(--go);
   }
 
-  .per-student button:disabled {
+  .stepper button:disabled {
     opacity: 0.35;
     cursor: not-allowed;
   }
 
-  .per-student svg {
+  .stepper svg {
     width: 18px;
     height: 18px;
     fill: none;
