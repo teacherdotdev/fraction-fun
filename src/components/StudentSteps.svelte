@@ -57,10 +57,6 @@
   <rect class="edge" {x} {y} {width} {height} rx="1.5" />
 {/snippet}
 
-{#snippet line()}
-  <path d="M3 30H53M6 26.5V33.5M50 26.5V33.5" />
-{/snippet}
-
 {#snippet picture(name: StepPicture)}
   <svg viewBox="0 0 56 40" aria-hidden="true">
     {#if name === 'cutFood'}
@@ -97,15 +93,9 @@
       <path class="arrow" d="M5.5 21v3.5H38.5V21" />
       <rect class="spot" x="40" y="5" width="12" height="12" />
       <text class="accent" x="46" y="32">?</text>
-    {:else if name === 'cutWholes'}
-      {@render line()}
-      {@render bar(6, 9, 44, 4, 0)}
-    {:else if name === 'shadeToDot'}
-      {@render line()}
-      {@render bar(6, 6, 44, 4, 3)}
-      <path class="guide" d="M39 6V30" />
-      <circle class="dot" cx="39" cy="30" r="3.6" />
-    {:else if name === 'nameDot'}
+    {:else if name === 'buildNumber'}
+      {@render bar(4, 12, 48, 4, 3, 16)}
+    {:else if name === 'graphNumber'}
       <path d="M3 10H53M6 6.5V13.5M50 6.5V13.5" />
       <circle class="dot" cx="39" cy="10" r="3.6" />
       <rect class="box" x="26" y="19" width="26" height="17" rx="4" />
@@ -172,8 +162,7 @@
     stroke-linecap: butt;
   }
 
-  .arrow,
-  .guide {
+  .arrow {
     stroke: var(--accent);
     stroke-width: 1.8;
   }

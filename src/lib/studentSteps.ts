@@ -7,7 +7,7 @@ export type StepPicture =
   | 'cutFood' | 'shareToppings' | 'countGroup' | 'pickGroups'
   | 'shadeSquare' | 'shadeOverlay' | 'slide' | 'countCells'
   | 'buildDividend' | 'cutStrips' | 'makeGroups' | 'leftover'
-  | 'cutWholes' | 'shadeToDot' | 'nameDot' | 'compare'
+  | 'buildNumber' | 'graphNumber' | 'compare'
 
 export type StudentStep = { picture: StepPicture; text: string }
 
@@ -42,11 +42,10 @@ export function studentSteps(activity: Activity): StudentStep[] {
       ]
     case 'comparing':
       return [
-        { picture: 'cutWholes', text: 'Add wholes and cut the last one into strips.' },
-        { picture: 'shadeToDot', text: 'Shade up to the number to put its dot on the line.' },
-        { picture: 'nameDot', text: 'Type the dot’s number, then start the next one.' },
+        { picture: 'buildNumber', text: 'Build the number with the bar model.' },
+        { picture: 'graphNumber', text: 'Graph it on a number line.' },
         ...(activity.compare
-          ? [{ picture: 'compare' as const, text: 'Compare pairs of numbers with <, = or >.' }]
+          ? [{ picture: 'compare' as const, text: 'Compare the numbers with the number line.' }]
           : []),
       ]
   }
