@@ -1,7 +1,7 @@
 <script lang="ts">
   // The editor: a bar across the top (back, the title, the activity settings, sharing) over
   // the problem set, on a sheet in the middle. Turning on Randomize per student, at the top
-  // of the sheet, slides the randomization settings out beside it. While it's on the problems
+  // of the sheet, slides the randomization settings out of its right side. While it's on the problems
   // are only an example, so they're gray, and editing one offers to turn it off.
   // Every change is saved as it happens. Changing a randomization setting or
   // pressing New problems makes a new set, asking first if the problems were edited by
@@ -662,16 +662,8 @@
       </header>
     {/snippet}
 
-    <div class="layout" class:open={activity.perStudent}>
-      <!-- Slides out from the window's edge while Randomize per student is on, and the sheet
-           moves over to stay in the middle of the room that's left. -->
-      {#if !narrow.current}
-        <aside class="make-slot" aria-labelledby="randomization-title" inert={!activity.perStudent}>
-          <div class="make">{@render randomization()}</div>
-        </aside>
-      {/if}
-
-      <section class="card problems" aria-labelledby="problems-title">
+    <div class="card sheet" class:open={activity.perStudent}>
+      <section class="problems" aria-labelledby="problems-title">
         <div class="sheet-head">
           <h2 id="problems-title">Problem Set</h2>
           <button type="button" class="btn-ghost" onclick={() => replacing(() => remake())}>
@@ -943,6 +935,13 @@
         </div>
       </section>
 
+      <!-- Slides out of the sheet's right side while Randomize per student is on. -->
+      {#if !narrow.current}
+        <aside class="drawer" aria-labelledby="randomization-title" inert={!activity.perStudent}>
+          <div class="make">{@render randomization()}</div>
+        </aside>
+      {/if}
+
     </div>
 
     <!-- How students work the problems, whatever the problems are. -->
@@ -1199,15 +1198,27 @@
     font: 400 14px/1.45 var(--font-text);
   }
 
-  .layout {
+  /* The problem set, in the middle of the window and as tall as it leaves room for. With
+     the drawer out it's wider by the drawer, so both stay in the middle together. */
+  .sheet {
+    --drawer: 364px;
     display: grid;
-    grid-template-columns: 0px minmax(0, 1fr);
-    align-items: start;
-    transition: grid-template-columns 0.25s ease-out;
+    grid-template-columns: minmax(0, 1fr) 0px;
+    grid-template-rows: minmax(0, 1fr);
+    box-sizing: border-box;
+    width: min(780px, 100% - 56px);
+    height: max(320px, 100dvh - 64px - 56px);
+    margin: 28px auto;
+    overflow: hidden;
+    box-shadow: 0 16px 44px #2b2b3a0f;
+    transition:
+      width 0.25s ease-out,
+      grid-template-columns 0.25s ease-out;
   }
 
-  .layout.open {
-    grid-template-columns: 338px minmax(0, 1fr);
+  .sheet.open {
+    grid-template-columns: minmax(0, 1fr) var(--drawer);
+    width: min(780px + var(--drawer), 100% - 56px);
   }
 
   .make,
@@ -1218,46 +1229,42 @@
     align-content: start;
   }
 
-  /* As wide as its column is so far, showing the settings' right side first. */
-  .make-slot {
+  /* As wide as it's out so far, its right side first, as if it had been under the sheet. */
+  .drawer {
     min-width: 0;
     display: flex;
     justify-content: flex-end;
     overflow: hidden;
+    background: #fffaf1;
+    box-shadow: inset 1px 0 #2b2b3a1f;
     visibility: hidden;
     transition: visibility 0.25s;
   }
 
-  .open .make-slot {
+  .open .drawer {
     visibility: visible;
   }
 
-  /* Scrolls on its own, and stops short of the window's foot, where the help button is. */
   .make {
     flex: none;
     box-sizing: border-box;
-    width: 338px;
-    max-height: calc(100dvh - 64px - 60px);
-    padding: 28px 4px 28px 28px;
+    width: var(--drawer);
+    padding: 28px 24px;
     overflow-y: auto;
     overscroll-behavior: contain;
-    /* Fades out at its foot, so a setting is never cut off hard. */
-    mask-image: linear-gradient(to top, transparent, #000 28px);
   }
 
   .make.inside {
     width: auto;
-    max-height: none;
     padding: 16px;
     overflow: visible;
     border-radius: 10px;
     background: var(--bg);
-    mask-image: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .layout,
-    .make-slot {
+    .sheet,
+    .drawer {
       transition: none;
     }
   }
@@ -1287,19 +1294,14 @@
     gap: 2px;
   }
 
-  /* The sheet: the problems, in the middle of the room there is. It's as
-     tall as the window leaves room for, and the problems scroll inside it. */
+  /* The problems scroll under the title and switch. */
   .problems {
     container-type: inline-size;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    width: min(780px, 100% - 56px);
-    height: max(320px, 100dvh - 64px - 56px);
-    margin: 28px auto;
+    min-height: 0;
     padding: 28px 28px 0;
-    overflow: hidden;
-    box-shadow: 0 16px 44px #2b2b3a0f;
   }
 
   .problems > :global(*) {
@@ -1411,7 +1413,14 @@
     color: var(--ink);
   }
 
-  /* No room side by side: the settings go above the sheet and scroll with it. */
+  /* The sheet reaches the window's side with the drawer out, so it stops above the help button. */
+  @media (max-width: 1260px) {
+    .sheet {
+      height: max(320px, 100dvh - 64px - 28px - 60px);
+    }
+  }
+
+  /* No room for the drawer: its settings go on the sheet, and the page scrolls. */
   @media (max-width: 900px) {
     .topbar {
       flex-wrap: wrap;
@@ -1428,15 +1437,13 @@
       margin-left: auto;
     }
 
-    .layout,
-    .layout.open {
-      grid-template-columns: minmax(0, 1fr);
-      transition: none;
-    }
 
-    .problems {
+    .sheet,
+    .sheet.open {
+      grid-template-columns: minmax(0, 1fr);
       width: calc(100% - 40px);
       height: auto;
+      transition: none;
       margin: 20px 20px 88px;
     }
   }
