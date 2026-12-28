@@ -2154,7 +2154,7 @@
   }
 
   .drawer .form-settings {
-    padding: 4px 16px 16px;
+    padding: 14px 16px;
   }
 
   @media (max-width: 1260px) {
@@ -2218,15 +2218,23 @@
   .form-open {
     display: grid;
     place-items: center;
-    width: 48px;
+    width: 54px;
     padding: 0;
     border: none;
-    border-radius: 10px;
+    border-left: 1px solid #2b2b3a1f;
+    border-radius: 0 10px 10px 0;
     background: none;
     color: var(--ink-soft);
+    cursor: pointer;
+  }
+
+  /* Its settings are under it, so only its top corner is the card's. */
+  .form-open[aria-expanded='true'] {
+    border-radius: 0 10px 0 0;
   }
 
   .form-open:hover {
+    background: #2b2b3a0a;
     color: var(--ink);
   }
 
@@ -2252,7 +2260,8 @@
   }
 
   .form-settings {
-    padding: 4px 12px 12px;
+    padding: 12px;
+    border-top: 1px solid #2b2b3a1f;
   }
 
   /* Room for the ⓘ on a phone. */
