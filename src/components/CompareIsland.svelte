@@ -1,6 +1,6 @@
 <script lang="ts">
   // Comparing numbers' island: the whole problem. Full screen as the problem begins, it's
-  // "Place and compare these numbers" with the numbers centred under it, "1/2, 1.17, 0.2";
+  // "Place and compare these numbers" with the numbers centered under it, "1/2, 1.17, 0.2";
   // pinned top-middle after that, just the numbers. The number being built is lit up,
   // numbers already placed look done, and during a comparison its two numbers are lit.
   // Fractions are stacked, as on paper.
@@ -154,7 +154,7 @@
     top: 150px;
   }
 
-  /* Full screen: the sentence, then the numbers centred under it. */
+  /* Full screen: the sentence, then the numbers centered under it. */
   .full {
     flex-direction: column;
     gap: 0.15em;

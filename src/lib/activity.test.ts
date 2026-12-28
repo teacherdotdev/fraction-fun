@@ -163,7 +163,7 @@ describe('the student link', () => {
 })
 
 describe('old one-problem links', () => {
-  it('are recognised by any of their params', () => {
+  it('are recognized by any of their params', () => {
     expect(isOldLink(params('n=1&d=4&of=20'))).toBe(true)
     expect(isOldLink(params('mode=watch'))).toBe(true)
     expect(isOldLink(params('item=pizza'))).toBe(true)

@@ -262,7 +262,7 @@ The faint fraction inside each strip saying what one strip of that bar is worth 
 _Avoid_: Cell label
 
 **Leftover**:
-The shaded strips that don't fill a whole divisor once every whole one is counted, said as a part of one divisor (2 of the 3 strips a 3/4 needs is 2/3). It's the fraction part of the quotient. The student measures it against a **Group bar**: with everything else faded to grey, they cut the group bar into a group's strips (Leftover cut), then shade as many as are left over (Leftover shade), and the shaded part is the leftover.
+The shaded strips that don't fill a whole divisor once every whole one is counted, said as a part of one divisor (2 of the 3 strips a 3/4 needs is 2/3). It's the fraction part of the quotient. The student measures it against a **Group bar**: with everything else faded to gray, they cut the group bar into a group's strips (Leftover cut), then shade as many as are left over (Leftover shade), and the shaded part is the leftover.
 _Avoid_: Remainder (it reads as the R of whole-number division)
 
 **Group bar**:
@@ -281,7 +281,7 @@ A run of strips side by side together worth one divisor (three fourths, for ÷ 3
 _Avoid_: Group (on its own, in docs: that's Fraction of a whole's), bracket, set
 
 **Group being made**:
-The strips a student has picked so far towards the next **Divisor group**, counted out of a group's strips as they go (1/3, 2/3, 3/3) under a faint bracket. They pick by tapping strips one by one, tapping a first and a last strip, or dragging; it stays one unbroken run, and never more than a group. Once it holds a whole group's strips, the student presses its bracket to make the group.
+The strips a student has picked so far toward the next **Divisor group**, counted out of a group's strips as they go (1/3, 2/3, 3/3) under a faint bracket. They pick by tapping strips one by one, tapping a first and a last strip, or dragging; it stays one unbroken run, and never more than a group. Once it holds a whole group's strips, the student presses its bracket to make the group.
 _Avoid_: Selection, draft group, pending group
 
 **Unit fractions only** (Dividing fractions setting):
@@ -306,7 +306,7 @@ A dashed outline at Bars, in the margin beside the wholes, that adds a whole on 
 _Avoid_: Ghost, placeholder, Add button (that's Dividing fractions')
 
 **Tick**:
-A mark on the number line. Every whole has a labelled one. Every cut in the wholes shows as an unlabelled tick right below it, as soon as it's made (a decimal's finer ticks too, zoomed in as its cut steps were), and they fade with the bars once the number is named.
+A mark on the number line. Every whole has a labeled one. Every cut in the wholes shows as an unlabeled tick right below it, as soon as it's made (a decimal's finer ticks too, zoomed in as its cut steps were), and they fade with the bars once the number is named.
 _Avoid_: Notch, mark (on its own)
 
 **Dot**:
@@ -338,4 +338,4 @@ For each number in turn: **Question**, **Bars**, **Shade**, then for a decimal *
 
 A **decimal** is built place by place: its wholes, then tenths (Bars and Shade), then hundredths, then thousandths. Each step's prompt names the number so far and lights up just the digit it builds, in the prompt and the island: "Show 2.35. Start with 2 wholes." (the 2 lit), "Cut into tenths to show 0.9.", "Shade 9 tenths: 0.9.", "Cut this tenth into hundredths.", "Shade 5 hundredths: 0.95." After each place is shaded right there's a beat, "0.9 shaded!", before the camera zooms into the next strip. A 0 digit keeps its steps: 0.305 is "Shade 0 hundredths: 0.30.", right with nothing shaded. Hints go digit by digit too ("0.95 has 9 tenths. Shade 9 of them."). Then one **Compare** step for each comparison (none when **Compare numbers** is off), and **Answer**.
 
-The **Island** is the whole problem. Full screen for the first number's Question, it reads "Place and compare these numbers" ("Place these numbers" with **Compare numbers** off) with the numbers centred on a line under it, "1/2, 1.17, 0.2", fractions stacked. Pinned top-middle after that, it shows just the numbers, with muted commas between them. The number being built is lit up with the **island highlight**, numbers already placed look done (muted, with a small tick), and during a comparison its two numbers are lit. The prompt under it says "Show 1/2." from a number's Question (after the first) through its Bars, Shade and any cut and shade steps; Name asks "What number is at the dot?", and each Compare says "Compare 1/4 and 2/3!".
+The **Island** is the whole problem. Full screen for the first number's Question, it reads "Place and compare these numbers" ("Place these numbers" with **Compare numbers** off) with the numbers centered on a line under it, "1/2, 1.17, 0.2", fractions stacked. Pinned top-middle after that, it shows just the numbers, with muted commas between them. The number being built is lit up with the **island highlight**, numbers already placed look done (muted, with a small tick), and during a comparison its two numbers are lit. The prompt under it says "Show 1/2." from a number's Question (after the first) through its Bars, Shade and any cut and shade steps; Name asks "What number is at the dot?", and each Compare says "Compare 1/4 and 2/3!".

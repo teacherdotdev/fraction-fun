@@ -176,7 +176,7 @@ describe('toppings on items without a hole', () => {
       const closest = Math.min(
         ...slots.flatMap((a, i) => slots.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y))),
       )
-      // A clear gap between neighbours, not just touching.
+      // A clear gap between neighbors, not just touching.
       expect(closest).toBeGreaterThan(toppingRadius * 2 + 2)
     }
   })

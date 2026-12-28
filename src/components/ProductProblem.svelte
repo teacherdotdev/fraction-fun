@@ -19,7 +19,7 @@
     productOf,
     roles,
     shades as shadesOf,
-    type Colours,
+    type Colors,
     type Product,
   } from '../lib/product'
   import {
@@ -35,7 +35,7 @@
 
   type Props = {
     problem: Product
-    colours: Colours
+    colors: Colors
     /** Watch mode: no −/+ or taps; each press plays the next step by itself. */
     watch: boolean
     /** This problem's place in the set, from 0, and how many there are. */
@@ -49,8 +49,8 @@
 
   const props: Props = $props()
   // A problem's props don't change: the student page makes a new one for each problem.
-  const { problem, colours, watch, index, total, title = '', onNext } = untrack(() => props)
-  const shades = shadesOf(colours)
+  const { problem, colors, watch, index, total, title = '', onNext } = untrack(() => props)
+  const shades = shadesOf(colors)
   const { card, overlay } = roles(problem)
   const STEPS = stepsFor(problem)
   const CARDS = cardCount(card)
@@ -1073,7 +1073,7 @@
     mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent);
   }
 
-  /* The stage, with the camera's view of it centred: zoom, then look at a point. */
+  /* The stage, with the camera's view of it centered: zoom, then look at a point. */
   .world {
     position: absolute;
     left: 50%;
@@ -1105,7 +1105,7 @@
     transition: opacity 0s var(--delay);
   }
 
-  /* A see-through copy of the overlay: what's under it shows through, mixed with its colour. */
+  /* A see-through copy of the overlay: what's under it shows through, mixed with its color. */
   .copy {
     mix-blend-mode: multiply;
     pointer-events: none;

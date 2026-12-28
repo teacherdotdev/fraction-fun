@@ -2,7 +2,7 @@
 
 fractionfun.org
 
-Fraction practice that a teacher makes as **activities** and shares with students as links, laid out and organised like Digit Drills. There are two kinds of activity. **Fraction of a whole** finds a fraction of a number by cutting a donut (or a pizza, a cookie…) into equal groups and sharing sprinkles onto it. **Multiplying fractions** multiplies two fractions on an area model: shaded cards, a see-through overlay slid onto each, and the cells counted. See `GLOSSARY.md` for the words we use and `docs/adr/` for the decisions behind them (ADR 0003 for the activities).
+Fraction practice that a teacher makes as **activities** and shares with students as links, laid out and organized like Digit Drills. There are two kinds of activity. **Fraction of a whole** finds a fraction of a number by cutting a donut (or a pizza, a cookie…) into equal groups and sharing sprinkles onto it. **Multiplying fractions** multiplies two fractions on an area model: shaded cards, a see-through overlay slid onto each, and the cells counted. See `GLOSSARY.md` for the words we use and `docs/adr/` for the decisions behind them (ADR 0003 for the activities).
 
 ## Pages
 
@@ -69,10 +69,10 @@ npm run check
 npm run build
 ```
 
-Sound effects are all CC0, mostly from Kenney (see `public/sounds/CREDITS.md`). The −/+ notes are synthesised in the browser.
+Sound effects are all CC0, mostly from Kenney (see `public/sounds/CREDITS.md`). The −/+ notes are synthesized in the browser.
 
 Cloudflare Web Analytics loads in production builds, using the fractionfun.org token in `src/main.ts` (or `VITE_CF_BEACON` if set).
 
 ## License
 
-Apache License 2.0. See `LICENSE`. Sound effects keep their own CC0 licences (`public/sounds/CREDITS.md`).
+Apache License 2.0. See `LICENSE`. Sound effects keep their own CC0 licenses (`public/sounds/CREDITS.md`).

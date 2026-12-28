@@ -28,14 +28,14 @@
   import { answerOf, isValidProblem, problemIssues, type Problem, type ProblemField } from '../lib/problem'
   import {
     asMixed,
-    COLOUR_NAMES,
-    COLOURS,
+    COLOR_NAMES,
+    COLORS,
     formatFactor,
     parseRow,
     productIssues,
     productOf,
     shades,
-    type Colour,
+    type Color,
     type ProductRow,
   } from '../lib/product'
   import { PRODUCT_DENOMINATOR_LIMITS, WHOLE_CARD_LIMITS, type ProductPlan } from '../lib/productPlan'
@@ -60,7 +60,7 @@
   const pa = activity?.kind === 'multiplying' ? activity : undefined
   const da = activity?.kind === 'dividing' ? activity : undefined
   const ca = activity?.kind === 'comparing' ? activity : undefined
-  /** The kinds drawn on bars, with a bar colour and strip labels. */
+  /** The kinds drawn on bars, with a bar color and strip labels. */
   const barred = da ?? ca
 
   // ——— saving and the student link ———
@@ -347,26 +347,26 @@
     save()
   }
 
-  function setBarColour(colour: Colour) {
+  function setBarColor(color: Color) {
     if (!barred) return
-    barred.colour = colour
+    barred.color = color
     save()
   }
 
-  function setColour(which: 'card' | 'overlay', colour: Colour) {
+  function setColor(which: 'card' | 'overlay', color: Color) {
     if (!pa) return
-    pa.colours = { ...pa.colours, [which]: colour }
+    pa.colors = { ...pa.colors, [which]: color }
     save()
   }
 
   // A few toppings on each item's picture, so a pizza reads as pepperoni pizza.
-  const COLORS = ['#ff4d4d', '#ffb020', '#ffe14d', '#2fbf71', '#3d8bff', '#9b5cff']
+  const TOPPING_COLORS = ['#ff4d4d', '#ffb020', '#ffe14d', '#2fbf71', '#3d8bff', '#9b5cff']
   const sample: LandedSprinkle[] = Array.from({ length: 8 }, (_, n) => ({
     id: n,
     deal: n,
     group: 0,
     slot: n,
-    color: COLORS[(n * 5) % COLORS.length],
+    color: TOPPING_COLORS[(n * 5) % TOPPING_COLORS.length],
     rotation: (n * 53) % 180,
   }))
 
@@ -519,22 +519,22 @@
           {/if}
         </fieldset>
         {:else if pa}
-          {@const mix = shades(pa.colours)}
+          {@const mix = shades(pa.colors)}
           {#each [['card', 'Square color'], ['overlay', 'Overlay color']] as const as [which, name] (which)}
             <fieldset class="group choice">
               <legend>{name}</legend>
               <div class="swatches">
-                {#each COLOUR_NAMES as colour (colour)}
-                  <label class="swatch" class:on={pa.colours[which] === colour} title={COLOURS[colour].label}>
+                {#each COLOR_NAMES as color (color)}
+                  <label class="swatch" class:on={pa.colors[which] === color} title={COLORS[color].label}>
                     <input
                       type="radio"
                       name={which}
-                      value={colour}
-                      checked={pa.colours[which] === colour}
-                      onchange={() => setColour(which, colour)}
+                      value={color}
+                      checked={pa.colors[which] === color}
+                      onchange={() => setColor(which, color)}
                     />
-                    <span class="chip" style={`background: ${COLOURS[colour].hex}`} aria-hidden="true"></span>
-                    <span class="visually-hidden">{COLOURS[colour].label}</span>
+                    <span class="chip" style={`background: ${COLORS[color].hex}`} aria-hidden="true"></span>
+                    <span class="visually-hidden">{COLORS[color].label}</span>
                   </label>
                 {/each}
               </div>
@@ -555,17 +555,17 @@
           <fieldset class="group choice">
             <legend>Bar color</legend>
             <div class="swatches">
-              {#each COLOUR_NAMES as colour (colour)}
-                <label class="swatch" class:on={barred.colour === colour} title={COLOURS[colour].label}>
+              {#each COLOR_NAMES as color (color)}
+                <label class="swatch" class:on={barred.color === color} title={COLORS[color].label}>
                   <input
                     type="radio"
                     name="bar"
-                    value={colour}
-                    checked={barred.colour === colour}
-                    onchange={() => setBarColour(colour)}
+                    value={color}
+                    checked={barred.color === color}
+                    onchange={() => setBarColor(color)}
                   />
-                  <span class="chip" style={`background: ${COLOURS[colour].hex}`} aria-hidden="true"></span>
-                  <span class="visually-hidden">{COLOURS[colour].label}</span>
+                  <span class="chip" style={`background: ${COLORS[color].hex}`} aria-hidden="true"></span>
+                  <span class="visually-hidden">{COLORS[color].label}</span>
                 </label>
               {/each}
             </div>
@@ -1033,7 +1033,7 @@
                     </span>
                     {#if da}
                       <span class="picture-card" aria-hidden="true">
-                        <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={1} colour={COLOURS[da.colour].hex} /></span>
+                        <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={1} color={COLORS[da.color].hex} /></span>
                         <span class="picture-label">2 ÷ ⅓ = 6</span>
                       </span>
                     {/if}
@@ -1059,7 +1059,7 @@
                         {/if}
                       </span>
                       <span class="picture-card" aria-hidden="true">
-                        <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={2} colour={COLOURS[da.colour].hex} /></span>
+                        <span class="picture"><BarPicture bars={2} strips={3} shaded={6} group={2} color={COLORS[da.color].hex} /></span>
                         <span class="picture-label">2 ÷ ⅔ = 3</span>
                       </span>
                     </label>

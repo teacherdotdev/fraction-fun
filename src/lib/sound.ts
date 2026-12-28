@@ -1,5 +1,5 @@
 // Sound effects: Kenney CC0 clips (see public/sounds/CREDITS.md) plus notes
-// synthesised for the − and + buttons so each press steps up or down in pitch.
+// synthesized for the − and + buttons so each press steps up or down in pitch.
 
 export type Effect =
   | 'whoosh'

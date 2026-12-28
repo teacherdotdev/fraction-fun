@@ -1,7 +1,7 @@
-// The pizza's art, drawn in the same 400×400 box as the donut, centred on (200, 200).
+// The pizza's art, drawn in the same 400×400 box as the donut, centered on (200, 200).
 // Generated once from smooth wobbly circles; see the svg-illustration review.
 
-/** The cheese reaches at least this far from the centre all the way round. */
+/** The cheese reaches at least this far from the center all the way round. */
 export const CHEESE_MIN_RADIUS = 151
 
 /** Melted cheese: a lumpy disc just inside the sauce. */

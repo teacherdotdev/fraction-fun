@@ -16,7 +16,7 @@
     CENTER,
     chopOffset,
     focusOn,
-    groupCentre,
+    groupCenter,
     PEPPERONI_RADIUS,
     SHAPES,
     sprinkleSlots,
@@ -52,10 +52,10 @@
     reappear?: boolean
     /** Zoom in so this group fills the view. */
     focus?: number | null
-    /** Groups drawn in greyscale, sprinkles and all, so colour marks what matters. */
-    greyed?: Set<number>
-    /** Grey the donut itself but keep every sprinkle in colour. */
-    greyArt?: boolean
+    /** Groups drawn in grayscale, sprinkles and all, so color marks what matters. */
+    grayed?: Set<number>
+    /** Gray the donut itself but keep every sprinkle in color. */
+    grayArt?: boolean
     onSprinkleTap?: (id: number) => void
     onGroupTap?: (group: number) => void
   }
@@ -76,8 +76,8 @@
     focus = null,
     launched = new Set(),
     reappear = false,
-    greyed = new Set(),
-    greyArt = false,
+    grayed = new Set(),
+    grayArt = false,
     onSprinkleTap,
     onGroupTap,
   }: Props = $props()
@@ -86,10 +86,10 @@
   const shape = $derived(SHAPES[item])
   const FROSTING = '#f28ab0'
   const CHEESE = '#ffd970'
-  // Kept groups keep the normal frosting (picked vs not is shown by greying the
+  // Kept groups keep the normal frosting (picked vs not is shown by graying the
   // rest); a hot-pink glaze made the red sprinkles hard to see.
   const GLAZE = FROSTING
-  /** Where the cut lines start: just inside the hole, or the very centre of a pizza. */
+  /** Where the cut lines start: just inside the hole, or the very center of a pizza. */
   const cutFrom = $derived(CENTER - Math.max(shape.hole - 6, 0))
   /** How far a count number sits above its piece, so the piece still shows. */
   const countLift = $derived(item === 'donut' ? 9 : shape.toppingRadius + 2.5)
@@ -188,7 +188,7 @@
     return flight.finished.then(() => undefined)
   }
 
-  /** Group badges shrink on thin pieces (11ths, 12ths) so neighbours don't overlap. */
+  /** Group badges shrink on thin pieces (11ths, 12ths) so neighbors don't overlap. */
   const badgeRadius = $derived(Math.min(28, shape.badgeAt * Math.sin(Math.PI / groups) * 0.8))
 
   /** Drops every launch animation, so groups sit back where they belong. */
@@ -200,7 +200,7 @@
   export function badgePoint(group: number): Point | null {
     const matrix = (groupEls[group] ?? svg)?.getScreenCTM()
     if (!matrix) return null
-    const at = groupCentre(group, groups, item)
+    const at = groupCenter(group, groups, item)
     const p = new DOMPoint(at.x, at.y).matrixTransform(matrix)
     return { x: p.x, y: p.y }
   }
@@ -233,7 +233,7 @@
     return svg ? svg.getBoundingClientRect().width / 440 : 1
   }
 
-  export function centre(): Point {
+  export function center(): Point {
     const box = svg.getBoundingClientRect()
     return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
   }
@@ -262,8 +262,8 @@
 
   const camera = $derived.by(() => {
     if (focus === null || !chopped) return 'transform: none'
-    const { centre, scale } = focusOn(focus, groups, item)
-    return `transform: translate(200px, 200px) scale(${scale}) translate(${-centre.x}px, ${-centre.y}px)`
+    const { center, scale } = focusOn(focus, groups, item)
+    return `transform: translate(200px, 200px) scale(${scale}) translate(${-center.x}px, ${-center.y}px)`
   })
 
   function groupStyle(i: number) {
@@ -272,7 +272,7 @@
       return `transform: translate(${t.x}px, 700px) rotate(${t.spin}deg); opacity: 0;`
     }
     const offset = spread ? chopOffset(i, groups, !snapped) : { x: 0, y: 0, tilt: 0 }
-    const pivot = groupCentre(i, groups, item)
+    const pivot = groupCenter(i, groups, item)
     return `transform: translate(${offset.x}px, ${offset.y}px) rotate(${offset.tilt}deg); transform-origin: ${pivot.x}px ${pivot.y}px;`
   }
 </script>
@@ -305,7 +305,7 @@
   {/if}
 {/snippet}
 
-<!-- The same flat style as the donut: base colours, one shadow ink, white highlights. -->
+<!-- The same flat style as the donut: base colors, one shadow ink, white highlights. -->
 {#snippet pizzaArt(shine: boolean)}
   <g class="art">
     <path d={RING(186)} fill="#e8a955" />
@@ -384,7 +384,7 @@
   bind:this={svg}
   class="donut"
   class:wobble
-  class:grey-art={greyArt}
+  class:gray-art={grayArt}
   viewBox="-20 -20 440 440"
   role="img"
   aria-label={chopped ? `A ${words.name} cut into ${groups} equal groups` : `A ${words.name}`}
@@ -431,7 +431,7 @@
         class:launched={launched.has(i)}
         class:snapped
         class:appear={reappear}
-        class:grey={greyed.has(i)}
+        class:gray={grayed.has(i)}
         class:pulse={pulseGroups.has(i)}
         class:tappable={!!onGroupTap}
         style={groupStyle(i)}
@@ -472,7 +472,7 @@
           </g>
         {/each}
         {#if groupBadges.has(i)}
-          {@const at = groupCentre(i, groups, item)}
+          {@const at = groupCenter(i, groups, item)}
           <g class="badge big" style={`transform: translate(${at.x}px, ${at.y}px)`}>
             <g class="pop">
               <circle r={badgeRadius} fill="#fff" stroke="#2b2b3a" stroke-width={badgeRadius / 8} />
@@ -573,9 +573,9 @@
     transition: filter 0.4s;
   }
 
-  .grey .art,
-  .grey .sprinkle,
-  .grey-art .art {
+  .gray .art,
+  .gray .sprinkle,
+  .gray-art .art {
     filter: grayscale(1) brightness(1.05);
   }
 

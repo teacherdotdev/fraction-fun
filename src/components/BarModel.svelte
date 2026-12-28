@@ -14,7 +14,7 @@
   // into the group being made, under a ghost bracket that counts them; once it holds a
   // whole group the bracket is a button that makes it. Divisor groups show as numbered
   // brackets, split in two where one runs over a line break.
-  // For the leftover, the camera zooms in on its strips and everything else greys out;
+  // For the leftover, the camera zooms in on its strips and everything else grays out;
   // a group bar, one divisor group long, sits under them to measure them against. Like
   // a bracket, it splits where it runs over a line break.
   import { stripsName } from '../lib/division'
@@ -24,7 +24,7 @@
     top: Bar[]
     /** The divisor row, from Divisor bars on. */
     bottom?: Bar[] | null
-    colour: string
+    color: string
     /** Every bar is cut into at most this many strips here: the problem's biggest denominator, so the layout keeps still while cutting. */
     most: number
     /** At least this many bars' room on a line, so the leftover's ghost strips have a place past the last bar. */
@@ -59,7 +59,7 @@
     bracketRoom?: boolean
     /** Strips of the divisor row in a bracket just made, to flash. */
     lit?: Set<number>
-    /** Leftover: the divisor-row strips to zoom in on; everything else greys out. */
+    /** Leftover: the divisor-row strips to zoom in on; everything else grays out. */
     focus?: { start: number; length: number } | null
     /** Leftover: the group bar, under the divisor row from strip `start`, `length` strips long. */
     groupBar?: { start: number; length: number; bar: Bar } | null
@@ -74,7 +74,7 @@
   let {
     top,
     bottom = null,
-    colour,
+    color,
     most,
     room = 0,
     steppers = null,
@@ -235,7 +235,7 @@
     return { scale, x, y }
   })
 
-  /** Leftover: what greys out. */
+  /** Leftover: what grays out. */
   const dimBar = (row: 'top' | 'bottom', i: number) =>
     !!focus && (row === 'top' || i * per >= focus.start + focus.length || (i + 1) * per <= focus.start)
   const dimStrip = (flat: number) => !!focus && (flat < focus.start || flat >= focus.start + focus.length)
@@ -340,7 +340,7 @@
       class="bar"
       class:picking={(row === shadeRow && !!onShade) || (row === 'bottom' && !!onStripTap)}
       class:dim={dimBar(row, i)}
-      style={`left: ${at.left}px; top: ${at.y}px; width: ${at.width}px; height: ${at.h}px; border-radius: ${corners(at)}; --colour: ${colour}`}
+      style={`left: ${at.left}px; top: ${at.y}px; width: ${at.width}px; height: ${at.h}px; border-radius: ${corners(at)}; --color: ${color}`}
       role="group"
       aria-label={`Whole ${i + 1}: ${b.denominator === 1 ? 'one whole' : `${b.denominator} ${stripsName(b.denominator)}`}, ${b.shaded.size} shaded`}
     >
@@ -443,7 +443,7 @@
               class:picking={!!onShadeGroup}
               class:open-start={!piece.first}
               class:open-end={!piece.last}
-              style={`left: ${piece.x}px; top: ${piece.y}px; width: ${piece.w}px; height: ${piece.h}px; --colour: ${colour}`}
+              style={`left: ${piece.x}px; top: ${piece.y}px; width: ${piece.w}px; height: ${piece.h}px; --color: ${color}`}
               role="group"
               aria-label={n === 0 ? `Group: ${den === 1 ? 'one group' : `${den} ${stripsName(den)}`}, ${groupBar.bar.shaded.size} shaded` : undefined}
             >
@@ -548,7 +548,7 @@
     overflow: hidden;
   }
 
-  /* Leftover: everything but the leftover and its group bar greys out, still there. */
+  /* Leftover: everything but the leftover and its group bar grays out, still there. */
   .dim {
     filter: grayscale(1);
     opacity: 0.3;
@@ -676,7 +676,7 @@
   }
 
   .strip.shaded {
-    background: var(--colour);
+    background: var(--color);
   }
 
   /* A strip in the group being made. */

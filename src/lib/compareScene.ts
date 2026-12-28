@@ -51,7 +51,7 @@ const labelWidth = (text: string) => 24 + 11 * text.length
 export const boxX = (x: number, w: number, width: number) => Math.max(w / 2 + 4, Math.min(width - w / 2 - 4, x))
 
 /**
- * The row under the line each number is labelled in, for the whole problem. In the order
+ * The row under the line each number is labeled in, for the whole problem. In the order
  * they're named: a number's box goes in the first row clear of the labels already there, and
  * its label takes the box's place. So no label ever moves.
  */
@@ -110,7 +110,7 @@ function wholesK(count: number, width: number) {
 export const PART = {
   build: (n: number) => `build:${n}`,
   dot: (n: number) => `dot:${n}`,
-  /** A labelled end of the strip zoomed in on. */
+  /** A labeled end of the strip zoomed in on. */
   end: (v: number) => `end:${Math.round(v * 10000) / 10000}`,
   /** The + spots, ‹ › and × at Bars. */
   adding: 'adding',

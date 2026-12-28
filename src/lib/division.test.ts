@@ -241,14 +241,14 @@ describe('problem settings', () => {
 describe('activities and links', () => {
   it('starts a ready activity, in blue', () => {
     const a = newActivity('dividing', seeded(1)) as DivisionActivity
-    expect(a).toMatchObject({ kind: 'dividing', colour: 'blue' })
+    expect(a).toMatchObject({ kind: 'dividing', color: 'blue' })
     expect(a.problems).toHaveLength(5)
     expect(isReady(a)).toBe(true)
   })
 
   it('stores with the letter d and reads back', () => {
     const a = newActivity('dividing', seeded(2)) as DivisionActivity
-    a.colour = 'green'
+    a.color = 'green'
     a.problems.push({ a: '1 1/2', b: '' })
     const stored = toStored(a)
     expect(stored.t).toBe('d')

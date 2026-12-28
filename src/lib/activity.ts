@@ -10,7 +10,7 @@ import { ITEMS, itemFromParams, type Item } from './items'
 import { kind, type KindName } from './kinds'
 import { DEFAULT_PLAN, MAX_PROBLEMS, parsePlan, makeProblems, planFits, storePlan, SET_SIZE, type Plan } from './plan'
 import { isValidProblem, modeFromParams, problemFromParams, type Mode, type Problem } from './problem'
-import { DEFAULT_COLOURS, isColour, parseRow, type Colour, type Colours, type Product, type ProductRow } from './product'
+import { DEFAULT_COLORS, isColor, parseRow, type Color, type Colors, type Product, type ProductRow } from './product'
 import { parseDivisionRow, type Division, type DivisionRow } from './division'
 import { parseCompareRow, rowNumbers, type CompareRow, type Comparing } from './compare'
 import {
@@ -69,7 +69,7 @@ export type ProductActivity = Shared & {
   kind: 'multiplying'
   /** Each problem's two factors as written ("2 1/3", "3/4"); a row may not parse yet while it's typed. */
   problems: ProductRow[]
-  colours: Colours
+  colors: Colors
   plan: ProductPlan
 }
 
@@ -79,7 +79,7 @@ export type DivisionActivity = Shared & {
   /** Each problem's dividend and divisor as written ("1 1/2", "3/4"); a row may not parse yet while it's typed. */
   problems: DivisionRow[]
   /** The bars' shade. */
-  colour: Colour
+  color: Color
   /** Strip labels: the faint fraction in each strip. On to start with. */
   labels: boolean
   plan: DivisionPlan
@@ -91,7 +91,7 @@ export type CompareActivity = Shared & {
   /** Each problem's numbers as written ("2/3", "-1 1/2", "0.25"); a row may not parse yet while it's typed. */
   problems: CompareRow[]
   /** The bars' shade. */
-  colour: Colour
+  color: Color
   /** Strip labels: off to start with. */
   labels: boolean
   /** Compare numbers: random pairs covering each problem's numbers. On to start with; off, students only build and plot. */
@@ -99,8 +99,8 @@ export type CompareActivity = Shared & {
   plan: ComparePlan
 }
 
-/** The bar colour a Dividing fractions activity starts with. */
-export const DEFAULT_BAR_COLOUR: Colour = 'blue'
+/** The bar color a Dividing fractions activity starts with. */
+export const DEFAULT_BAR_COLOR: Color = 'blue'
 
 /** An activity: a kind, its problem set, and how it's worked. */
 export type Activity = FractionActivity | ProductActivity | DivisionActivity | CompareActivity
@@ -116,7 +116,7 @@ export function newActivity(kindName: KindName, random: () => number = Math.rand
       ...shared,
       kind: 'comparing',
       problems: makeCompareRows(DEFAULT_COMPARE_PLAN, SET_SIZE, random),
-      colour: DEFAULT_BAR_COLOUR,
+      color: DEFAULT_BAR_COLOR,
       labels: DEFAULT_LABELS.comparing,
       compare: true,
       plan: structuredClone(DEFAULT_COMPARE_PLAN),
@@ -127,7 +127,7 @@ export function newActivity(kindName: KindName, random: () => number = Math.rand
       ...shared,
       kind: 'dividing',
       problems: makeDivisionRows(DEFAULT_DIVISION_PLAN, SET_SIZE, random),
-      colour: DEFAULT_BAR_COLOUR,
+      color: DEFAULT_BAR_COLOR,
       labels: DEFAULT_LABELS.dividing,
       plan: { ...DEFAULT_DIVISION_PLAN },
     }
@@ -137,7 +137,7 @@ export function newActivity(kindName: KindName, random: () => number = Math.rand
       ...shared,
       kind: 'multiplying',
       problems: makeProductRows(DEFAULT_PRODUCT_PLAN, SET_SIZE, random),
-      colours: { ...DEFAULT_COLOURS },
+      colors: { ...DEFAULT_COLORS },
       plan: { ...DEFAULT_PRODUCT_PLAN },
     }
   }
@@ -285,8 +285,8 @@ export type StoredActivity = {
   /** Fraction of a whole's item, or "mixed"; a donut when it's missing. */
   i?: string
   /**
-   * Multiplying fractions' card and overlay colours, blue and yellow when it's missing;
-   * Dividing fractions' and Comparing numbers' bar colour, blue when it's missing.
+   * Multiplying fractions' card and overlay colors, blue and yellow when it's missing;
+   * Dividing fractions' and Comparing numbers' bar color, blue when it's missing.
    */
   c?: string[]
   /** Strip labels, 1 or 0, only when they differ from the kind's start (on for Dividing, off for Comparing). */
@@ -312,19 +312,19 @@ export function toStored(activity: Activity): StoredActivity {
   if (activity.kind === 'comparing') {
     stored.p = activity.problems.map((row) => [rowNumbers(row)])
     stored.g = storeComparePlan(activity.plan)
-    if (activity.colour !== DEFAULT_BAR_COLOUR) stored.c = [activity.colour]
+    if (activity.color !== DEFAULT_BAR_COLOR) stored.c = [activity.color]
     if (activity.labels !== DEFAULT_LABELS.comparing) stored.s = activity.labels ? 1 : 0
     if (!activity.compare) stored.q = 0
   } else if (activity.kind === 'dividing') {
     stored.p = activity.problems.map(({ a, b }) => [a, b])
     stored.g = storeDivisionPlan(activity.plan)
-    if (activity.colour !== DEFAULT_BAR_COLOUR) stored.c = [activity.colour]
+    if (activity.color !== DEFAULT_BAR_COLOR) stored.c = [activity.color]
     if (activity.labels !== DEFAULT_LABELS.dividing) stored.s = activity.labels ? 1 : 0
   } else if (activity.kind === 'multiplying') {
     stored.p = activity.problems.map(({ a, b }) => [a, b])
     stored.g = storeProductPlan(activity.plan)
-    const { card, overlay } = activity.colours
-    if (card !== DEFAULT_COLOURS.card || overlay !== DEFAULT_COLOURS.overlay) stored.c = [card, overlay]
+    const { card, overlay } = activity.colors
+    if (card !== DEFAULT_COLORS.card || overlay !== DEFAULT_COLORS.overlay) stored.c = [card, overlay]
   } else {
     stored.p = activity.problems.map(({ numerator, denominator, whole }) =>
       [numerator, denominator, whole].map((n) => (Number.isFinite(n) ? n : null)),
@@ -365,12 +365,12 @@ export function fromStored(data: unknown, { forStudent = false } = {}): Activity
       .filter((row) => !forStudent || parseCompareRow(row, compare) !== null)
       .slice(0, MAX_PROBLEMS)
     if (forStudent && !problems.length) return null
-    const [colour] = Array.isArray(d.c) ? d.c : []
+    const [color] = Array.isArray(d.c) ? d.c : []
     return {
       ...shared,
       kind: 'comparing',
       problems,
-      colour: isColour(colour) ? colour : DEFAULT_BAR_COLOUR,
+      color: isColor(color) ? color : DEFAULT_BAR_COLOR,
       labels: d.s === undefined ? DEFAULT_LABELS.comparing : d.s === 1,
       compare,
       plan: d.g ? parseComparePlan(d.g) : structuredClone(DEFAULT_COMPARE_PLAN),
@@ -382,12 +382,12 @@ export function fromStored(data: unknown, { forStudent = false } = {}): Activity
       .filter((row) => !forStudent || parseDivisionRow(row) !== null)
       .slice(0, MAX_PROBLEMS)
     if (forStudent && !problems.length) return null
-    const [colour] = Array.isArray(d.c) ? d.c : []
+    const [color] = Array.isArray(d.c) ? d.c : []
     return {
       ...shared,
       kind: 'dividing',
       problems,
-      colour: isColour(colour) ? colour : DEFAULT_BAR_COLOUR,
+      color: isColor(color) ? color : DEFAULT_BAR_COLOR,
       labels: d.s === undefined ? DEFAULT_LABELS.dividing : d.s === 1,
       plan: d.g ? parseDivisionPlan(d.g) : { ...DEFAULT_DIVISION_PLAN },
     }
@@ -403,9 +403,9 @@ export function fromStored(data: unknown, { forStudent = false } = {}): Activity
       ...shared,
       kind: 'multiplying',
       problems,
-      colours: {
-        card: isColour(card) ? card : DEFAULT_COLOURS.card,
-        overlay: isColour(overlay) ? overlay : DEFAULT_COLOURS.overlay,
+      colors: {
+        card: isColor(card) ? card : DEFAULT_COLORS.card,
+        overlay: isColor(overlay) ? overlay : DEFAULT_COLORS.overlay,
       },
       plan: d.g ? parseProductPlan(d.g) : { ...DEFAULT_PRODUCT_PLAN },
     }

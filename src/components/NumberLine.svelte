@@ -40,7 +40,7 @@
   type Props = {
     from: number
     to: number
-    colour: string
+    color: string
     labels: boolean
     /** Every number of the problem, in order; and which are named already, so keep their dot and label. */
     marks: Mark[]
@@ -83,7 +83,7 @@
   let {
     from,
     to,
-    colour,
+    color,
     labels,
     marks,
     plotted,
@@ -231,7 +231,7 @@
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
     const y = event.clientY - rect.top
     if (y < layout.barsTop - STEPPER || y > layout.barsTop + layout.barH + 6) return null
-    // One ‹ › reaches over its neighbours: moving to it keeps its own whole.
+    // One ‹ › reaches over its neighbors: moving to it keeps its own whole.
     if (y < layout.barsTop && !roomy) return 'keep'
     const v = scene.cx + (event.clientX - rect.left - width / 2) / scene.k
     if (v <= goal.from || v >= goal.to) return null
@@ -261,7 +261,7 @@
 
   // ——— ticks and their labels ———
   const ticks = $derived(wholeTicks(scene))
-  /** Zoomed in on a strip: only its two ends are labelled. */
+  /** Zoomed in on a strip: only its two ends are labeled. */
   const spanEnds = $derived(partsOf(scene, 'end'))
 
   const decimalText = (v: number) => {
@@ -359,7 +359,7 @@
               y={layout.barsTop}
               width={Math.max(0, qx - px)}
               height={layout.barH}
-              style={`--colour: ${colour}`}
+              style={`--color: ${color}`}
             />
             {#if labels && !(working && s === w.shade - w.flatStart[b])}
               {@const size = labelSize(qx - px, layout.barH)}
@@ -411,7 +411,7 @@
           y={layout.barsTop}
           width={Math.max(0, qx - px)}
           height={layout.barH}
-          style={`--colour: ${colour}`}
+          style={`--color: ${color}`}
         />
         {#if strip.k > 0}
           {@const edge = w.sign > 0 ? px : qx}
@@ -673,7 +673,7 @@
   }
 
   .strip.shaded {
-    fill: var(--colour);
+    fill: var(--color);
   }
 
   .strip.sub {
@@ -681,7 +681,7 @@
   }
 
   .strip.sub.shaded {
-    fill: var(--colour);
+    fill: var(--color);
   }
 
   .strip.pulse {

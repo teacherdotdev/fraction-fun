@@ -44,7 +44,7 @@
   type Props = {
     problem: Division
     /** The bars' shade. */
-    colour: string
+    color: string
     /** Strip labels: the faint fraction in each strip. */
     labels?: boolean
     /** Watch mode: no taps; each press plays the next step by itself. */
@@ -60,7 +60,7 @@
 
   const props: Props = $props()
   // A problem's props don't change: the student page makes a new one for each problem.
-  const { problem, colour, labels = true, watch, index, total, title = '', onNext } = untrack(() => props)
+  const { problem, color, labels = true, watch, index, total, title = '', onNext } = untrack(() => props)
   const STEPS = divisionStepsFor(problem)
   const { dividend } = problem
   const d = problem.divisor.denominator
@@ -420,7 +420,7 @@
    */
   let press: { anchor: number | null; end: number | null; moved: boolean } = { anchor: null, end: null, moved: false }
 
-  /** The run from `anchor` towards `to`: unbroken shaded, ungrouped strips, a whole group at most. */
+  /** The run from `anchor` toward `to`: unbroken shaded, ungrouped strips, a whole group at most. */
   function stretch(anchor: number, to: number) {
     const dir = to >= anchor ? 1 : -1
     let last = anchor
@@ -721,7 +721,7 @@
   )
 
   const shownSteps = STEPS.slice(1)
-  const barColour = $derived(colour)
+  const barColor = $derived(color)
 </script>
 
 <svelte:window onkeydown={onKey} onpopstate={onHistory} />
@@ -781,7 +781,7 @@
           <BarModel
             {top}
             {bottom}
-            colour={barColour}
+            color={barColor}
             most={d}
             room={leftover ? ROOM : 0}
             steppers={step === 'dividendBars' ? 'top' : null}

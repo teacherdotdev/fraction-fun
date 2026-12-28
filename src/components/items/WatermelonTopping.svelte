@@ -1,7 +1,7 @@
 <svelte:options namespace="svg" />
 
 <script lang="ts">
-  // One black watermelon seed: a teardrop whose point faces the melon's centre.
+  // One black watermelon seed: a teardrop whose point faces the melon's center.
   let { rotation = 0, toward = 0 }: { rotation?: number; toward?: number } = $props()
   const SEED = 'M0 -9C2.7 -5.8 5.5 -1.8 5.5 3.5A5.5 5.5 0 0 1 -5.5 3.5C-5.5 -1.8 -2.7 -5.8 0 -9Z'
   // The point is drawn toward −y; `toward` is measured from +x, so add 90°.

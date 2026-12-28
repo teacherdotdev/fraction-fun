@@ -13,7 +13,7 @@ import {
   answerLines,
   asMixed,
   cardCount,
-  mixColours,
+  mixColors,
   parseFactor,
   parseRow,
   productIssues,
@@ -122,10 +122,10 @@ describe('the model', () => {
   })
 })
 
-describe('colours', () => {
+describe('colors', () => {
   it('mixes the overlap as a see-through sheet would', () => {
-    expect(mixColours('#ffffff', '#123456')).toBe('#123456')
-    expect(mixColours('#0000ff', '#ffff00')).toBe('#000000')
+    expect(mixColors('#ffffff', '#123456')).toBe('#123456')
+    expect(mixColors('#0000ff', '#ffff00')).toBe('#000000')
     const { overlap } = shades({ card: 'blue', overlay: 'yellow' })
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(overlap.slice(i, i + 2), 16))
     expect(g).toBeGreaterThan(r)
@@ -301,12 +301,12 @@ describe('Multiplying fractions activities', () => {
   it('starts with 5 problems in blue and yellow', () => {
     const a = activity()
     expect(a.problems).toHaveLength(5)
-    expect(a.colours).toEqual({ card: 'blue', overlay: 'yellow' })
+    expect(a.colors).toEqual({ card: 'blue', overlay: 'yellow' })
     expect(isReady(a)).toBe(true)
   })
 
-  it('round-trips through storage with its kind letter, colours and settings', () => {
-    const a = activity({ title: 'Area', colours: { card: 'red', overlay: 'teal' }, mode: 'watch' })
+  it('round-trips through storage with its kind letter, colors and settings', () => {
+    const a = activity({ title: 'Area', colors: { card: 'red', overlay: 'teal' }, mode: 'watch' })
     const stored = toStored(a)
     expect(stored.t).toBe('m')
     expect(fromStored(stored)).toEqual(a)

@@ -1,4 +1,4 @@
-// Geometry for a donut (or any other item) drawn in a 400×400 box centred on (200, 200).
+// Geometry for a donut (or any other item) drawn in a 400×400 box centered on (200, 200).
 // Group 0 starts at twelve o'clock and groups go clockwise.
 
 import type { Item } from './items'
@@ -8,7 +8,7 @@ import { MAX_WHOLE } from './problem'
 export const CENTER = 200
 export const OUTER_RADIUS = 186
 export const HOLE_RADIUS = 56
-/** How far each group sits out from the centre once chopped. */
+/** How far each group sits out from the center once chopped. */
 export const CHOP_GAP = 12
 /** A pepperoni's radius. */
 export const PEPPERONI_RADIUS = 11.5
@@ -17,22 +17,22 @@ export const PEPPERONI_RADIUS = 11.5
 export type ItemShape = {
   /** Radius of the hole in the middle; 0 for none. */
   hole: number
-  /** Toppings' centres stay between these radii. */
+  /** Toppings' centers stay between these radii. */
   toppingInner: number
   toppingOuter: number
-  /** How far a topping reaches from its centre: its radius. */
+  /** How far a topping reaches from its center: its radius. */
   toppingRadius: number
   /**
    * The item's top (cheese, dough, frosting, flesh) reaches at least this far from
-   * the centre all the way round, so toppings that stay inside it sit whole on it.
+   * the center all the way round, so toppings that stay inside it sit whole on it.
    */
   faceRadius?: number
   /**
-   * How far a topping's centre keeps from each cut, measured straight across.
+   * How far a topping's center keeps from each cut, measured straight across.
    * Without it, toppings keep an angular margin (the donut's original rule).
    */
   cutClearance?: number
-  /** Distance from the centre to a group's badge. */
+  /** Distance from the center to a group's badge. */
   badgeAt: number
   /** Candidates tried for each slot; more packs toppings more evenly. */
   candidates: number
@@ -130,13 +130,13 @@ export function chopOffset(index: number, groups: number, burst = false): Point 
   }
 }
 
-/** How to zoom so one group fills the view: the point to centre on and the scale. */
+/** How to zoom so one group fills the view: the point to center on and the scale. */
 export function focusOn(
   index: number,
   groups: number,
   item: Item = 'donut',
-): { centre: Point; scale: number } {
-  if (groups === 1) return { centre: { x: CENTER, y: CENTER }, scale: 1 }
+): { center: Point; scale: number } {
+  if (groups === 1) return { center: { x: CENTER, y: CENTER }, scale: 1 }
   const offset = chopOffset(index, groups)
   const points: Point[] = []
   for (let step = 0; step <= 16; step += 1) {
@@ -147,11 +147,11 @@ export function focusOn(
   const ys = points.map((p) => p.y + offset.y)
   const width = Math.max(...xs) - Math.min(...xs)
   const height = Math.max(...ys) - Math.min(...ys)
-  const centre = { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 }
+  const center = { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 }
   let scale = Math.min(Math.max(340 / Math.max(width, height), 1), 2.4)
   const { hole, toppingOuter, cutClearance = 0 } = SHAPES[item]
   if (hole === 0) {
-    // A slice with no hole comes to a point at the centre, and its toppings go right
+    // A slice with no hole comes to a point at the center, and its toppings go right
     // down into it. Fitting the box would push that point into the view's faded
     // corner, so also keep every place a topping can sit inside the zoom's clear circle.
     const span = (Math.PI * 2) / groups
@@ -161,18 +161,18 @@ export function focusOn(
       Math.max(
         ...Array.from({ length: 17 }, (_, step) => polar(toppingOuter, angleOf(index + step / 16, groups)))
           .concat(polar(deepest, angleOf(index + 0.5, groups)))
-          .map((p) => Math.hypot(p.x + offset.x - centre.x, p.y + offset.y - centre.y)),
+          .map((p) => Math.hypot(p.x + offset.x - center.x, p.y + offset.y - center.y)),
       )
     scale = Math.max(1, Math.min(scale, ZOOM_CLEAR / reach))
   }
-  return { centre, scale }
+  return { center, scale }
 }
 
 /** How far from the middle of the view a zoomed-in topping stays fully clear of the faded edge. */
 const ZOOM_CLEAR = 165
 
-/** The visual centre of a group's top (frosting, cheese, dough…), for badges. */
-export function groupCentre(index: number, groups: number, item: Item = 'donut'): Point {
+/** The visual center of a group's top (frosting, cheese, dough…), for badges. */
+export function groupCenter(index: number, groups: number, item: Item = 'donut'): Point {
   return polar(SHAPES[item].badgeAt, angleOf(index + 0.5, groups))
 }
 
@@ -191,7 +191,7 @@ export function sprinkleSlots(index: number, groups: number, count: number, item
   let best = roomiest.get(key)
   if (!best) {
     best = roomiestLayout(index, groups, most, item, layouts, candidates)
-    // Only when that still leaves neighbours touching (big toppings, a full group),
+    // Only when that still leaves neighbors touching (big toppings, a full group),
     // search much harder. It's slow, so it's kept for the few cases that need it.
     if (closestPair(best) <= toppingRadius * 2 + 2) {
       best = roomiestLayout(index, groups, most, item, layouts * WIDER, candidates * 3)

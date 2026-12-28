@@ -9,10 +9,10 @@
     shaded: number
     /** Strips in a divisor group; 0 for no brackets. */
     group?: number
-    colour: string
+    color: string
   }
 
-  let { bars, strips, shaded, group = 0, colour }: Props = $props()
+  let { bars, strips, shaded, group = 0, color }: Props = $props()
 
   const W = 60
   const H = 22
@@ -35,7 +35,7 @@
         y={TOP}
         width={stripW}
         height={H}
-        fill={b * strips + s < shaded ? colour : '#fff'}
+        fill={b * strips + s < shaded ? color : '#fff'}
         stroke="#2b2b3a"
         stroke-width="1.2"
       />

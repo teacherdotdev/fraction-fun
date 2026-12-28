@@ -17,7 +17,7 @@
   import { displayTitle, isProblem, isReady, studentLink } from '../lib/activity'
   import { ITEM_WORDS } from '../lib/items'
   import { KINDS, kind, type KindName } from '../lib/kinds'
-  import { COLOURS, shades } from '../lib/product'
+  import { COLORS, shades } from '../lib/product'
   import NumberLinePicture from '../components/NumberLinePicture.svelte'
 
   const activities = $derived(sortedActivities())
@@ -47,9 +47,9 @@
     const n = a.problems.length
     const look =
       a.kind === 'dividing' || a.kind === 'comparing'
-        ? `${COLOURS[a.colour].label} bars`
+        ? `${COLORS[a.color].label} bars`
         : a.kind === 'multiplying'
-        ? `${COLOURS[a.colours.card].label} and ${COLOURS[a.colours.overlay].label.toLowerCase()}`
+        ? `${COLORS[a.colors.card].label} and ${COLORS[a.colors.overlay].label.toLowerCase()}`
         : a.item === 'mixed'
           ? 'Mixed foods'
           : ITEM_WORDS[a.item].label
@@ -58,13 +58,13 @@
   }
 
   // A few toppings on each card's picture.
-  const COLORS = ['#ff4d4d', '#ffb020', '#ffe14d', '#2fbf71', '#3d8bff', '#9b5cff']
+  const TOPPING_COLORS = ['#ff4d4d', '#ffb020', '#ffe14d', '#2fbf71', '#3d8bff', '#9b5cff']
   const sample: LandedSprinkle[] = Array.from({ length: 8 }, (_, n) => ({
     id: n,
     deal: n,
     group: 0,
     slot: n,
-    color: COLORS[(n * 5) % COLORS.length],
+    color: TOPPING_COLORS[(n * 5) % TOPPING_COLORS.length],
     rotation: (n * 53) % 180,
   }))
 
@@ -195,11 +195,11 @@
         <a class="open" href={`/edit/${encodeURIComponent(a.id)}`}>
           <span class="thumb" aria-hidden="true">
             {#if a.kind === 'comparing'}
-              <NumberLinePicture colour={COLOURS[a.colour].hex} />
+              <NumberLinePicture color={COLORS[a.color].hex} />
             {:else if a.kind === 'dividing'}
-              <BarPicture bars={1} strips={4} shaded={3} group={3} colour={COLOURS[a.colour].hex} />
+              <BarPicture bars={1} strips={4} shaded={3} group={3} color={COLORS[a.color].hex} />
             {:else if a.kind === 'multiplying'}
-              <AreaSquare rows={3} shadedRows={[0, 1]} columns={4} shadedColumns={[0, 1, 2]} overlaid shades={shades(a.colours)} />
+              <AreaSquare rows={3} shadedRows={[0, 1]} columns={4} shadedColumns={[0, 1, 2]} overlaid shades={shades(a.colors)} />
             {:else}
               <Donut item={a.item === 'mixed' ? 'donut' : a.item} groups={1} chopped sprinkles={sample} />
             {/if}

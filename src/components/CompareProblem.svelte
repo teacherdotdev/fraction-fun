@@ -56,7 +56,7 @@
   type Props = {
     problem: Comparing
     /** The bars' shade. */
-    colour: string
+    color: string
     /** Strip labels: the faint fraction in each strip. */
     labels?: boolean
     /** Watch mode: no taps; each press plays the next step by itself. */
@@ -72,7 +72,7 @@
 
   const props: Props = $props()
   // A problem's props don't change: the student page makes a new one for each problem.
-  const { problem, colour, labels = false, watch, index, total, title = '', onNext } = untrack(() => props)
+  const { problem, color, labels = false, watch, index, total, title = '', onNext } = untrack(() => props)
   const STEPS = compareStepsFor(problem)
   const NUMS = problem.numbers
   const LINE = lineRange(NUMS)
@@ -824,7 +824,7 @@
           <NumberLine
             from={LINE.from}
             to={LINE.to}
-            {colour}
+            {color}
             {labels}
             marks={MARKS}
             {plotted}
