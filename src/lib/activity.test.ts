@@ -116,8 +116,10 @@ describe('the stored form', () => {
     expect(isReady(a)).toBe(false)
   })
 
-  it('holds at most 20 problems', () => {
-    const problems = makeProblems(DEFAULT_PLAN, 30, seeded(2))
+  it('holds as many problems as a teacher wants, short of a slip of the keyboard', () => {
+    const few = makeProblems(DEFAULT_PLAN, 150, seeded(2))
+    expect(fromStored(toStored(activity({ problems: few })))?.problems).toHaveLength(150)
+    const problems = makeProblems(DEFAULT_PLAN, MAX_PROBLEMS + 5, seeded(2))
     expect(fromStored(toStored(activity({ problems })))?.problems).toHaveLength(MAX_PROBLEMS)
   })
 

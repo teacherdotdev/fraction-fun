@@ -1,12 +1,13 @@
 <script lang="ts">
   // The editor: a bar across the top (back, the title, the activity settings, sharing) over
-  // the problems, on a sheet in the middle. Beside them, New problems and Randomize per
-  // student, which shows the randomization settings that make the problems. While it's on
-  // the problems are only an example, so they're gray, and editing one offers to turn it off.
+  // the problem set, on a sheet in the middle. Turning on Randomize per student, at the top
+  // of the sheet, slides the randomization settings out beside it. While it's on the problems
+  // are only an example, so they're gray, and editing one offers to turn it off.
   // Every change is saved as it happens. Changing a randomization setting or
   // pressing New problems makes a new set, asking first if the problems were edited by
   // hand; it's always the same size as the set it replaces.
   import { tick } from 'svelte'
+  import { MediaQuery } from 'svelte/reactivity'
   import { slide } from 'svelte/transition'
   import Donut, { type LandedSprinkle } from '../components/Donut.svelte'
   import Modal from '../components/Modal.svelte'
@@ -140,13 +141,6 @@
     askEdit = false
   }
 
-  /** One problem fewer, off the end. */
-  function removeLast() {
-    if (!activity || activity.problems.length <= 1) return
-    activity.problems.pop()
-    save()
-  }
-
   /** Runs a change that makes a new set, asking first when there are hand edits to lose. */
   function replacing(change: () => void) {
     if (activity?.edited) pendingReplace = change
@@ -170,6 +164,7 @@
     nothingFits = !fits(activity)
     if (!nothingFits) {
       remakeProblems(activity, activity.problems.length || 1)
+      spare = []
       activity.edited = false
     }
     save()
@@ -224,6 +219,9 @@
     if (!ca) return
     changeSettings(() => (ca.plan = { ...ca.plan, ...change }))
   }
+
+  /** No room for the randomization settings beside the sheet. The same width as in the styles. */
+  const narrow = new MediaQuery('max-width: 900px')
 
   /** How long settings take to open under their switch: at once with reduced motion. */
   const slideTime = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
@@ -349,16 +347,40 @@
 
   let rows: HTMLOListElement | undefined = $state()
 
-  /** One problem more, made from the settings, so there's nothing by hand to lose until it's typed over. */
-  function addLast() {
-    if (!activity || activity.problems.length >= MAX_PROBLEMS) return
-    addProblems(activity, 1)
+  /** Problems a smaller count took off the end, in order: a bigger one brings them back. */
+  let spare: unknown[] = []
+
+  /** Makes the set this many problems, new ones made from the settings. */
+  function setCount(count: number) {
+    if (!activity) return
+    const problems = activity.problems as unknown[]
+    const size = Math.min(MAX_PROBLEMS, Math.max(1, Math.round(count)))
+    if (size === problems.length) return
+    if (size < problems.length) spare = [...problems.splice(size), ...spare]
+    else {
+      problems.push(...spare.splice(0, size - problems.length))
+      if (size > problems.length) addProblems(activity, size - problems.length)
+    }
     save()
   }
 
-  /** Add a problem: one more, ready to type over. */
+  /** The count as typed; the box goes back to the real one if that isn't a number it can be. */
+  function typeCount(box: HTMLInputElement) {
+    if (box.value.trim() !== '') setCount(Number(box.value))
+    box.value = String(activity?.problems.length)
+  }
+
+  function stepCount(box: HTMLInputElement, by: number) {
+    setCount((box.value.trim() === '' ? (activity?.problems.length ?? 1) : Number(box.value)) + by)
+    box.value = String(activity?.problems.length)
+  }
+
+  /** Add a problem: a fresh one, ready to type over. It's from the settings, so nothing by hand to lose yet. */
   async function add() {
-    addLast()
+    if (!activity || activity.problems.length >= MAX_PROBLEMS) return
+    spare = []
+    addProblems(activity, 1)
+    save()
     await tick()
     rows?.querySelector<HTMLInputElement>('li:last-of-type input')?.focus()
   }
@@ -486,6 +508,102 @@
   </div>
 {/snippet}
 
+<!-- What the problems are: changing one makes a new set. -->
+{#snippet randomization()}
+  {#if activity}
+    <div class="make-intro">
+      <h2 id="randomization-title">Randomization settings</h2>
+      <p class="help">Changing one makes new problems.</p>
+    </div>
+    <div class="group last">
+      {#key resetKey}
+        {#if fa}
+          {@render rangeRow('groups', 'Denominator', (from, to) => setRange('denominators', from, to), fa.plan.denominators, DENOMINATOR_LIMITS)}
+          {@render rangeRow('total', 'Total', (from, to) => setRange('wholes', from, to), fa.plan.wholes, WHOLE_LIMITS)}
+          {@render switchRow('unitFractions', 'Unit fractions only', 'Like ¼ of 20.', fa.plan.unitOnly, setUnitOnly)}
+        {:else if pa}
+          {@render rangeRow('squareDenominator', 'Square denominator', (from, to) => setProductRange('cardDenominators', from, to), pa.plan.cardDenominators, PRODUCT_DENOMINATOR_LIMITS)}
+          {@render rangeRow('overlayDenominator', 'Overlay denominator', (from, to) => setProductRange('overlayDenominators', from, to), pa.plan.overlayDenominators, PRODUCT_DENOMINATOR_LIMITS)}
+          {@render switchRow('unitFactors', 'Unit fractions only', 'Like ⅓ × ¼.', pa.plan.unitOnly, setUnitOnly)}
+          {@render switchRow('mixed', 'Mixed numbers', 'Like 2 ⅓ × ¼.', pa.plan.mixed, setMixed)}
+          {#if pa.plan.mixed}
+            {@render rangeRow('wholes', 'Wholes', (from, to) => setProductRange('wholeCards', from, to), pa.plan.wholeCards, WHOLE_CARD_LIMITS)}
+          {/if}
+        {:else if da}
+          {@render rangeRow('dividendWholes', 'Dividend wholes', (from, to) => setDivisionRange('wholes', from, to), da.plan.wholes, DIVIDEND_WHOLE_LIMITS)}
+          {@render switchRow('fractionPart', 'Fraction part', 'Like 1 ½ ÷ ¼.', da.plan.fraction, (on) => setDivisionSwitch('fraction', on))}
+          {@render rangeRow('divisorDenominator', 'Divisor denominator', (from, to) => setDivisionRange('divisorDenominators', from, to), da.plan.divisorDenominators, DIVISOR_DENOMINATOR_LIMITS)}
+          {@render switchRow('unitDivisors', 'Unit fractions only', 'Like 2 ÷ ⅓.', da.plan.unitOnly, setUnitOnly)}
+          {@render switchRow(
+            'noLeftovers',
+            'No leftovers',
+            da.plan.unitOnly ? 'Always on with unit fractions.' : 'Like 2 ÷ ⅔ = 3.',
+            da.plan.noLeftovers || da.plan.unitOnly,
+            (on) => setDivisionSwitch('noLeftovers', on),
+            da.plan.unitOnly,
+          )}
+        {:else if ca}
+          <section class="forms" aria-labelledby="numbers-heading">
+            <h3 id="numbers-heading">Numbers</h3>
+            {@render rangeRow('between', 'Numbers between', (from, to) => setCompareRange('between', from, to), ca.plan.between, BETWEEN_LIMITS)}
+            {#each FORMS as form (form)}
+              {@const on = ca.plan.forms[form]}
+              <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
+                <h4>
+                  <label class="form-head">
+                    <input type="checkbox" checked={on} onchange={(event) => setForm(form, event.currentTarget.checked)} />
+                    {@render formGlyph(form)}
+                    {FORM_LABELS[form]}
+                  </label>
+                </h4>
+                <!-- Whole numbers have no settings of their own. -->
+                {#if on && form !== 'whole'}
+                  <div class="form-settings" transition:slide={{ duration: slideTime() }}>
+                    {#if form === 'decimal'}
+                      {@render rangeRow('places', 'Decimal places', (from, to) => setCompareRange('places', from, to), ca.plan.places, PLACES_LIMITS)}
+                    {:else}
+                      {@const key = form === 'mixed' ? 'mixedDenominators' : 'denominators'}
+                      {@render rangeRow('strips', 'Denominator', (from, to) => setCompareRange(key, from, to), ca.plan[key], COMPARE_DENOMINATOR_LIMITS)}
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          </section>
+          <h3>Every problem</h3>
+          <div class="range-row">
+            <span class="setting-text">
+              <span class="setting-name">
+                <label for="numbers-per-problem">Numbers per problem</label>{@render info('count', 'Numbers per problem')}
+              </span>
+              <span class="short">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}</span>
+            </span>
+            <span class="range-boxes">
+              <input
+                id="numbers-per-problem"
+                class="box"
+                type="number"
+                inputmode="numeric"
+                min={fewestNumbers(ca.compare)}
+                max={MAX_NUMBERS}
+                value={ca.plan.count}
+                onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
+              />
+            </span>
+          </div>
+          {@render switchRow(
+            'equal',
+            'Include equal pairs',
+            ca.plan.forms.decimal ? 'Like ½ and 0.5.' : 'Needs Decimals on.',
+            ca.plan.equal,
+            (on) => setComparePlan({ equal: on }),
+          )}
+        {/if}
+      {/key}
+    </div>
+  {/if}
+{/snippet}
+
 {#if !activity}
   <Page title="Activity · Fraction Fun">
     <a class="back-text" href="/">← Your activities</a>
@@ -544,11 +662,18 @@
       </header>
     {/snippet}
 
-    <div class="layout">
-      <!-- What makes the problems. -->
-      <section class="make" aria-labelledby="problems-title">
-        <div class="make-head">
-          <h2 id="problems-title">Problems</h2>
+    <div class="layout" class:open={activity.perStudent}>
+      <!-- Slides out from the window's edge while Randomize per student is on, and the sheet
+           moves over to stay in the middle of the room that's left. -->
+      {#if !narrow.current}
+        <aside class="make-slot" aria-labelledby="randomization-title" inert={!activity.perStudent}>
+          <div class="make">{@render randomization()}</div>
+        </aside>
+      {/if}
+
+      <section class="card problems" aria-labelledby="problems-title">
+        <div class="sheet-head">
+          <h2 id="problems-title">Problem Set</h2>
           <button type="button" class="btn-ghost" onclick={() => replacing(() => remake())}>
             <svg viewBox="0 0 24 24" aria-hidden="true"
               ><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1" class="dot" /><circle
@@ -561,128 +686,58 @@
             New problems
           </button>
         </div>
-        {@render switchRow(
-          'perStudent',
-          'Randomize per student',
-          'Different problems for each.',
-          activity.perStudent,
-          setPerStudent,
-        )}
-        <div class="range-row" role="group" aria-label="Problems per student">
-          <span class="setting-text">
-            <span class="setting-name">Problems per student</span>
-            <span class="short">1 to {MAX_PROBLEMS}</span>
-          </span>
-          <span class="stepper">
-            <button type="button" aria-label="One fewer" disabled={activity.problems.length <= 1} onclick={removeLast}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
-            </button>
-            <strong aria-live="polite">{activity.problems.length}</strong>
-            <button type="button" aria-label="One more" disabled={activity.problems.length >= MAX_PROBLEMS} onclick={addLast}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
-            </button>
-          </span>
-        </div>
-        <!-- Off, everyone gets the problems listed, so what makes new ones stays out of the way. -->
-        {#if activity.perStudent}
-          <div class="randomization" transition:slide={{ duration: slideTime() }}>
-            <div class="make-intro">
-              <h3>Randomization settings</h3>
-              <p class="help">Changing one makes new problems.</p>
-            </div>
-            <!-- What the problems are: changing one makes a new set. -->
-            <div class="group last">
-              {#key resetKey}
-                {#if fa}
-                  {@render rangeRow('groups', 'Denominator', (from, to) => setRange('denominators', from, to), fa.plan.denominators, DENOMINATOR_LIMITS)}
-                  {@render rangeRow('total', 'Total', (from, to) => setRange('wholes', from, to), fa.plan.wholes, WHOLE_LIMITS)}
-                  {@render switchRow('unitFractions', 'Unit fractions only', 'Like ¼ of 20.', fa.plan.unitOnly, setUnitOnly)}
-                {:else if pa}
-                  {@render rangeRow('squareDenominator', 'Square denominator', (from, to) => setProductRange('cardDenominators', from, to), pa.plan.cardDenominators, PRODUCT_DENOMINATOR_LIMITS)}
-                  {@render rangeRow('overlayDenominator', 'Overlay denominator', (from, to) => setProductRange('overlayDenominators', from, to), pa.plan.overlayDenominators, PRODUCT_DENOMINATOR_LIMITS)}
-                  {@render switchRow('unitFactors', 'Unit fractions only', 'Like ⅓ × ¼.', pa.plan.unitOnly, setUnitOnly)}
-                  {@render switchRow('mixed', 'Mixed numbers', 'Like 2 ⅓ × ¼.', pa.plan.mixed, setMixed)}
-                  {#if pa.plan.mixed}
-                    {@render rangeRow('wholes', 'Wholes', (from, to) => setProductRange('wholeCards', from, to), pa.plan.wholeCards, WHOLE_CARD_LIMITS)}
-                  {/if}
-                {:else if da}
-                  {@render rangeRow('dividendWholes', 'Dividend wholes', (from, to) => setDivisionRange('wholes', from, to), da.plan.wholes, DIVIDEND_WHOLE_LIMITS)}
-                  {@render switchRow('fractionPart', 'Fraction part', 'Like 1 ½ ÷ ¼.', da.plan.fraction, (on) => setDivisionSwitch('fraction', on))}
-                  {@render rangeRow('divisorDenominator', 'Divisor denominator', (from, to) => setDivisionRange('divisorDenominators', from, to), da.plan.divisorDenominators, DIVISOR_DENOMINATOR_LIMITS)}
-                  {@render switchRow('unitDivisors', 'Unit fractions only', 'Like 2 ÷ ⅓.', da.plan.unitOnly, setUnitOnly)}
-                  {@render switchRow(
-                    'noLeftovers',
-                    'No leftovers',
-                    da.plan.unitOnly ? 'Always on with unit fractions.' : 'Like 2 ÷ ⅔ = 3.',
-                    da.plan.noLeftovers || da.plan.unitOnly,
-                    (on) => setDivisionSwitch('noLeftovers', on),
-                    da.plan.unitOnly,
-                  )}
-                {:else if ca}
-                  <section class="forms" aria-labelledby="numbers-heading">
-                    <h4 id="numbers-heading">Numbers</h4>
-                    {@render rangeRow('between', 'Numbers between', (from, to) => setCompareRange('between', from, to), ca.plan.between, BETWEEN_LIMITS)}
-                    {#each FORMS as form (form)}
-                      {@const on = ca.plan.forms[form]}
-                      <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
-                        <h5>
-                          <label class="form-head">
-                            <input type="checkbox" checked={on} onchange={(event) => setForm(form, event.currentTarget.checked)} />
-                            {@render formGlyph(form)}
-                            {FORM_LABELS[form]}
-                          </label>
-                        </h5>
-                        <!-- Whole numbers have no settings of their own. -->
-                        {#if on && form !== 'whole'}
-                          <div class="form-settings" transition:slide={{ duration: slideTime() }}>
-                            {#if form === 'decimal'}
-                              {@render rangeRow('places', 'Decimal places', (from, to) => setCompareRange('places', from, to), ca.plan.places, PLACES_LIMITS)}
-                            {:else}
-                              {@const key = form === 'mixed' ? 'mixedDenominators' : 'denominators'}
-                              {@render rangeRow('strips', 'Denominator', (from, to) => setCompareRange(key, from, to), ca.plan[key], COMPARE_DENOMINATOR_LIMITS)}
-                            {/if}
-                          </div>
-                        {/if}
-                      </div>
-                    {/each}
-                  </section>
-                  <h4>Every problem</h4>
-                  <div class="range-row">
-                    <span class="setting-text">
-                      <span class="setting-name">
-                        <label for="numbers-per-problem">Numbers per problem</label>{@render info('count', 'Numbers per problem')}
-                      </span>
-                      <span class="short">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}</span>
-                    </span>
-                    <span class="range-boxes">
-                      <input
-                        id="numbers-per-problem"
-                        class="box"
-                        type="number"
-                        inputmode="numeric"
-                        min={fewestNumbers(ca.compare)}
-                        max={MAX_NUMBERS}
-                        value={ca.plan.count}
-                        onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
-                      />
-                    </span>
-                  </div>
-                  {@render switchRow(
-                    'equal',
-                    'Include equal pairs',
-                    ca.plan.forms.decimal ? 'Like ½ and 0.5.' : 'Needs Decimals on.',
-                    ca.plan.equal,
-                    (on) => setComparePlan({ equal: on }),
-                  )}
-                {/if}
-              {/key}
-            </div>
+        <div class="sheet-head">
+          {@render switchRow(
+            'perStudent',
+            'Randomize per student',
+            'Different problems for each.',
+            activity.perStudent,
+            setPerStudent,
+          )}
+          <div class="count-row">
+            <label class="setting-name" for="problem-count">Problems per student</label>
+            <span class="count">
+              <input
+                id="problem-count"
+                class="box"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max={MAX_PROBLEMS}
+                value={activity.problems.length}
+                onfocus={(event) => event.currentTarget.select()}
+                onchange={(event) => typeCount(event.currentTarget)}
+                onkeydown={(event) => {
+                  if (event.key === 'Enter') typeCount(event.currentTarget)
+                  const by = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0
+                  if (!by) return
+                  event.preventDefault()
+                  stepCount(event.currentTarget, by)
+                }}
+              />
+              <!-- Only while the box is selected, and pressing one keeps it selected. The keyboard has ↑ and ↓. -->
+              {#each [1, -1] as by (by)}
+                <button
+                  type="button"
+                  class="arrow"
+                  class:down={by < 0}
+                  tabindex="-1"
+                  aria-hidden="true"
+                  onpointerdown={(event) => event.preventDefault()}
+                  onmousedown={(event) => event.preventDefault()}
+                  onclick={(event) => stepCount(event.currentTarget.parentElement!.querySelector('input')!, by)}
+                >
+                  <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
+                </button>
+              {/each}
+            </span>
           </div>
+        </div>
+        <!-- No room beside the sheet: the settings open under their switch. -->
+        {#if narrow.current && activity.perStudent}
+          <div class="make inside" transition:slide={{ duration: slideTime() }}>{@render randomization()}</div>
         {/if}
         {@render noFit()}
-      </section>
-
-      <section class="card problems" aria-label="Problem list">
         {#if activity.perStudent}
           <div class="example">
             <p>
@@ -1146,8 +1201,13 @@
 
   .layout {
     display: grid;
-    grid-template-columns: 338px minmax(0, 1fr);
+    grid-template-columns: 0px minmax(0, 1fr);
     align-items: start;
+    transition: grid-template-columns 0.25s ease-out;
+  }
+
+  .layout.open {
+    grid-template-columns: 338px minmax(0, 1fr);
   }
 
   .make,
@@ -1158,41 +1218,68 @@
     align-content: start;
   }
 
-  /* Beside the sheet, holding its place while the page scrolls. It stops short of the window's
-     foot, where the help button is. */
+  /* As wide as its column is so far, showing the settings' right side first. */
+  .make-slot {
+    min-width: 0;
+    display: flex;
+    justify-content: flex-end;
+    overflow: hidden;
+    visibility: hidden;
+    transition: visibility 0.25s;
+  }
+
+  .open .make-slot {
+    visibility: visible;
+  }
+
+  /* Scrolls on its own, and stops short of the window's foot, where the help button is. */
   .make {
-    position: sticky;
-    top: 64px;
+    flex: none;
     box-sizing: border-box;
+    width: 338px;
     max-height: calc(100dvh - 64px - 60px);
-    padding: 0 4px 28px 28px;
+    padding: 28px 4px 28px 28px;
     overflow-y: auto;
     overscroll-behavior: contain;
     /* Fades out at its foot, so a setting is never cut off hard. */
     mask-image: linear-gradient(to top, transparent, #000 28px);
   }
 
-  .make-head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: -8px;
-    padding: 28px 0 8px;
+  .make.inside {
+    width: auto;
+    max-height: none;
+    padding: 16px;
+    overflow: visible;
+    border-radius: 10px;
     background: var(--bg);
+    mask-image: none;
   }
 
-  .make-head .dot {
+  @media (prefers-reduced-motion: reduce) {
+    .layout,
+    .make-slot {
+      transition: none;
+    }
+  }
+
+  /* The sheet's title and New problems, then the switch and how many. */
+  .sheet-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+  }
+
+  .sheet-head .dot {
     fill: currentColor;
     stroke: none;
   }
 
-  .randomization {
-    display: grid;
-    gap: 18px;
+  .count-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
 
   .make-intro {
@@ -1200,7 +1287,7 @@
     gap: 2px;
   }
 
-  /* The sheet: the problems, in the middle of the room beside the settings. It's as
+  /* The sheet: the problems, in the middle of the room there is. It's as
      tall as the window leaves room for, and the problems scroll inside it. */
   .problems {
     container-type: inline-size;
@@ -1230,12 +1317,6 @@
     padding: 6px 28px 28px;
     overflow-y: auto;
     overscroll-behavior: contain;
-  }
-
-  /* With no note above them, the problems scroll right up to the sheet's top edge. */
-  .problems > .sheet-scroll:first-child {
-    margin-top: -28px;
-    padding-top: 28px;
   }
 
   .sheet-scroll > :global(*) {
@@ -1269,48 +1350,61 @@
     filter: grayscale(1);
   }
 
-  .stepper {
-    display: flex;
-    align-items: center;
-    gap: 4px;
+  /* The count's box, with its own small arrows inside it on the right. */
+  .count {
+    position: relative;
+    display: block;
   }
 
-  .stepper strong {
-    min-width: 30px;
-    text-align: center;
-    font: 700 17px/1 var(--font);
-    font-variant-numeric: tabular-nums;
+  .count .box {
+    box-sizing: border-box;
+    width: 84px;
+    padding: 0 20px;
+    background: #fff;
   }
 
-  .stepper button {
+  .arrow {
+    position: absolute;
+    top: 3px;
+    right: 3px;
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 22px;
+    height: calc(50% - 3px);
     padding: 0;
-    border: 1px solid #2b2b3a33;
-    border-radius: 10px;
-    background: #fff;
-    color: var(--ink);
+    border: none;
+    border-radius: 4px 9px 4px 4px;
+    background: none;
+    color: var(--ink-soft);
+    visibility: hidden;
   }
 
-  .stepper button:hover:not(:disabled) {
-    border-color: var(--go);
+  .arrow.down {
+    top: 50%;
+    border-radius: 4px 4px 9px 4px;
+  }
+
+  .arrow.down svg {
+    transform: rotate(180deg);
+  }
+
+  .count:focus-within .arrow {
+    visibility: visible;
+  }
+
+  .arrow:hover {
+    background: #eff6fe;
     color: var(--go);
   }
 
-  .stepper button:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
-  }
-
-  .stepper svg {
-    width: 18px;
-    height: 18px;
+  .arrow svg {
+    width: 14px;
+    height: 14px;
     fill: none;
     stroke: currentColor;
-    stroke-width: 2.4;
+    stroke-width: 3;
     stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .settings {
@@ -1334,21 +1428,10 @@
       margin-left: auto;
     }
 
-    .layout {
+    .layout,
+    .layout.open {
       grid-template-columns: minmax(0, 1fr);
-    }
-
-    .make {
-      position: static;
-      max-height: none;
-      padding: 0 20px;
-      overflow: visible;
-      mask-image: none;
-    }
-
-    .make-head {
-      position: static;
-      padding-top: 20px;
+      transition: none;
     }
 
     .problems {
@@ -1876,14 +1959,9 @@
   }
 
   h3,
-  h4,
-  h5 {
-    margin: 0;
-    font: 700 16px/1.25 var(--font);
-  }
-
   h4 {
-    font-size: 15px;
+    margin: 0;
+    font: 700 15px/1.25 var(--font);
   }
 
   /* One number type: its checkbox and name, and, while it's on, its own settings below. */
@@ -2048,11 +2126,6 @@
     .problems > .sheet-scroll {
       margin-inline: -14px;
       padding-inline: 14px;
-    }
-
-    .problems > .sheet-scroll:first-child {
-      margin-top: -14px;
-      padding-top: 14px;
     }
 
     .topbar {

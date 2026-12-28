@@ -18,9 +18,10 @@ export const DEFAULT_PLAN: Plan = { denominators: [2, 6], wholes: [2, 30], unitO
 export const DENOMINATOR_LIMITS: Range = [MIN_DENOMINATOR, MAX_DENOMINATOR]
 export const WHOLE_LIMITS: Range = [MIN_DENOMINATOR, MAX_WHOLE]
 
-/** How many problems a new activity starts with, and the most it can hold. */
+/** How many problems a new activity starts with. */
 export const SET_SIZE = 5
-export const MAX_PROBLEMS = 20
+/** Teachers can have as many as they like; this only keeps a slip of the keyboard from freezing the page. */
+export const MAX_PROBLEMS = 999
 
 /** A range kept inside its limits, from ≤ to. */
 export function fitRange([a, b]: Range, [min, max]: Range): Range {
