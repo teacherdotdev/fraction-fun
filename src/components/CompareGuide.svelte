@@ -19,7 +19,7 @@
 
   let { activity, first = false, onclose }: Props = $props()
 
-  const SLIDES = ['What students do', 'Tip: use signs to have students compare']
+  const SLIDES = ['What students do', 'Tip: commas or signs?']
 
   const STEPS = [
     { title: 'Build each number', text: 'Students cut a bar into equal parts and shade them to show the number.' },
@@ -29,8 +29,8 @@
 
   /** The same numbers both times, one of each type. */
   const WAYS = [
-    { name: 'With commas', text: '1/2, 0.5, 2', does: 'Students plot the numbers.' },
-    { name: 'With signs', text: '1/2 = 0.5 < 2', does: 'Students plot the numbers, then compare them.' },
+    { name: 'Commas: students only plot', text: '1/2, 0.5, 2' },
+    { name: 'Signs: students plot and compare', text: '1/2 = 0.5 < 2' },
   ].map((way) => ({ ...way, problem: parseCompareRow(way, true)! }))
 
   let dialog: HTMLDialogElement
@@ -82,6 +82,10 @@
   <text {x} {y}>{top}</text>
   <path class="over" d={`M${x - 7} ${y + 4.5}h14`} />
   <text {x} y={y + 19}>{bottom}</text>
+{/snippet}
+
+{#snippet mark(yes: boolean)}
+  <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d={yes ? 'M5 12.5l4.5 4.5L19 7.5' : 'M7 7l10 10M17 7L7 17'} /></svg>
 {/snippet}
 
 {#snippet picture(step: number)}
@@ -147,14 +151,14 @@
           </ol>
         {:else}
           <div class="ways">
-            {#each WAYS as { name, text, does, problem } (name)}
+            {#each WAYS as { name, text, problem } (name)}
               {@const line = dots(problem)}
-              <section class="way" aria-label={name}>
+              <section class="way" class:both={problem.comparisons.length > 0} aria-label={name}>
                 <h3>{name}</h3>
                 <div class="typed" role="img" aria-label={text}>
-                  {#each text.split(/ ([<=>]) /) as piece, i (i)}{#if i % 2}<i>{piece}</i>{:else}<FractionLine text={piece} />{/if}{/each}
+                  {#each text.split(/ ?([,<=>]) /) as piece, i (i)}{#if i % 2}<i>{piece}</i>{:else}<FractionLine text={piece} />{/if}{/each}
                 </div>
-                <p>{does}</p>
+                <h4>{@render mark(true)}Plot</h4>
                 <div class="number-line" style:--rows={line.rows}>
                   <span class="end" style:left="0">{line.from}</span>
                   <span class="end" style:left="100%">{line.to}</span>
@@ -164,10 +168,13 @@
                   {/each}
                 </div>
                 {#each problem.comparisons as chain (chain.join())}
+                  <h4>{@render mark(true)}Compare</h4>
                   <!-- The signs are the students' to choose. -->
                   <div class="sentence">
                     {#each chain as n, i (n)}{#if i}<i>?</i>{/if}<FractionLine text={formatNumber(problem.numbers[n])} />{/each}
                   </div>
+                {:else}
+                  <h4 class="no">{@render mark(false)}No comparing</h4>
                 {/each}
               </section>
             {/each}
@@ -256,7 +263,7 @@
   .number-line {
     position: relative;
     height: 30px;
-    margin: calc(var(--rows) * 36px) 16px 4px;
+    margin: calc(var(--rows) * 36px - 20px) 16px 4px;
     font: 600 16px/1 var(--font);
   }
 
@@ -331,7 +338,7 @@
     align-content: safe center;
     gap: 16px;
     box-sizing: border-box;
-    min-height: min(366px, 100dvh - 180px);
+    min-height: min(386px, 100dvh - 180px);
     padding: 6px 24px 4px;
     overflow-y: auto;
   }
@@ -454,8 +461,38 @@
     background: var(--bg);
   }
 
-  .way p {
-    color: var(--ink);
+  .way.both {
+    background: #fff0b8;
+  }
+
+  h4 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font: 700 16px/1.25 var(--font);
+  }
+
+  .mark {
+    width: 22px;
+    height: 22px;
+    padding: 4px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: #23804a;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  h4.no {
+    color: var(--ink-soft);
+  }
+
+  .no .mark {
+    background: #8a8a96;
   }
 
   .typed {
