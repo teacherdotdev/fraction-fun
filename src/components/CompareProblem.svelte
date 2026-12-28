@@ -130,8 +130,11 @@
   /** Where the dot is: at the end of the shading from Shade on, moving with it as it changes. */
   const dot = $derived(building && step.kind !== 'bars' ? sign * reach(build) : null)
 
+  /** The side of 0 worked last at Bars, and the whole on it being cut: kept in view when there are too many to fit. */
+  let look = $state.raw<{ side: number; bar: number | null }>({ side: 1, bar: null })
+
   const focus: Focus = $derived.by(() => {
-    if (step.kind === 'bars') return { kind: 'wholes' }
+    if (step.kind === 'bars') return { kind: 'wholes', ...look }
     if (step.kind === 'shade') return { kind: 'last', minWhole: 26 * Math.max(...build.bars) }
     if (step.kind === 'subCut' || step.kind === 'subShade') {
       const span = subSpan(build, step.level)
@@ -289,6 +292,7 @@
     const s = STEPS[i]
     if (s.kind === 'question' || s.kind === 'bars') build = startBuild(NUMS[s.n])
     if (s.kind === 'subCut') build = { ...build, subs: [...build.subs.slice(0, s.level), { denominator: 1, shade: 0 }] }
+    look = { side: 1, bar: null }
     boxes = { ...EMPTY_BOXES }
     clearSentence()
     missed = undefined
@@ -412,13 +416,15 @@
     advance(0, at === 0 ? 'intro' : 'whoosh')
   }
 
-  function addWhole(side: number = sign) {
+  function addWhole(side: number = sign, count = 1) {
     if (busy || step.kind !== 'bars') return
     const wholes = wholesOn(side)
     if (wholes.length >= ROOM) return play('limit')
     lastSide = side
-    build = withWholes(side, [...wholes, 1])
-    stepUp(wholes.length)
+    look = { side, bar: null }
+    const added = Math.min(count, ROOM - wholes.length)
+    build = withWholes(side, [...wholes, ...Array<number>(added).fill(1)])
+    stepUp(wholes.length + added - 1)
   }
 
   /** Takes a whole away, the outermost unless told which; the ones past it close up toward 0. */
@@ -427,6 +433,7 @@
     const wholes = wholesOn(side)
     if (!wholes.length) return play('limit')
     lastSide = side
+    look = { side, bar: null }
     build = withWholes(side, wholes.filter((_, i) => i !== bar))
     stepDown(wholes.length - 1)
   }
@@ -436,13 +443,22 @@
     const wholes = wholesOn(side)
     const next = wholes[bar] + delta
     if (next < 1 || next > MAX_DENOMINATOR) return play('limit')
+    look = { side, bar }
     build = withWholes(side, wholes.map((d, i) => (i === bar ? next : d)))
     if (delta > 0) stepUp(next - 1)
     else stepDown(next - 1)
   }
 
   function checkBars() {
-    if (!num || barsWrong(num, build.bars, build.other)) return miss()
+    if (!num) return miss()
+    const wrong = barsWrong(num, build.bars, build.other)
+    if (wrong) {
+      // What the hint is about may be off the screen.
+      const cut = cutFor(num)
+      const bar = wrong === 'wholes' ? build.bars.findIndex((d) => d !== 1 && (num.form === 'whole' || d !== cut)) : null
+      look = { side: wrong === 'side' ? -sign : sign, bar }
+      return miss()
+    }
     rulerTicks(build.bars.reduce((sum, d) => sum + d, 0) - 1)
     advance(600)
   }
@@ -725,7 +741,7 @@
     if (step.kind === 'question') unlockAudio()
     void playCompareStep(step, problem, {
       build: () => build,
-      addWhole: () => addWhole(),
+      addWhole: (count) => addWhole(sign, count),
       removeWhole: () => removeWhole(),
       removeOther: () => removeWhole(-sign),
       cut: (bar, delta) => cut(sign, bar, delta),
@@ -937,6 +953,8 @@
             onAdd={step.kind === 'bars' && !watch && !busy ? addWhole : undefined}
             onRemove={step.kind === 'bars' && !watch && !busy ? removeWhole : undefined}
             {pulseAdd}
+            pulseTen={need - build.bars.length >= 10}
+            room={ROOM}
             {pulseRemove}
             onStrip={step.kind === 'shade' && !watch && !busy ? onStrip : undefined}
             sub={step.kind === 'subCut' || step.kind === 'subShade' ? { level: step.level, cutting: step.kind === 'subCut' } : null}

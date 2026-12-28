@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatNumber, parseNumber, valueOf } from './compare'
-import { boxSize, frameFor, labelRows, moveLength, moveTo, PART, sameScene, sceneAt, sceneFor, wholeTicks, xOf, type Mark, type Scene, type Setting } from './compareScene'
+import { boxSize, frameFor, labelRows, markAlpha, moveLength, moveTo, PART, sameScene, sceneAt, sceneFor, wholeTicks, xOf, type Mark, type Scene, type Setting } from './compareScene'
 
 const marksOf = (text: string): Mark[] =>
   text.split(', ').map((t, n) => {
@@ -80,6 +80,36 @@ describe('the line', () => {
     expect(wholeTicks(bars)).toEqual([{ v: 0, alpha: 1 }, { v: 1, alpha: 1 }])
     const mid = wholeTicks(sceneAt(moveTo(question, bars), 425))
     expect(mid.every((t) => t.alpha > 0 && t.alpha <= 1)).toBe(true)
+  })
+})
+
+describe('many wholes', () => {
+  const build = (bars: number[], other: number[] = []) => ({ bars, other, shade: 0, subs: [] })
+  const many = [...Array<number>(87).fill(1), 12]
+  const at = (width: number, focus: Setting['focus'], bars: number[]) =>
+    sceneFor({ ...base, width, from: 0, to: 88, focus, current: { n: 1, negative: false, build: build(bars) }, building: true })
+
+  it.each([390, 1248])('keeps the last whole big enough to cut, clear of the + spot, at %i wide', (width) => {
+    const s = at(width, { kind: 'wholes', side: 1, bar: 87 }, many)
+    expect(s.k / 12).toBeGreaterThanOrEqual(17)
+    expect(xOf(s, 88, width)).toBeLessThan(width - 52)
+    const shading = at(width, { kind: 'last', minWhole: 312 }, many)
+    expect(shading.k).toBeCloseTo(s.k)
+    expect(xOf(shading, 88, width)).toBeLessThanOrEqual(width)
+  })
+
+  it('brings a whole being cut into view', () => {
+    const s = at(390, { kind: 'wholes', side: 1, bar: 2 }, many)
+    expect(xOf(s, 2.5, 390)).toBeCloseTo(195)
+  })
+
+  it('labels only as many wholes as fit', () => {
+    const line = sceneFor({ ...base, width: 390, from: -100, to: 100 })
+    const shown = (kind: 'labels' | 'ticks') => wholeTicks(line).map((t) => t.v).filter((v) => markAlpha(line, kind, v))
+    expect(shown('labels')).toEqual([-100, -50, 0, 50, 100])
+    expect(shown('ticks')).toHaveLength(41)
+    expect(wholeTicks(line)).toHaveLength(201)
+    expect(wholeTicks(question).every((t) => markAlpha(question, 'labels', t.v) === 1)).toBe(true)
   })
 })
 

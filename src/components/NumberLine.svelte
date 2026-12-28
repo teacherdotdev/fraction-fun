@@ -17,6 +17,8 @@
     labelRows,
     labelTop,
     lineAlpha,
+    markAlpha,
+    labelWidth,
     moveLength,
     moveTo,
     PART,
@@ -66,9 +68,13 @@
     adding?: boolean
     /** Adding: whether there's a + left of 0 too, for a problem with a negative number. */
     bothSides?: boolean
-    onAdd?: (side: number) => void
+    onAdd?: (side: number, count: number) => void
+    /** The most wholes a side holds. With room for many, there's a +10 too. */
+    room?: number
     onRemove?: (side: number, bar: number) => void
     pulseAdd?: number | null
+    /** The +10 is the one to pulse. */
+    pulseTen?: boolean
     pulseRemove?: number | null
     /** While the wholes are cut and shaded: the line only runs from 0 to the wholes built, with no dots or labels. */
     building?: boolean
@@ -104,6 +110,8 @@
     onAdd,
     onRemove,
     pulseAdd = null,
+    pulseTen = false,
+    room = 0,
     pulseRemove = null,
     building = false,
     onLabel,
@@ -185,6 +193,9 @@
     ].join(' ')
   }
 
+  /** The line where two wholes meet: thinner when they're tiny, except every tenth. */
+  const joinWidth = (n: number) => (scene.k >= 20 ? 3 : n % 10 === 0 ? 2 : scene.k < 5 ? 0 : scene.k / 14)
+
   // ——— the wholes: the number being built, and any still fading out ———
   type Drawn = { current: Current; dot: number | null }
   /** Each number's wholes and dot as last seen, for while they fade out. */
@@ -224,7 +235,8 @@
   let chosen = $state<{ side: number; b: number } | null>(null)
   const same = (a: { side: number; b: number } | null, w: { side: number; b: number }) => a?.side === w.side && a.b === w.b
   const active = $derived(
-    wholes.find((w) => same(hovered, w)) ?? wholes.find((w) => same(chosen, w)) ?? wholes[bars.length - 1] ?? wholes[wholes.length - 1],
+    wholes.find((w) => same(hovered, w)) ??
+      wholes.find((w) => w.side === sign && cutPulse.has(w.b)) ?? wholes.find((w) => same(chosen, w)) ?? wholes[bars.length - 1] ?? wholes[wholes.length - 1],
   )
   const sideName = (w: { side: number; b: number }) => `Whole ${w.b + 1}${w.side < 0 ? ' left of 0' : ''}`
 
@@ -247,9 +259,9 @@
     else if (event.type === 'pointerdown' && at) chosen = at
   }
 
-  function add(side: number) {
-    chosen = { side, b: side === sign ? bars.length : others.length }
-    onAdd?.(side)
+  function add(side: number, count = 1) {
+    chosen = { side, b: Math.min(room, (side === sign ? bars : others).length + count) - 1 }
+    onAdd?.(side, count)
   }
   function cutWhole(w: Whole, delta: number) {
     chosen = { side: w.side, b: w.b }
@@ -394,7 +406,7 @@
         {/if}
       {/each}
       {#if b > 0}
-        <line class="outline join" x1={sx(-w.sign * b)} x2={sx(-w.sign * b)} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+        <line class="outline join" x1={sx(-w.sign * b)} x2={sx(-w.sign * b)} y1={layout.barsTop} y2={layout.barsTop + layout.barH} style:stroke-width={joinWidth(b)} />
       {/if}
     {/each}
     <path class="outline" d={rowOutline(x1, x2, true, true)} />
@@ -446,7 +458,7 @@
     {#each w.bars.slice(1) as _, j (j)}
       {@const v = w.sign * (j + 1)}
       {#if sx(v) > -10 && sx(v) < width + 10}
-        <line class="outline join" x1={sx(v)} x2={sx(v)} y1={layout.barsTop} y2={layout.barsTop + layout.barH} />
+        <line class="outline join" x1={sx(v)} x2={sx(v)} y1={layout.barsTop} y2={layout.barsTop + layout.barH} style:stroke-width={joinWidth(j + 1)} />
       {/if}
     {/each}
   {/if}
@@ -523,9 +535,9 @@
       <line class="line" x1={clip(sx(scene.from) - 14)} x2={clip(sx(scene.to) + 14)} y1={layout.lineY} y2={layout.lineY} opacity={lineAlpha(scene)} />
       {#each ticks as { v, alpha } (v)}
         {#if onScreen(v)}
-          <line class="tick whole" class:zero={v === 0} data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} opacity={alpha * lineAlpha(scene)} />
+          <line class="tick whole" class:zero={v === 0} data-v={v} x1={sx(v)} x2={sx(v)} y1={layout.lineY - 11} y2={layout.lineY + 11} opacity={alpha * lineAlpha(scene) * markAlpha(scene, 'ticks', v)} />
           <!-- Zoomed in on a strip, a whole keeps its label only if it's an end of the strip. -->
-          <text class="tick-label" class:zero={v === 0} x={sx(v)} y={layout.lineY + 28} opacity={alpha * (shows(PART.end(v)) ? 1 : 1 - shows(PART.span))}>{wholeText(v)}</text>
+          <text class="tick-label" class:zero={v === 0} x={sx(v)} y={layout.lineY + 28} opacity={alpha * markAlpha(scene, 'labels', v) * (shows(PART.end(v)) ? 1 : 1 - shows(PART.span))}>{wholeText(v)}</text>
         {/if}
       {/each}
       {#each spanEnds as [v, alpha] (v)}
@@ -556,10 +568,10 @@
     <!-- ‹ › over each bar while building it. -->
     {#if shows(PART.adding) && current}
       {#each wholes as w (`${w.side}:${w.b}`)}
-        {#if roomy || w === active}
-          {@const mid = sx(w.side * (w.b + 0.5))}
+        {@const mid = sx(w.side * (w.b + 0.5))}
+        {#if w === active || (roomy && mid >= 94 && mid <= width - 94)}
           {@const pulse = w.side === sign ? cutPulse.get(w.b) : undefined}
-          <div class="stepper" style={`left: ${Math.max(76, Math.min(width - 76, mid))}px; top: ${layout.barsTop - STEPPER + 4}px; opacity: ${shows(PART.adding)}`}>
+          <div class="stepper" style={`left: ${Math.max(94, Math.min(width - 94, mid))}px; top: ${layout.barsTop - STEPPER + 4}px; opacity: ${shows(PART.adding)}`}>
             <button type="button" class:pulse={pulse === 'down'} aria-label={`${sideName(w)}: fewer strips`} disabled={w.d <= 1} onclick={() => cutWhole(w, -1)}>‹</button>
             <span class="name">{w.d === 1 ? 'whole' : stripWord(w.d)}</span>
             <button type="button" class:pulse={pulse === 'up'} aria-label={`${sideName(w)}: more strips`} onclick={() => cutWhole(w, 1)}>›</button>
@@ -591,15 +603,34 @@
       {/if}
 
       {#each bothSides ? [-1, 1] : [1] as side (side)}
+        <!-- Wholes that run off this side stop short of its +. -->
+        {#if side < 0 ? sx(scene.from) < spots.edge + spots.w : sx(scene.to) > width - spots.edge - spots.w}
+          <div
+            class="cover"
+            class:right={side > 0}
+            style={`opacity: ${shows(PART.adding)}; width: ${spots.edge + spots.w + spots.gap}px; top: ${layout.barsTop - 3}px; height: ${layout.lineY + 36 - layout.barsTop}px`}
+          ></div>
+        {/if}
         <button
           type="button"
           class="spot"
-          class:pulse={pulseAdd === side}
+          class:pulse={pulseAdd === side && !(pulseTen && room > 11)}
           aria-label={side < 0 ? 'Add a whole left of 0' : 'Add a whole right of 0'}
           disabled={!onAdd}
           style={`opacity: ${shows(PART.adding)}; ${side < 0 ? 'left' : 'right'}: ${spots.edge}px; width: ${spots.w}px; top: ${layout.barsTop}px; height: ${layout.barH}px`}
           onclick={() => add(side)}>+</button
         >
+        {#if room > 11}
+          <button
+            type="button"
+            class="ten"
+            class:pulse={pulseAdd === side && pulseTen}
+            aria-label={side < 0 ? 'Add 10 wholes left of 0' : 'Add 10 wholes right of 0'}
+            disabled={!onAdd}
+            style={`opacity: ${shows(PART.adding)}; ${side < 0 ? 'left' : 'right'}: ${spots.edge}px; width: ${spots.w}px; top: ${layout.barsTop + layout.barH + 8}px`}
+            onclick={() => add(side, 10)}>+10</button
+          >
+        {/if}
       {/each}
     {/if}
 
@@ -619,7 +650,7 @@
       {@const alpha = shows(PART.dot(m.n))}
       {#if alpha && onScreen(m.value)}
         {@render leader(m, i, labelTop(rows[i]), alpha)}
-        {@const at = `left: ${sx(m.value)}px; top: ${layout.lineY + labelTop(rows[i])}px; opacity: ${alpha}`}
+        {@const at = `left: ${boxX(sx(m.value), labelWidth(m.text), width)}px; top: ${layout.lineY + labelTop(rows[i])}px; opacity: ${alpha}`}
         {#if onLabel}
           <button
             type="button"
@@ -817,6 +848,45 @@
 
   @media (hover: hover) {
     .spot:not(:disabled):hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+  }
+
+  .cover {
+    position: absolute;
+    left: 0;
+    background: linear-gradient(to left, transparent, var(--bg) 18px);
+    pointer-events: none;
+  }
+
+  .cover.right {
+    right: 0;
+    left: auto;
+    background: linear-gradient(to right, transparent, var(--bg) 18px);
+  }
+
+  .ten {
+    position: absolute;
+    z-index: 1;
+    height: 36px;
+    padding: 0;
+    border: 2px solid #2b2b3a33;
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ink);
+    font: 700 18px/1 var(--font);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .ten:disabled {
+    cursor: default;
+  }
+
+  @media (hover: hover) {
+    .ten:not(:disabled):hover {
       border-color: var(--accent);
       color: var(--accent);
     }

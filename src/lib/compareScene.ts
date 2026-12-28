@@ -9,8 +9,8 @@
 
 import type { Build, Num } from './compare'
 
-/** Where the camera looks: the whole line, the wholes being added, the last whole, or a sub's strip (from 0, unsigned). */
-export type Focus = { kind: 'line' } | { kind: 'wholes' } | { kind: 'last'; minWhole: number } | { kind: 'span'; from: number; size: number }
+/** Where the camera looks: the whole line, the wholes being added (too many to fit: the outer end of `side`, or `bar` on it), the last whole, or a sub's strip (from 0, unsigned). */
+export type Focus = { kind: 'line' } | { kind: 'wholes'; side?: number; bar?: number | null } | { kind: 'last'; minWhole: number } | { kind: 'span'; from: number; size: number }
 
 /** A number of the problem as the line shows it, with the size of the box it's typed in at Name. */
 export type Mark = { n: number; value: number; text: string; box: BoxSize }
@@ -28,6 +28,8 @@ const LABELS = 34
 const LABEL_H = 30
 /** The thinnest strip, in pixels, worth keeping the wholes' size for at Shade. */
 const TAPPABLE = 17
+/** The narrowest whole, in pixels, while wholes are worked: more than fit run off the screen. */
+const READABLE = 24
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 
@@ -46,8 +48,8 @@ export const homeCamera = (width: number, from: number, to: number) => ({
   cx: (from + to) / 2,
 })
 
-const labelWidth = (text: string) => 24 + 11 * text.length
-/** The middle of a Name box, kept on screen. */
+export const labelWidth = (text: string) => 24 + 11 * text.length
+/** The middle of a Name box or a label, kept on screen. */
 export const boxX = (x: number, w: number, width: number) => Math.max(w / 2 + 4, Math.min(width - w / 2 - 4, x))
 
 /**
@@ -62,12 +64,12 @@ export function labelRows(marks: Mark[], width: number, from: number, to: number
     const x = (m.value - cx) * k + width / 2
     const spans: [number, number][] = [
       [boxX(x, m.box.w, width), m.box.w],
-      [x, labelWidth(m.text)],
+      [boxX(x, labelWidth(m.text), width), labelWidth(m.text)],
     ]
     const clash = (row: number) =>
       marks.slice(0, i).some((o, j) => {
         if (rows[j] < row || rows[j] >= row + m.box.rows) return false
-        const ox = (o.value - cx) * k + width / 2
+        const ox = boxX((o.value - cx) * k + width / 2, labelWidth(o.text), width)
         return spans.some(([at, w]) => Math.abs(at - ox) < (w + labelWidth(o.text)) / 2 + 6)
       })
     let row = 0
@@ -100,11 +102,17 @@ export type Scene = { k: number; cx: number; from: number; to: number; alpha: Re
 export const spotsFor = (width: number) =>
   width < 600 ? { edge: 4, w: 52, gap: 18 } : { edge: MARGIN, w: Math.min(200, width * 0.16), gap: 22 }
 
-/** How big `count` wholes are between the two + spots. */
-function wholesK(count: number, width: number) {
+/** The room between the two + spots. */
+function wholesRoom(width: number) {
   const { edge, w, gap } = spotsFor(width)
-  return Math.max(1, (width - 2 * (edge + w + gap)) / Math.max(1, count))
+  return Math.max(1, width - 2 * (edge + w + gap))
 }
+
+/** How big `count` wholes are between the two + spots. */
+const wholesK = (count: number, width: number) => Math.max(1, wholesRoom(width) / Math.max(1, count))
+
+/** How big a whole cut into `d` is when they don't all fit: wide enough to tap its strips. */
+const cutK = (d: number, width: number) => Math.min(wholesRoom(width), Math.max(READABLE, d > 1 ? TAPPABLE * d : 0))
 
 /** The parts that come and go, by name. */
 export const PART = {
@@ -118,7 +126,17 @@ export const PART = {
   guide: 'guide',
   /** Zoomed in on a strip: whole labels away. */
   span: 'span',
+  /** The labels, or the ticks, of the wholes that are multiples of this. */
+  labels: (every: number) => `labels:${every}`,
+  ticks: (every: number) => `ticks:${every}`,
 }
+
+/** Which wholes are marked when there isn't room for all: each of these is a multiple of the one before. */
+const EVERY = [1, 5, 10, 50, 100]
+
+/** How much a whole's label, or its tick, shows. 0's always do. */
+export const markAlpha = (s: Scene, kind: 'labels' | 'ticks', v: number) =>
+  v === 0 ? 1 : Math.max(...EVERY.map((every) => (v % every === 0 ? (s.alpha[PART[kind](every)] ?? 0) : 0)))
 
 /** The keys of one kind of part showing at all: [the number after the colon, its alpha]. */
 export function partsOf(scene: Scene, kind: 'build' | 'dot' | 'end'): [number, number][] {
@@ -163,18 +181,41 @@ export function sceneFor(s: Setting): Scene {
     if (!s.current) return homeCamera(s.width, s.from, s.to)
     // Every whole, either side of 0, fills the room between the two + spots. The left one's
     // room is kept even when it isn't there, so the wholes are in the middle.
+    if (s.focus.kind === 'wholes' && wholesK(ends.to - ends.from, s.width) < READABLE) {
+      // Too many to fit: the outer end of the side being worked, or the whole being cut.
+      const { side = 1, bar = null } = s.focus
+      const wholes = (side === sign ? s.current.build.bars : s.current.build.other) ?? []
+      const k = cutK(wholes[bar ?? wholes.length - 1] ?? 1, s.width)
+      const half = wholesRoom(s.width) / 2 / k
+      const cx = side > 0 ? ends.to - half : ends.from + half
+      const at = bar === null ? cx : side * (bar + 0.5)
+      return { k, cx: Math.abs(at - cx) > half ? at : cx }
+    }
     if (s.focus.kind === 'wholes') return { k: wholesK(ends.to - ends.from, s.width), cx: (ends.from + ends.to) / 2 }
     if (s.focus.kind === 'last') {
       // The same size as while they were added, now in the middle; or the last one, zoomed in
       // on, when its strips would be too thin to tap.
       const k = wholesK(count, s.width)
-      if (k >= TAPPABLE * Math.max(...s.current.build.bars)) return { k, cx: (sign * count) / 2 }
+      const cuts = Math.max(...s.current.build.bars)
+      if (k < READABLE) {
+        const size = cutK(cuts, s.width)
+        const near = size >= TAPPABLE * cuts ? size : Math.min(s.focus.minWhole, s.width - 2 * MARGIN)
+        return { k: near, cx: sign * Math.max(count / 2, count - (s.width / 2 - MARGIN) / near) }
+      }
+      if (k >= TAPPABLE * cuts) return { k, cx: (sign * count) / 2 }
       return { k: Math.min(s.focus.minWhole, s.width - 2 * MARGIN), cx: sign * (count - 0.5) }
     }
     if (s.focus.kind === 'span') return { k: (s.width * 0.62) / s.focus.size, cx: sign * (s.focus.from + s.focus.size / 2) }
     return homeCamera(s.width, s.from, s.to)
   }
-  return { ...camera(), ...ends, alpha }
+  const view = camera()
+  // As many labels as fit, all by the same rule: the widest one sets it for the whole problem.
+  const widest = Math.max(...[s.from, s.to].map((v) => String(v).length))
+  for (const every of EVERY) {
+    if (every * view.k >= 11 * widest + 6 || every === 100) alpha[PART.labels(every)] = 1
+    if (every * view.k >= 5 || every === 100) alpha[PART.ticks(every)] = 1
+  }
+  return { ...view, ...ends, alpha }
 }
 
 /** Whether two scenes rest at the same place, so a move already on its way there carries on. */
@@ -251,14 +292,14 @@ export const xOf = (s: Scene, v: number, width: number) => (v - s.cx) * s.k + wi
 /** How much of the line shows: none while its ends meet at 0, where a stub would look like a plus. */
 export const lineAlpha = (s: Scene) => clamp01(((s.to - s.from) * s.k) / 40)
 
-/** The whole numbers marked on the line, each fading over the 40px past an end that's drawing in or out. */
+/** The whole numbers marked on the line, each fading over the 40px, or the whole if that's less, past an end that's drawing in or out. */
 export function wholeTicks(s: Scene): { v: number; alpha: number }[] {
-  const reach = 40 / s.k
+  const reach = Math.min(1, 40 / s.k)
   const first = Math.ceil(s.from - reach)
   const last = Math.floor(s.to + reach)
   return range(Math.max(0, last - first + 1))
     .map((i) => first + i || 0)
-    .map((v) => ({ v, alpha: clamp01(1 - (Math.max(s.from - v, v - s.to, 0) * s.k) / 40) }))
+    .map((v) => ({ v, alpha: clamp01(1 - (Math.max(s.from - v, v - s.to, 0)) / reach) }))
     .filter((tick) => tick.alpha > 0)
 }
 

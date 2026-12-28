@@ -274,8 +274,8 @@ export function compareHint(p: Comparing, step: CompareStep, attempt: number, ct
 /** What Watch mode needs from the problem on screen. */
 export type ComparePlayer = {
   build(): Build
-  /** Bars: a whole more on the number's own side of 0. */
-  addWhole(): void
+  /** Bars: wholes more on the number's own side of 0. */
+  addWhole(count: number): void
   removeWhole(): void
   /** Takes away the outermost whole on the wrong side of 0. */
   removeOther(): void
@@ -328,7 +328,7 @@ export async function playCompareStep(step: CompareStep, p: Comparing, player: C
       }
       for (let n = 0; player.build().bars.length !== want; n += 1) {
         if (!player.current()) return
-        if (player.build().bars.length < want) player.addWhole()
+        if (player.build().bars.length < want) player.addWhole(want - player.build().bars.length >= 10 ? 10 : 1)
         else player.removeWhole()
         await player.wait(ramp(n, 480, 0.9, 220))
       }
@@ -347,11 +347,11 @@ export async function playCompareStep(step: CompareStep, p: Comparing, player: C
       const num = p.numbers[step.n]
       await player.wait(300)
       const goal = stripsToShade(num, player.build().bars)
-      // One strip at a time, so the dot moves along with it.
+      // One strip at a time, so the dot moves along with it; ten while there are many.
       for (let n = 0; player.build().shade !== goal; n += 1) {
         if (!player.current()) return
         const at = player.build().shade
-        player.tapStrip(at < goal ? at : at - 1)
+        player.tapStrip(at < goal ? (goal - at > 20 ? at + 9 : at) : at - 1)
         await player.wait(ramp(n, 460, 0.88, 200))
       }
       return done(450)

@@ -48,7 +48,7 @@ const RULES: Record<Activity['kind'], { about: string; rules: string[]; examples
       'Join two numbers with <, > or = to have students compare them, or write a number on its own to only place it on the number line.',
       'Join three or four, like 0.2 < 1/2 < 3, to have students compare them all at once.',
       'If a problem has no comparisons in it, students only place its numbers.',
-      'Numbers can be fractions, mixed numbers like 1 1/2, whole numbers or decimals, from -10 to 10, but not 0.',
+      'Numbers can be fractions, mixed numbers like 1 1/2, whole numbers or decimals, from -100 to 100, but not 0.',
       'Denominators go from 2 to 12. Write anything greater than 1 as a mixed number, whole number or decimal, never an improper fraction.',
       'Decimals have at most 3 places.',
       'A number can be in more than one comparison. Equal numbers written differently, like 1/2 and 0.5 or 2 and 2.0, count as different numbers.',

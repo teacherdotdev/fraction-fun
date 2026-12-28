@@ -78,11 +78,11 @@ describe('reading numbers', () => {
 })
 
 describe('what makes a number', () => {
-  it('takes numbers from −10 to 10', () => {
-    expect(numberIssue('10')).toBeNull()
-    expect(numberIssue('-9 3/4')).toBeNull()
-    expect(numberIssue('10 1/2')?.message).toBe('Numbers go from −10 to 10.')
-    expect(numberIssue('-10.5')?.message).toBe('Numbers go from −10 to 10.')
+  it('takes numbers from −100 to 100', () => {
+    expect(numberIssue('100')).toBeNull()
+    expect(numberIssue('-99 3/4')).toBeNull()
+    expect(numberIssue('100 1/2')?.message).toBe('Numbers go from −100 to 100.')
+    expect(numberIssue('-100.5')?.message).toBe('Numbers go from −100 to 100.')
   })
 
   it('says what to fix, with a rewrite where there is one', () => {
@@ -150,13 +150,14 @@ describe('what makes a number', () => {
     expect(rowPlan({ text: '1>2, 1/2, 2.0, 2=2.0' }, true)).toEqual({
       plot: 'Plot 1, 2, 1/2, 2.0 on a number line',
       compares: ['Then compare 1 and 2', 'Then compare 2 and 2.0'],
+      left: [],
     })
     expect(rowPlan({ text: '1 < 2 < 3' }, true)?.compares).toEqual(['Then compare 1, 2 and 3'])
     expect(rowPlan({ text: '1, 2, 3, 4' }, true)?.compares).toEqual([])
     expect(rowPlan({ text: '-3 < 2' }, true)?.compares).toEqual(['Then compare −3 and 2'])
     expect(rowPlan({ text: '1 < 2' }, false)?.compares).toEqual([])
     // Half typed.
-    expect(rowPlan({ text: '1' }, true)).toEqual({ plot: 'Plot 1 on a number line', compares: [] })
+    expect(rowPlan({ text: '1' }, true)).toEqual({ plot: 'Plot 1 on a number line', compares: [], left: [] })
     expect(rowPlan({ text: '1 < 2, 3 >' }, true)?.compares).toEqual(['Then compare 1 and 2'])
     // The comparison left out was the only one, so what's left is only placed.
     expect(rowPlan({ text: '1, 2, 3, 3 = 3' }, true)?.compares).toEqual([])
@@ -166,8 +167,12 @@ describe('what makes a number', () => {
     expect(rowPlan({ text: '5/9, 1/5 > 0.2 > 1 > 2' }, true)).toEqual({
       plot: 'Plot 5/9 on a number line',
       compares: [],
-      left: '1/5 = 0.2 < 1 < 2 is left out: a problem has at most 4 different numbers.',
+      left: ['1/5 = 0.2 < 1 < 2 is left out: a problem has at most 4 different numbers.'],
     })
+    // So does a number that's too big; one that may only be half typed waits until typing is done.
+    expect(rowPlan({ text: '10, 101, -200' }, true, true)?.left).toEqual(['101, −200 are left out: numbers go from −100 to 100.'])
+    expect(rowPlan({ text: '10, 3/1' }, true, true)?.left).toEqual([])
+    expect(rowPlan({ text: '10, 3/1' }, true)?.left).toHaveLength(1)
     expect(rowPlan({ text: '' }, true)).toBeNull()
   })
 
@@ -263,7 +268,7 @@ describe('the number line', () => {
     expect(lineRange([num('3'), num('1/2')])).toEqual({ from: 0, to: 4 })
     expect(lineRange([num('-1 1/2'), num('0.3')])).toEqual({ from: -2, to: 1 })
     expect(lineRange([num('-2'), num('-1/3')])).toEqual({ from: -3, to: 0 })
-    expect(lineRange([num('10'), num('-10')])).toEqual({ from: -10, to: 10 })
+    expect(lineRange([num('100'), num('-100')])).toEqual({ from: -100, to: 100 })
   })
 })
 

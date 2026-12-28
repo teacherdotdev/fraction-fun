@@ -53,6 +53,7 @@
   import { compareIssues, MAX_NUMBERS, replaceNumber, rowPlan, parseCompareRow, tidyRow, type CompareRow, type Form } from '../lib/compare'
   import CompareGuide from '../components/CompareGuide.svelte'
   import FractionLine from '../components/FractionLine.svelte'
+  import FractionWords from '../components/FractionWords.svelte'
   import InfoTip from '../components/InfoTip.svelte'
   import MathBox, { focusMathBox, movesInFraction } from '../components/MathBox.svelte'
   import {
@@ -640,27 +641,34 @@
 
   /** The Comparing numbers problem the caret is in, whose steps show under it. */
   let planned: Row | null = $state.raw(null)
+  let planning: AbortController | undefined
 
   /** After a click has landed, as problems below move when the steps come and go. */
   function showPlan(row: Row | null) {
+    planning?.abort()
     if (!pressed) {
       planned = row
       return
     }
-    const done = new AbortController()
+    const done = (planning = new AbortController())
     const show = () => {
       done.abort()
-      setTimeout(() => (planned = row))
+      // One problem's steps close as the next one's open, never first one and then the other.
+      setTimeout(() => {
+        if (planning === done) planned = row
+      })
     }
     addEventListener('pointerup', show, { signal: done.signal })
     addEventListener('pointercancel', show, { signal: done.signal })
   }
 
   /** Keeps a problem in view as its steps are added under it. */
-  function reveal(node: HTMLElement, _steps: number) {
-    const show = () => node.closest('.row')?.scrollIntoView({ block: 'nearest' })
-    show()
-    return { update: show }
+  function reveal(node: HTMLElement) {
+    const size = new ResizeObserver(() => {
+      if (node.closest('.row')?.contains(document.activeElement)) node.closest('.row')!.scrollIntoView({ block: 'nearest' })
+    })
+    size.observe(node)
+    return { destroy: () => size.disconnect() }
   }
 
   /** The caret left a problem's boxes, not just one for another. */
@@ -1660,16 +1668,16 @@
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
                 </button>
                 {#if planned === row}
-                  {@const plan = rowPlan(row, ca.compare)}
+                  {@const plan = rowPlan(row, ca.compare, typing === row)}
                   {#if plan}
-                    <div class="plan" use:reveal={plan.compares.length}>
-                      {#if plan.plot}<p>{plan.plot}</p>{/if}
+                    <div class="plan" use:reveal transition:slide|global={{ duration: slideTime() }}>
+                      {#if plan.plot}<p><FractionWords text={plan.plot} /></p>{/if}
                       {#if plan.compares.length}
                         <ol>
-                          {#each plan.compares as compare, n (n)}<li>{compare}</li>{/each}
+                          {#each plan.compares as compare, n (n)}<li><FractionWords text={compare} /></li>{/each}
                         </ol>
                       {/if}
-                      {#if plan.left}<p class="left">{plan.left}</p>{/if}
+                      {#each plan.left as left (left)}<p class="left"><FractionWords text={left} /></p>{/each}
                     </div>
                   {/if}
                 {/if}
@@ -3385,12 +3393,13 @@
 
   .compare-row {
     grid-template-columns: var(--lead) minmax(0, 1fr) 36px;
+    row-gap: 0;
   }
 
   /* What students do with the problem being typed, under it. */
   .plan {
     grid-column: 2;
-    padding: 0 14px 2px;
+    padding: 6px 14px 2px;
     color: var(--ink-soft);
     font: 400 14px/1.45 var(--font-text);
   }

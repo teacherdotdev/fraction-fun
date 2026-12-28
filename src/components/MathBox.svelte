@@ -135,7 +135,8 @@
     box-sizing: border-box;
     align-items: center;
     width: 100%;
-    min-height: 50px;
+    /* As tall with a fraction as without. */
+    min-height: 56px;
     padding: 4px 12px;
     border: 2px solid #2b2b3a1f;
     border-radius: 12px;

@@ -31,7 +31,7 @@ export type ComparePlan = {
   places: Range
   /** Numbers per problem: 2 to 4, or 1 to 4 with Compare numbers off. */
   count: number
-  /** Every number lies in this range: −10 to 10. */
+  /** Every number lies in this range: −100 to 100. */
   between: Range
   /** Some problems have two numbers equal in value, written differently. */
   equal: boolean
@@ -143,10 +143,11 @@ function listed(plan: ComparePlan, form: Form): Num[] {
   const out: Num[] = []
   const [dLo, dHi] = form === 'mixed' ? plan.mixedDenominators : plan.denominators
   for (const negative of signs(plan.between)) {
+    const most = Math.abs(plan.between[negative ? 0 : 1])
     if (form === 'whole') {
-      for (let w = 1; w <= 10; w++) out.push({ form, negative, whole: w, numerator: 0, denominator: 1, places: 0 })
+      for (let w = 1; w <= most; w++) out.push({ form, negative, whole: w, numerator: 0, denominator: 1, places: 0 })
     } else if (form === 'fraction' || form === 'mixed') {
-      const wholes = form === 'fraction' ? [0] : [1, 2, 3, 4, 5, 6, 7, 8, 9]
+      const wholes = form === 'fraction' ? [0] : Array.from({ length: Math.ceil(most) }, (_, i) => i + 1)
       for (const whole of wholes) {
         for (let d = dLo; d <= dHi; d++) {
           for (let n = 1; n < d; n++) {
@@ -164,7 +165,7 @@ function decimalGroups(plan: ComparePlan): { negative: boolean; whole: number; p
   const out: { negative: boolean; whole: number; places: number }[] = []
   const [lo, hi] = plan.between
   for (const negative of signs(plan.between)) {
-    for (let whole = 0; whole <= 9; whole++) {
+    for (let whole = 0; whole < Math.abs(negative ? lo : hi); whole++) {
       const fits = negative ? lo <= -(whole + 1) && -whole <= hi : lo <= whole && whole + 1 <= hi
       if (!fits) continue
       for (let places = plan.places[0]; places <= plan.places[1]; places++) out.push({ negative, whole, places })

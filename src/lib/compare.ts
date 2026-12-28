@@ -1,11 +1,11 @@
 // Comparing numbers: a problem is 1 to 4 numbers, as the teacher wrote them (fractions,
-// mixed numbers, whole numbers and decimals up to thousandths, all from −10 to 10).
+// mixed numbers, whole numbers and decimals up to thousandths, all from −100 to 100).
 // It's written as one line: comparisons and numbers with commas between them. Each
 // number is built on bars over one shared number line, plotted with a dot and named; then the
 // ones written as comparisons are compared using <, = or >. The rest are only placed.
 
-export const MIN_VALUE = -10
-export const MAX_VALUE = 10
+export const MIN_VALUE = -100
+export const MAX_VALUE = 100
 export const MAX_DENOMINATOR = 12
 export const MAX_PLACES = 3
 export const MAX_NUMBERS = 4
@@ -129,6 +129,8 @@ export type NumberIssue = { message: string; suggestion?: string }
 
 const EXAMPLES = 'like 2/3, 1 1/2, 3, 0.25 or −3/4'
 
+const OUT_OF_RANGE = `Numbers go from −${-MIN_VALUE} to ${MAX_VALUE}.`
+
 /** Why a number can't be used, or null when it can. */
 export function numberIssue(text: string): NumberIssue | null {
   if (!text.trim()) return { message: `Type a number, ${EXAMPLES}.` }
@@ -158,7 +160,7 @@ export function numberIssue(text: string): NumberIssue | null {
   if (isZero(n)) return { message: 'Use a number that isn’t 0: 0 is already on the line.' }
   if (n.form === 'mixed' && n.whole === 0) return { message: 'Write a fraction under 1 without the 0 in front.' }
   const v = valueOf(n)
-  if (v < MIN_VALUE || v > MAX_VALUE) return { message: 'Numbers go from −10 to 10.' }
+  if (v < MIN_VALUE || v > MAX_VALUE) return { message: OUT_OF_RANGE }
   return null
 }
 
@@ -222,21 +224,25 @@ export type RowIssue = {
  * A row's parts between commas, checked: the ones that work, which are what a student gets
  * (null when they don't make a problem), and what's wrong with the others.
  */
-function checkRow(row: CompareRow): { usable: CompareRow | null; issues: RowIssue[]; extra: string[] } {
+type Skipped = { item: string; why: string }
+
+function checkRow(row: CompareRow): { usable: CompareRow | null; issues: RowIssue[]; skipped: Skipped[] } {
   const items = readItems(row.text)
   if (!items.length) {
-    return { usable: null, issues: [{ message: 'Type numbers or comparisons with commas between them, like 1/2 < 0.75, 2.' }], extra: [] }
+    return { usable: null, issues: [{ message: 'Type numbers or comparisons with commas between them, like 1/2 < 0.75, 2.' }], skipped: [] }
   }
   const issues: RowIssue[] = []
   const kept: string[] = []
-  /** The parts with more numbers than fit. */
-  const extra: string[] = []
+  /** The parts left out, each with the first thing wrong with it. */
+  const skipped: Skipped[] = []
   const numbers = new Set<string>()
+  let why = ''
   const wrong = (issue: RowIssue) => {
+    why ||= issue.message
     if (!issues.some(({ message }) => message === issue.message)) issues.push(issue)
   }
   for (const { item, sides } of items) {
-    const before = issues.length
+    why = ''
     if (sides.some((side) => !side)) wrong({ message: `“${item.replace(/-/g, '−')}” needs a number on each side.` })
     const own = new Set(sides.filter(Boolean).map(written))
     const bad = [...own].flatMap((number) => {
@@ -244,19 +250,21 @@ function checkRow(row: CompareRow): { usable: CompareRow | null; issues: RowIssu
       return issue ? [{ number, ...issue }] : []
     })
     bad.forEach(wrong)
-    if (bad.length || issues.length > before) continue
+    if (why) {
+      skipped.push({ item, why })
+      continue
+    }
     const twice = sides.find((side, i) => i > 0 && written(side) === written(sides[i - 1]))
     if (twice) wrong({ message: `Compare ${written(twice).replace('-', '−')} with a number that’s written another way.` })
     else if (new Set([...numbers, ...own]).size > MAX_NUMBERS) {
       wrong({ message: `A problem has at most ${MAX_NUMBERS} different numbers.` })
-      extra.push(item)
-    }
-    else {
+    } else {
       kept.push(item)
       own.forEach((number) => numbers.add(number))
     }
+    if (why) skipped.push({ item, why })
   }
-  return { usable: numbers.size ? { text: kept.join(', ') } : null, issues, extra }
+  return { usable: numbers.size ? { text: kept.join(', ') } : null, issues, skipped }
 }
 
 /** What's wrong with a row, whether or not the rest of it still makes a problem. */
@@ -332,24 +340,30 @@ export function parseCompareRow(row: CompareRow, compare: boolean): Comparing | 
   return { numbers: rowNumbers(usable).map((t) => parseNumber(t)!), comparisons: (compare && rowComparisons(usable)) || [] }
 }
 
-export type RowPlan = { plot: string; compares: string[]; /** Why part of it is left out. */ left?: string }
+export type RowPlan = { plot: string; compares: string[]; /** The parts left out, and why. */ left: string[] }
 
 /** "1/4 and 2/3", "1/5, 0.2 and 1". */
 export const listNumbers = (nums: Num[]) => nums.map(formatNumber).join(', ').replace(/, ([^,]*)$/, ' and $1')
 
 /**
  * What students will do with a row, in words: what they plot, then the numbers in each
- * comparison. Not its signs, which are for the students to work out.
+ * comparison. Not its signs, which are for the students to work out. Then what's left out
+ * and why; while it's still being typed, only for what more typing wouldn't put right.
  */
-export function rowPlan(row: CompareRow, compare: boolean): RowPlan | null {
+export function rowPlan(row: CompareRow, compare: boolean, typing = false): RowPlan | null {
   // Without what's only half typed at the end, so the words don't come and go.
   row = { text: row.text.replace(/(\d+ )?\d+\/\s*$/, '').replace(/[<>=,\s-]+$/, '') }
   const p = parseCompareRow(row, compare)
-  const { extra } = checkRow(row)
-  const left = extra.length ? `${tidyRow({ text: extra.join(', ') }).text.replace(/-/g, '−')} is left out: a problem has at most ${MAX_NUMBERS} different numbers.` : undefined
-  if (!p) return left ? { plot: '', compares: [], left } : null
+  const full = `A problem has at most ${MAX_NUMBERS} different numbers.`
+  const skipped = checkRow(row).skipped.filter(({ why }) => !typing || why === full || why === OUT_OF_RANGE)
+  const left = [...new Set(skipped.map(({ why }) => why))].map((why) => {
+    const items = skipped.filter((part) => part.why === why).map(({ item }) => item)
+    const reason = why === full || why === OUT_OF_RANGE ? why[0].toLowerCase() + why.slice(1) : why
+    return `${tidyRow({ text: items.join(', ') }).text.replace(/-/g, '−')} ${items.length > 1 ? 'are' : 'is'} left out: ${reason}`
+  })
+  if (!p) return left.length ? { plot: '', compares: [], left } : null
   return {
-    ...(left ? { left } : {}),
+    left,
     plot: `Plot ${p.numbers.map(formatNumber).join(', ')} on a number line`,
     compares: p.comparisons.map((chain) => `Then compare ${listNumbers(chain.map((n) => p.numbers[n]))}`),
   }
@@ -359,7 +373,7 @@ export function rowPlan(row: CompareRow, compare: boolean): RowPlan | null {
 
 /**
  * The line's ends: always showing 0, from the whole just below the smallest number to
- * the whole just above the largest (3 runs to 4, 2/3 to 1), but never past −10 or 10.
+ * the whole just above the largest (3 runs to 4, 2/3 to 1), but never past −100 or 100.
  */
 export function lineRange(numbers: Num[]): { from: number; to: number } {
   const values = numbers.map(valueOf)
