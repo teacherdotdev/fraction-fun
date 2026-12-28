@@ -1269,16 +1269,6 @@
               Add bulk turns into Insert, and Import into Cancel, so the mouse can stay where it is.
               The second click of a double click on Add bulk neither inserts nor cancels.
             -->
-            {#if panelOpen}
-              <button type="button" class="btn-ghost" onclick={(event) => event.detail > 1 || closePanel()}>Cancel</button>
-            {:else}
-              <button type="button" class="btn-ghost" disabled={!room} aria-haspopup="dialog" onclick={() => (showImport = true)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"
-                  ><path d="M12 13v8M8 17l4-4 4 4M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" /></svg
-                >
-                Import
-              </button>
-            {/if}
             <button
               type="button"
               class="btn-primary"
@@ -1297,6 +1287,16 @@
                 Add bulk
               {/if}
             </button>
+            {#if panelOpen}
+              <button type="button" class="btn-ghost" onclick={(event) => event.detail > 1 || closePanel()}>Cancel</button>
+            {:else}
+              <button type="button" class="btn-ghost" disabled={!room} aria-haspopup="dialog" onclick={() => (showImport = true)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"
+                  ><path d="M12 13v8M8 17l4-4 4 4M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" /></svg
+                >
+                Import
+              </button>
+            {/if}
             <p role="status">{importNote || (panelOpen ? '' : `or paste problems, one per line, like ${IMPORT_EXAMPLES[activity.kind]}`)}</p>
           {/if}
         </div>
