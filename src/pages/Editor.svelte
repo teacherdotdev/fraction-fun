@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The editor: one activity's title, its activity settings (how students work it: the
-  // item or colors, the mode…), its problems and its student link. The randomization
-  // settings, which make the problems, slide out beside them from the gear next to New
-  // problems. Every change is saved as it happens. Changing a randomization setting or
+  // The editor: one activity's title, and three columns. On the left, New problems and
+  // Randomize per student, which shows the randomization settings that make the problems; in the middle, the problems; on the
+  // right, sharing (the student link and its QR code) and the activity settings: how
+  // students work it (the item or colors, the mode…).
+  // Every change is saved as it happens. Changing a randomization setting or
   // pressing New problems makes a new set, asking first if the problems were edited by
   // hand; it's always the same size as the set it replaces.
   import { tick } from 'svelte'
@@ -10,6 +11,7 @@
   import Donut, { type LandedSprinkle } from '../components/Donut.svelte'
   import Modal from '../components/Modal.svelte'
   import Page from '../components/Page.svelte'
+  import QrDialog from '../components/QrDialog.svelte'
   import SettingTip, { type Tip } from '../components/SettingTip.svelte'
   import { getActivity, saveActivity, snapshot } from '../lib/activities.svelte'
   import {
@@ -107,8 +109,7 @@
   let pendingReplace = $state<(() => void) | null>(null)
   /** Shown when the settings allow no problems at all. */
   let nothingFits = $state(false)
-  /** The randomization panel, slid out to the right of the problems. */
-  let panelOpen = $state(false)
+  let showQr = $state(false)
 
   /** Runs a change that makes a new set, asking first when there are hand edits to lose. */
   function replacing(change: () => void) {
@@ -188,7 +189,7 @@
     changeSettings(() => (ca.plan = { ...ca.plan, ...change }))
   }
 
-  /** How long a number type's settings take to open: at once with reduced motion. */
+  /** How long settings take to open under their switch: at once with reduced motion. */
   const slideTime = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
 
   function setForm(form: Form, on: boolean) {
@@ -219,8 +220,6 @@
   function setPerStudent(on: boolean) {
     if (!activity) return
     activity.perStudent = on
-    // Those settings make every student's problems now, so show them.
-    if (on) panelOpen = true
     save()
   }
 
@@ -475,7 +474,7 @@
     </p>
   </Page>
 {:else}
-  <Page title={`${displayTitle(activity)} · Fraction Fun`} wide>
+  <Page title={`${displayTitle(activity)} · Fraction Fun`} full>
     <header class="top">
       <a class="back-icon" href="/" aria-label="Your activities">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
@@ -489,110 +488,24 @@
         bind:value={activity.title}
         oninput={save}
       />
-      <div class="top-actions">
-        <button type="button" class="btn-ghost" disabled={!link} onclick={() => window.open(link, '_blank', 'noopener')}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
-          Try it
-        </button>
-        <button type="button" class="btn-primary" disabled={!link} onclick={copyLink}>
-          {#if copied}
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
-            Copied
-          {:else}
-            <svg viewBox="0 0 24 24" aria-hidden="true"
-              ><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></svg
-            >
-            Copy student link
-          {/if}
-        </button>
-      </div>
     </header>
-    {#if !ready}
-      <p class="no-link" role="status">Fix the problems marked below to get a student link.</p>
-    {/if}
-
     <div class="layout" use:fitToWindow>
-      <!-- How students work the problems, whatever the problems are. -->
-      <aside class="settings" aria-labelledby="settings-title">
-        <h2 id="settings-title">Activity settings</h2>
-
-        {#if fa}
-        <fieldset class="group choice">
-          <legend>Item{@render info('item', 'Item')}</legend>
-          <div class="items">
-            {#each CHOICES as choice (choice)}
-              <label class="item" class:on={fa.item === choice}>
-                <input
-                  type="radio"
-                  name="item"
-                  value={choice}
-                  checked={fa.item === choice}
-                  onchange={() => setItem(choice)}
-                />
-                {#if choice === 'mixed'}
-                  <span class="thumb mixed" aria-hidden="true">
-                    {#each ['pizza', 'cookie', 'donut'] as const as it (it)}
-                      <span class="mini"><Donut item={it} groups={1} chopped sprinkles={sample} /></span>
-                    {/each}
-                  </span>
-                {:else}
-                  <span class="thumb" aria-hidden="true"><Donut item={choice} groups={1} chopped sprinkles={sample} /></span>
-                {/if}
-                {label(choice)}
-              </label>
-            {/each}
-          </div>
-        </fieldset>
-        {:else if pa}
-          {#each [['card', 'Square color'], ['overlay', 'Overlay color']] as const as [which, name] (which)}
-            <fieldset class="group choice">
-              <legend>{name}{@render info('colors', name)}</legend>
-              <div class="swatches">
-                {#each COLOR_NAMES as color (color)}
-                  <label class="swatch" class:on={pa.colors[which] === color} title={COLORS[color].label}>
-                    <input
-                      type="radio"
-                      name={which}
-                      value={color}
-                      checked={pa.colors[which] === color}
-                      onchange={() => setColor(which, color)}
-                    />
-                    <span class="chip" style={`background: ${COLORS[color].hex}`} aria-hidden="true"></span>
-                    <span class="visually-hidden">{COLORS[color].label}</span>
-                  </label>
-                {/each}
-              </div>
-            </fieldset>
-          {/each}
-        {:else if barred}
-          <div class="group">
-            {@render switchRow('stripLabels', 'Strip labels', 'Show each strip’s fraction.', barred.labels, setLabels)}
-            {#if ca}
-              {@render switchRow('compare', 'Compare numbers', 'Finish with <, = or >.', ca.compare, setCompare)}
-            {/if}
-          </div>
-        {/if}
-
-        <fieldset class="group choice">
-          <legend>Mode{@render info('mode', 'Mode')}</legend>
-          <div class="modes">
-            <label class="mode" class:on={activity.mode === 'interactive'}>
-              <input type="radio" name="mode" value="interactive" bind:group={activity.mode} onchange={save} />
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.9-2.6L4.3 15.3a1.6 1.6 0 0 1 2.5-2L9 15.5"
-                />
-              </svg>
-              Interactive
-            </label>
-            <label class="mode" class:on={activity.mode === 'watch'}>
-              <input type="radio" name="mode" value="watch" bind:group={activity.mode} onchange={save} />
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M10 8.5v7l6-3.5z" class="fill" /></svg>
-              Watch
-            </label>
-          </div>
-        </fieldset>
-
+      <!-- What makes the problems. -->
+      <section class="make" aria-labelledby="problems-title">
+        <div class="make-head">
+          <h2 id="problems-title">Problems</h2>
+          <button type="button" class="btn-ghost" onclick={() => replacing(() => remake())}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"
+              ><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1" class="dot" /><circle
+                cx="15"
+                cy="15"
+                r="1"
+                class="dot"
+              /><circle cx="15" cy="9" r="1" class="dot" /><circle cx="9" cy="15" r="1" class="dot" /></svg
+            >
+            New problems
+          </button>
+        </div>
         {@render switchRow(
           'perStudent',
           'Randomize per student',
@@ -600,336 +513,417 @@
           activity.perStudent,
           setPerStudent,
         )}
-      </aside>
+        <!-- Off, everyone gets the problems listed, so what makes new ones stays out of the way. -->
+        {#if activity.perStudent}
+          <div class="randomization" transition:slide={{ duration: slideTime() }}>
+            <div class="make-intro">
+              <h3>Randomization settings</h3>
+              <p class="help">Changing one makes new problems.</p>
+            </div>
+            <!-- What the problems are: changing one makes a new set. -->
+            <div class="group last">
+              {#key resetKey}
+                {#if fa}
+                  {@render rangeRow('groups', 'Denominator', (from, to) => setRange('denominators', from, to), fa.plan.denominators, DENOMINATOR_LIMITS)}
+                  {@render rangeRow('total', 'Total', (from, to) => setRange('wholes', from, to), fa.plan.wholes, WHOLE_LIMITS)}
+                  {@render switchRow('unitFractions', 'Unit fractions only', 'Like ¼ of 20.', fa.plan.unitOnly, setUnitOnly)}
+                {:else if pa}
+                  {@render rangeRow('squareDenominator', 'Square denominator', (from, to) => setProductRange('cardDenominators', from, to), pa.plan.cardDenominators, PRODUCT_DENOMINATOR_LIMITS)}
+                  {@render rangeRow('overlayDenominator', 'Overlay denominator', (from, to) => setProductRange('overlayDenominators', from, to), pa.plan.overlayDenominators, PRODUCT_DENOMINATOR_LIMITS)}
+                  {@render switchRow('unitFactors', 'Unit fractions only', 'Like ⅓ × ¼.', pa.plan.unitOnly, setUnitOnly)}
+                  {@render switchRow('mixed', 'Mixed numbers', 'Like 2 ⅓ × ¼.', pa.plan.mixed, setMixed)}
+                  {#if pa.plan.mixed}
+                    {@render rangeRow('wholes', 'Wholes', (from, to) => setProductRange('wholeCards', from, to), pa.plan.wholeCards, WHOLE_CARD_LIMITS)}
+                  {/if}
+                {:else if da}
+                  {@render rangeRow('dividendWholes', 'Dividend wholes', (from, to) => setDivisionRange('wholes', from, to), da.plan.wholes, DIVIDEND_WHOLE_LIMITS)}
+                  {@render switchRow('fractionPart', 'Fraction part', 'Like 1 ½ ÷ ¼.', da.plan.fraction, (on) => setDivisionSwitch('fraction', on))}
+                  {@render rangeRow('divisorDenominator', 'Divisor denominator', (from, to) => setDivisionRange('divisorDenominators', from, to), da.plan.divisorDenominators, DIVISOR_DENOMINATOR_LIMITS)}
+                  {@render switchRow('unitDivisors', 'Unit fractions only', 'Like 2 ÷ ⅓.', da.plan.unitOnly, setUnitOnly)}
+                  {@render switchRow(
+                    'noLeftovers',
+                    'No leftovers',
+                    da.plan.unitOnly ? 'Always on with unit fractions.' : 'Like 2 ÷ ⅔ = 3.',
+                    da.plan.noLeftovers || da.plan.unitOnly,
+                    (on) => setDivisionSwitch('noLeftovers', on),
+                    da.plan.unitOnly,
+                  )}
+                {:else if ca}
+                  <section class="forms" aria-labelledby="numbers-heading">
+                    <h4 id="numbers-heading">Numbers</h4>
+                    {@render rangeRow('between', 'Numbers between', (from, to) => setCompareRange('between', from, to), ca.plan.between, BETWEEN_LIMITS)}
+                    {#each FORMS as form (form)}
+                      {@const on = ca.plan.forms[form]}
+                      <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
+                        <h5>
+                          <label class="form-head">
+                            <input type="checkbox" checked={on} onchange={(event) => setForm(form, event.currentTarget.checked)} />
+                            {@render formGlyph(form)}
+                            {FORM_LABELS[form]}
+                          </label>
+                        </h5>
+                        <!-- Whole numbers have no settings of their own. -->
+                        {#if on && form !== 'whole'}
+                          <div class="form-settings" transition:slide={{ duration: slideTime() }}>
+                            {#if form === 'decimal'}
+                              {@render rangeRow('places', 'Decimal places', (from, to) => setCompareRange('places', from, to), ca.plan.places, PLACES_LIMITS)}
+                            {:else}
+                              {@const key = form === 'mixed' ? 'mixedDenominators' : 'denominators'}
+                              {@render rangeRow('strips', 'Denominator', (from, to) => setCompareRange(key, from, to), ca.plan[key], COMPARE_DENOMINATOR_LIMITS)}
+                            {/if}
+                          </div>
+                        {/if}
+                      </div>
+                    {/each}
+                  </section>
+                  <h4>Every problem</h4>
+                  <div class="range-row">
+                    <span class="setting-text">
+                      <span class="setting-name">
+                        <label for="numbers-per-problem">Numbers per problem</label>{@render info('count', 'Numbers per problem')}
+                      </span>
+                      <span class="short">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}</span>
+                    </span>
+                    <span class="range-boxes">
+                      <input
+                        id="numbers-per-problem"
+                        class="box"
+                        type="number"
+                        inputmode="numeric"
+                        min={fewestNumbers(ca.compare)}
+                        max={MAX_NUMBERS}
+                        value={ca.plan.count}
+                        onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
+                      />
+                    </span>
+                  </div>
+                  {@render switchRow(
+                    'equal',
+                    'Include equal pairs',
+                    ca.plan.forms.decimal ? 'Like ½ and 0.5.' : 'Needs Decimals on.',
+                    ca.plan.equal,
+                    (on) => setComparePlan({ equal: on }),
+                  )}
+                {/if}
+              {/key}
+            </div>
+          </div>
+        {/if}
+        {@render noFit()}
+      </section>
 
-      <div class="workspace-slot" class:open={panelOpen}>
-        <div class="card workspace">
-          <section class="problems" aria-labelledby="problems-title">
-            <div class="problems-head">
-              <h2 id="problems-title">Problems</h2>
-              <div class="split">
-                <button type="button" class="btn-ghost" onclick={() => replacing(() => remake())}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"
-                    ><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1" class="dot" /><circle
-                      cx="15"
-                      cy="15"
-                      r="1"
-                      class="dot"
-                    /><circle cx="15" cy="9" r="1" class="dot" /><circle cx="9" cy="15" r="1" class="dot" /></svg
-                  >
-                  New problems
-                </button>
+      <section class="card problems" aria-label="Problem list">
+        {#if activity.perStudent}
+          <p class="help">Each student gets a set like this one, made fresh from the randomization settings.</p>
+        {/if}
+
+        <ol class="rows" bind:this={rows}>
+          {#if fa}
+          {#each fa.problems as problem, i (i)}
+            {@const issues = issuesFor(problem)}
+            <li class="row" class:faulty={issues.length > 0}>
+              <span class="n" aria-hidden="true">{i + 1}</span>
+              <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
+                <span>What is</span>
+                <span class="frac">
+                  {@render field(i, problem, 'numerator', 'Numerator', issues)}
+                  <span class="bar" aria-hidden="true"></span>
+                  {@render field(i, problem, 'denominator', 'Denominator', issues)}
+                </span>
+                <span>of</span>
+                {@render field(i, problem, 'whole', 'Total', issues)}
+                <span>?</span>
+              </span>
+              <span class="answer">
+                {#if isValidProblem(problem)}= <strong>{answerOf(problem)}</strong>{/if}
+              </span>
+              <button
+                type="button"
+                class="remove"
+                aria-label={`Remove problem ${i + 1}`}
+                disabled={fa.problems.length <= 1}
+                onclick={() => remove(i)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+              </button>
+              {#if issues.length}
+                <div class="issues" role="alert">
+                  {#each issues as issue (issue.field + issue.message)}
+                    <p class="issue">
+                      {issue.message}
+                      {#if issue.suggestions?.length}
+                        Try
+                        {#each issue.suggestions as suggestion, s (suggestion)}
+                          {#if s > 0}{' or '}{/if}<button type="button" class="suggestion" onclick={() => useWhole(i, suggestion)}
+                            >{suggestion}</button
+                          >
+                        {/each}
+                      {/if}
+                    </p>
+                  {/each}
+                </div>
+              {/if}
+            </li>
+          {/each}
+          {:else if pa}
+            {#each pa.problems as row, i (i)}
+              {@const issues = productIssues(row)}
+              <li class="row product-row" class:faulty={issues.length > 0}>
+                <span class="n" aria-hidden="true">{i + 1}</span>
+                <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
+                  <span>What is</span>
+                  {@render side(i, row, 'a', 'First number', issues)}
+                  <span>×</span>
+                  {@render side(i, row, 'b', 'Second number', issues)}
+                  <span>?</span>
+                </span>
+                <span class="answer">
+                  {#if !issues.length}= <strong>{productAnswer(row)}</strong>{/if}
+                </span>
                 <button
                   type="button"
-                  class="btn-ghost gear"
-                  aria-label="Randomization settings"
-                  title="Randomization settings"
-                  aria-expanded={panelOpen}
-                  aria-controls="randomization"
-                  onclick={() => (panelOpen = !panelOpen)}
+                  class="remove"
+                  aria-label={`Remove problem ${i + 1}`}
+                  disabled={pa.problems.length <= 1}
+                  onclick={() => remove(i)}
                 >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="3" />
-                    <path
-                      d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
-                    />
-                  </svg>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
                 </button>
-              </div>
-            </div>
-            {#if !panelOpen}{@render noFit()}{/if}
-            {#if activity.perStudent}
-              <p class="help">Each student gets a set like this one, made fresh from the randomization settings.</p>
-            {/if}
+                {#if issues.length}
+                  <div class="issues" role="alert">
+                    {#each issues as issue (issue.side + issue.message)}
+                      <p class="issue">
+                        {issue.message}
+                        {#if issue.suggestion && issue.side !== 'both'}
+                          {@const fix = issue.suggestion}
+                          {@const where = issue.side}
+                          Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
+                        {/if}
+                      </p>
+                    {/each}
+                  </div>
+                {/if}
+              </li>
+            {/each}
+          {:else if da}
+            {#each da.problems as row, i (i)}
+              {@const issues = divisionIssues(row)}
+              <li class="row" class:faulty={issues.length > 0}>
+                <span class="n" aria-hidden="true">{i + 1}</span>
+                <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
+                  <span>What is</span>
+                  {@render side(i, row, 'a', 'Dividend', issues, '2')}
+                  <span>÷</span>
+                  {@render side(i, row, 'b', 'Divisor', issues, '3/4')}
+                  <span>?</span>
+                </span>
+                <span class="answer">
+                  {#if !issues.length}= <strong>{quotientAnswer(row)}</strong>{/if}
+                </span>
+                <button
+                  type="button"
+                  class="remove"
+                  aria-label={`Remove problem ${i + 1}`}
+                  disabled={da.problems.length <= 1}
+                  onclick={() => remove(i)}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+                </button>
+                {#if issues.length}
+                  <div class="issues" role="alert">
+                    {#each issues as issue (issue.side + issue.message)}
+                      <p class="issue">
+                        {issue.message}
+                        {#if issue.suggestion && issue.side !== 'both'}
+                          {@const fix = issue.suggestion}
+                          {@const where = issue.side}
+                          Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
+                        {/if}
+                      </p>
+                    {/each}
+                  </div>
+                {/if}
+              </li>
+            {/each}
+          {:else if ca}
+            {#each ca.problems as row, i (i)}
+              {@const issues = compareIssues(row, ca.compare)}
+              <li class="row compare-row" class:faulty={issues.length > 0}>
+                <span class="n" aria-hidden="true">{i + 1}</span>
+                <input
+                  class="list"
+                  class:invalid={issues.length > 0}
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="1/2, 1.17, 0.2"
+                  aria-label={`Problem ${i + 1}: numbers, separated by commas`}
+                  aria-invalid={issues.length ? 'true' : undefined}
+                  value={rowText(row)}
+                  oninput={(event) => setRowText(i, event.currentTarget.value)}
+                />
+                <span class="answer">
+                  {#if !issues.length && ca.compare}<strong>{answerKey(row)}</strong>{/if}
+                </span>
+                <button
+                  type="button"
+                  class="remove"
+                  aria-label={`Remove problem ${i + 1}`}
+                  disabled={ca.problems.length <= 1}
+                  onclick={() => remove(i)}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+                </button>
+                {#if issues.length}
+                  <div class="issues" role="alert">
+                    {#each issues as issue, n (n)}
+                      <p class="issue">
+                        {issue.message}
+                        {#if issue.suggestion && issue.index !== null}
+                          {@const fix = issue.suggestion}
+                          {@const at = issue.index}
+                          Try <button type="button" class="suggestion" onclick={() => setNumber(i, at, fix)}>{fix.replace('-', '−')}</button>
+                        {/if}
+                      </p>
+                    {/each}
+                  </div>
+                {/if}
+              </li>
+            {/each}
+          {/if}
+        </ol>
+        {#if activity.problems.length < MAX_PROBLEMS}
+          <button type="button" class="add" onclick={add}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            Add a problem
+          </button>
+        {/if}
+        <p class="total">
+          {activity.problems.length}
+          {activity.problems.length === 1 ? 'problem' : 'problems'}{activity.problems.length >= MAX_PROBLEMS
+            ? ', the most an activity can have'
+            : ''}
+        </p>
+      </section>
 
-            <ol class="rows" bind:this={rows}>
-              {#if fa}
-              {#each fa.problems as problem, i (i)}
-                {@const issues = issuesFor(problem)}
-                <li class="row" class:faulty={issues.length > 0}>
-                  <span class="n" aria-hidden="true">{i + 1}</span>
-                  <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
-                    <span>What is</span>
-                    <span class="frac">
-                      {@render field(i, problem, 'numerator', 'Numerator', issues)}
-                      <span class="bar" aria-hidden="true"></span>
-                      {@render field(i, problem, 'denominator', 'Denominator', issues)}
-                    </span>
-                    <span>of</span>
-                    {@render field(i, problem, 'whole', 'Total', issues)}
-                    <span>?</span>
-                  </span>
-                  <span class="answer">
-                    {#if isValidProblem(problem)}= <strong>{answerOf(problem)}</strong>{/if}
-                  </span>
-                  <button
-                    type="button"
-                    class="remove"
-                    aria-label={`Remove problem ${i + 1}`}
-                    disabled={fa.problems.length <= 1}
-                    onclick={() => remove(i)}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
-                  </button>
-                  {#if issues.length}
-                    <div class="issues" role="alert">
-                      {#each issues as issue (issue.field + issue.message)}
-                        <p class="issue">
-                          {issue.message}
-                          {#if issue.suggestions?.length}
-                            Try
-                            {#each issue.suggestions as suggestion, s (suggestion)}
-                              {#if s > 0}{' or '}{/if}<button type="button" class="suggestion" onclick={() => useWhole(i, suggestion)}
-                                >{suggestion}</button
-                              >
-                            {/each}
-                          {/if}
-                        </p>
-                      {/each}
-                    </div>
-                  {/if}
-                </li>
-              {/each}
-              {:else if pa}
-                {#each pa.problems as row, i (i)}
-                  {@const issues = productIssues(row)}
-                  <li class="row product-row" class:faulty={issues.length > 0}>
-                    <span class="n" aria-hidden="true">{i + 1}</span>
-                    <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
-                      <span>What is</span>
-                      {@render side(i, row, 'a', 'First number', issues)}
-                      <span>×</span>
-                      {@render side(i, row, 'b', 'Second number', issues)}
-                      <span>?</span>
-                    </span>
-                    <span class="answer">
-                      {#if !issues.length}= <strong>{productAnswer(row)}</strong>{/if}
-                    </span>
-                    <button
-                      type="button"
-                      class="remove"
-                      aria-label={`Remove problem ${i + 1}`}
-                      disabled={pa.problems.length <= 1}
-                      onclick={() => remove(i)}
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
-                    </button>
-                    {#if issues.length}
-                      <div class="issues" role="alert">
-                        {#each issues as issue (issue.side + issue.message)}
-                          <p class="issue">
-                            {issue.message}
-                            {#if issue.suggestion && issue.side !== 'both'}
-                              {@const fix = issue.suggestion}
-                              {@const where = issue.side}
-                              Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
-                            {/if}
-                          </p>
-                        {/each}
-                      </div>
-                    {/if}
-                  </li>
-                {/each}
-              {:else if da}
-                {#each da.problems as row, i (i)}
-                  {@const issues = divisionIssues(row)}
-                  <li class="row" class:faulty={issues.length > 0}>
-                    <span class="n" aria-hidden="true">{i + 1}</span>
-                    <span class="sentence" role="group" aria-label={`Problem ${i + 1}`}>
-                      <span>What is</span>
-                      {@render side(i, row, 'a', 'Dividend', issues, '2')}
-                      <span>÷</span>
-                      {@render side(i, row, 'b', 'Divisor', issues, '3/4')}
-                      <span>?</span>
-                    </span>
-                    <span class="answer">
-                      {#if !issues.length}= <strong>{quotientAnswer(row)}</strong>{/if}
-                    </span>
-                    <button
-                      type="button"
-                      class="remove"
-                      aria-label={`Remove problem ${i + 1}`}
-                      disabled={da.problems.length <= 1}
-                      onclick={() => remove(i)}
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
-                    </button>
-                    {#if issues.length}
-                      <div class="issues" role="alert">
-                        {#each issues as issue (issue.side + issue.message)}
-                          <p class="issue">
-                            {issue.message}
-                            {#if issue.suggestion && issue.side !== 'both'}
-                              {@const fix = issue.suggestion}
-                              {@const where = issue.side}
-                              Try <button type="button" class="suggestion" onclick={() => setSide(i, where, fix)}>{fix}</button>
-                            {/if}
-                          </p>
-                        {/each}
-                      </div>
-                    {/if}
-                  </li>
-                {/each}
-              {:else if ca}
-                {#each ca.problems as row, i (i)}
-                  {@const issues = compareIssues(row, ca.compare)}
-                  <li class="row compare-row" class:faulty={issues.length > 0}>
-                    <span class="n" aria-hidden="true">{i + 1}</span>
-                    <input
-                      class="list"
-                      class:invalid={issues.length > 0}
-                      type="text"
-                      autocomplete="off"
-                      spellcheck="false"
-                      placeholder="1/2, 1.17, 0.2"
-                      aria-label={`Problem ${i + 1}: numbers, separated by commas`}
-                      aria-invalid={issues.length ? 'true' : undefined}
-                      value={rowText(row)}
-                      oninput={(event) => setRowText(i, event.currentTarget.value)}
-                    />
-                    <span class="answer">
-                      {#if !issues.length && ca.compare}<strong>{answerKey(row)}</strong>{/if}
-                    </span>
-                    <button
-                      type="button"
-                      class="remove"
-                      aria-label={`Remove problem ${i + 1}`}
-                      disabled={ca.problems.length <= 1}
-                      onclick={() => remove(i)}
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
-                    </button>
-                    {#if issues.length}
-                      <div class="issues" role="alert">
-                        {#each issues as issue, n (n)}
-                          <p class="issue">
-                            {issue.message}
-                            {#if issue.suggestion && issue.index !== null}
-                              {@const fix = issue.suggestion}
-                              {@const at = issue.index}
-                              Try <button type="button" class="suggestion" onclick={() => setNumber(i, at, fix)}>{fix.replace('-', '−')}</button>
-                            {/if}
-                          </p>
-                        {/each}
-                      </div>
-                    {/if}
-                  </li>
-                {/each}
-              {/if}
-            </ol>
-            {#if activity.problems.length < MAX_PROBLEMS}
-              <button type="button" class="add" onclick={add}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-                Add a problem
-              </button>
+      <!-- Sharing the activity, and how students work it, whatever the problems are. -->
+      <aside class="card activity">
+        <div class="share" role="group" aria-label="Share">
+          <button type="button" class="btn-primary" disabled={!link} onclick={copyLink}>
+            {#if copied}
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
+              Copied
+            {:else}
+              <svg viewBox="0 0 24 24" aria-hidden="true"
+                ><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></svg
+              >
+              Copy student link
             {/if}
-            <p class="total">
-              {activity.problems.length}
-              {activity.problems.length === 1 ? 'problem' : 'problems'}{activity.problems.length >= MAX_PROBLEMS
-                ? ', the most an activity can have'
-                : ''}
-            </p>
-          </section>
-
-          <!-- What New problems makes: it slides out of the card's right side. -->
-          <aside id="randomization" class="panel" aria-labelledby="randomization-title" inert={!panelOpen}>
-            <div class="panel-inner">
-              <h2 id="randomization-title">Randomization settings</h2>
-              <p class="help">Changing one makes new problems.</p>
-              <!-- What the problems are: changing one makes a new set. -->
-              <div class="group last">
-                {#key resetKey}
-                  {#if fa}
-                    {@render rangeRow('groups', 'Denominator', (from, to) => setRange('denominators', from, to), fa.plan.denominators, DENOMINATOR_LIMITS)}
-                    {@render rangeRow('total', 'Total', (from, to) => setRange('wholes', from, to), fa.plan.wholes, WHOLE_LIMITS)}
-                    {@render switchRow('unitFractions', 'Unit fractions only', 'Like ¼ of 20.', fa.plan.unitOnly, setUnitOnly)}
-                  {:else if pa}
-                    {@render rangeRow('squareDenominator', 'Square denominator', (from, to) => setProductRange('cardDenominators', from, to), pa.plan.cardDenominators, PRODUCT_DENOMINATOR_LIMITS)}
-                    {@render rangeRow('overlayDenominator', 'Overlay denominator', (from, to) => setProductRange('overlayDenominators', from, to), pa.plan.overlayDenominators, PRODUCT_DENOMINATOR_LIMITS)}
-                    {@render switchRow('unitFactors', 'Unit fractions only', 'Like ⅓ × ¼.', pa.plan.unitOnly, setUnitOnly)}
-                    {@render switchRow('mixed', 'Mixed numbers', 'Like 2 ⅓ × ¼.', pa.plan.mixed, setMixed)}
-                    {#if pa.plan.mixed}
-                      {@render rangeRow('wholes', 'Wholes', (from, to) => setProductRange('wholeCards', from, to), pa.plan.wholeCards, WHOLE_CARD_LIMITS)}
-                    {/if}
-                  {:else if da}
-                    {@render rangeRow('dividendWholes', 'Dividend wholes', (from, to) => setDivisionRange('wholes', from, to), da.plan.wholes, DIVIDEND_WHOLE_LIMITS)}
-                    {@render switchRow('fractionPart', 'Fraction part', 'Like 1 ½ ÷ ¼.', da.plan.fraction, (on) => setDivisionSwitch('fraction', on))}
-                    {@render rangeRow('divisorDenominator', 'Divisor denominator', (from, to) => setDivisionRange('divisorDenominators', from, to), da.plan.divisorDenominators, DIVISOR_DENOMINATOR_LIMITS)}
-                    {@render switchRow('unitDivisors', 'Unit fractions only', 'Like 2 ÷ ⅓.', da.plan.unitOnly, setUnitOnly)}
-                    {@render switchRow(
-                      'noLeftovers',
-                      'No leftovers',
-                      da.plan.unitOnly ? 'Always on with unit fractions.' : 'Like 2 ÷ ⅔ = 3.',
-                      da.plan.noLeftovers || da.plan.unitOnly,
-                      (on) => setDivisionSwitch('noLeftovers', on),
-                      da.plan.unitOnly,
-                    )}
-                  {:else if ca}
-                    <section class="forms" aria-labelledby="numbers-heading">
-                      <h3 id="numbers-heading">Numbers</h3>
-                      {@render rangeRow('between', 'Numbers between', (from, to) => setCompareRange('between', from, to), ca.plan.between, BETWEEN_LIMITS)}
-                      {#each FORMS as form (form)}
-                        {@const on = ca.plan.forms[form]}
-                        <div class="form-type" class:on role="group" aria-label={FORM_LABELS[form]}>
-                          <h4>
-                            <label class="form-head">
-                              <input type="checkbox" checked={on} onchange={(event) => setForm(form, event.currentTarget.checked)} />
-                              {@render formGlyph(form)}
-                              {FORM_LABELS[form]}
-                            </label>
-                          </h4>
-                          <!-- Whole numbers have no settings of their own. -->
-                          {#if on && form !== 'whole'}
-                            <div class="form-settings" transition:slide={{ duration: slideTime() }}>
-                              {#if form === 'decimal'}
-                                {@render rangeRow('places', 'Decimal places', (from, to) => setCompareRange('places', from, to), ca.plan.places, PLACES_LIMITS)}
-                              {:else}
-                                {@const key = form === 'mixed' ? 'mixedDenominators' : 'denominators'}
-                                {@render rangeRow('strips', 'Denominator', (from, to) => setCompareRange(key, from, to), ca.plan[key], COMPARE_DENOMINATOR_LIMITS)}
-                              {/if}
-                            </div>
-                          {/if}
-                        </div>
-                      {/each}
-                    </section>
-                    <h3>Every problem</h3>
-                    <div class="range-row">
-                      <span class="setting-text">
-                        <span class="setting-name">
-                          <label for="numbers-per-problem">Numbers per problem</label>{@render info('count', 'Numbers per problem')}
-                        </span>
-                        <span class="short">{fewestNumbers(ca.compare)} to {MAX_NUMBERS}</span>
-                      </span>
-                      <span class="range-boxes">
-                        <input
-                          id="numbers-per-problem"
-                          class="box"
-                          type="number"
-                          inputmode="numeric"
-                          min={fewestNumbers(ca.compare)}
-                          max={MAX_NUMBERS}
-                          value={ca.plan.count}
-                          onchange={(event) => setNumberCount(Number(event.currentTarget.value))}
-                        />
-                      </span>
-                    </div>
-                    {@render switchRow(
-                      'equal',
-                      'Include equal pairs',
-                      ca.plan.forms.decimal ? 'Like ½ and 0.5.' : 'Needs Decimals on.',
-                      ca.plan.equal,
-                      (on) => setComparePlan({ equal: on }),
-                    )}
-                  {/if}
-                {/key}
-                {@render noFit()}
-              </div>
-            </div>
-          </aside>
+          </button>
+          <div class="share-row">
+            <button type="button" class="btn-ghost" disabled={!link} onclick={() => window.open(link, '_blank', 'noopener')}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+              Try it
+            </button>
+            <button type="button" class="btn-ghost" disabled={!link} onclick={() => (showQr = true)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"
+                ><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5M20 14v6h-6M20 14h-.5" /></svg
+              >
+              QR code
+            </button>
+          </div>
+          {#if !ready}
+            <p class="no-link" role="status">Fix the marked problems to get a student link.</p>
+          {/if}
         </div>
-      </div>
+
+        <section class="settings" aria-labelledby="settings-title">
+          <h2 id="settings-title">Activity settings</h2>
+
+          {#if fa}
+          <fieldset class="group choice">
+            <legend>Item{@render info('item', 'Item')}</legend>
+            <div class="items">
+              {#each CHOICES as choice (choice)}
+                <label class="item" class:on={fa.item === choice}>
+                  <input
+                    type="radio"
+                    name="item"
+                    value={choice}
+                    checked={fa.item === choice}
+                    onchange={() => setItem(choice)}
+                  />
+                  {#if choice === 'mixed'}
+                    <span class="thumb mixed" aria-hidden="true">
+                      {#each ['pizza', 'cookie', 'donut'] as const as it (it)}
+                        <span class="mini"><Donut item={it} groups={1} chopped sprinkles={sample} /></span>
+                      {/each}
+                    </span>
+                  {:else}
+                    <span class="thumb" aria-hidden="true"><Donut item={choice} groups={1} chopped sprinkles={sample} /></span>
+                  {/if}
+                  {label(choice)}
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+          {:else if pa}
+            {#each [['card', 'Square color'], ['overlay', 'Overlay color']] as const as [which, name] (which)}
+              <fieldset class="group choice">
+                <legend>{name}{@render info('colors', name)}</legend>
+                <div class="swatches">
+                  {#each COLOR_NAMES as color (color)}
+                    <label class="swatch" class:on={pa.colors[which] === color} title={COLORS[color].label}>
+                      <input
+                        type="radio"
+                        name={which}
+                        value={color}
+                        checked={pa.colors[which] === color}
+                        onchange={() => setColor(which, color)}
+                      />
+                      <span class="chip" style={`background: ${COLORS[color].hex}`} aria-hidden="true"></span>
+                      <span class="visually-hidden">{COLORS[color].label}</span>
+                    </label>
+                  {/each}
+                </div>
+              </fieldset>
+            {/each}
+          {:else if barred}
+            <div class="group">
+              {@render switchRow('stripLabels', 'Strip labels', 'Show each strip’s fraction.', barred.labels, setLabels)}
+              {#if ca}
+                {@render switchRow('compare', 'Compare numbers', 'Finish with <, = or >.', ca.compare, setCompare)}
+              {/if}
+            </div>
+          {/if}
+
+          <fieldset class="group choice">
+            <legend>Mode{@render info('mode', 'Mode')}</legend>
+            <div class="modes">
+              <label class="mode" class:on={activity.mode === 'interactive'}>
+                <input type="radio" name="mode" value="interactive" bind:group={activity.mode} onchange={save} />
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.9-2.6L4.3 15.3a1.6 1.6 0 0 1 2.5-2L9 15.5"
+                  />
+                </svg>
+                Interactive
+              </label>
+              <label class="mode" class:on={activity.mode === 'watch'}>
+                <input type="radio" name="mode" value="watch" bind:group={activity.mode} onchange={save} />
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M10 8.5v7l6-3.5z" class="fill" /></svg>
+                Watch
+              </label>
+            </div>
+          </fieldset>
+        </section>
+      </aside>
     </div>
   </Page>
+
+  {#if showQr && link}
+    <QrDialog {link} title={displayTitle(activity)} onclose={() => (showQr = false)} />
+  {/if}
 
   {#if pendingReplace}
     <Modal title="Replace your problems?" closeLabel="Keep my problems" onclose={keepProblems}>
@@ -1052,41 +1046,52 @@
     background: #fff;
   }
 
-  .top-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-
   .no-link {
-    margin: -8px 0 0;
+    margin: 0;
     color: #a3261f;
-    font: 400 15px/1.45 var(--font-text);
+    font: 400 14px/1.45 var(--font-text);
   }
 
   .layout {
     display: grid;
-    grid-template-columns: minmax(0, 310px) minmax(0, 1fr);
-    gap: 28px;
+    grid-template-columns: 310px minmax(0, 1fr) 310px;
+    gap: 24px;
     align-items: start;
   }
 
-  @media (max-width: 900px) {
-    .layout {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-
-  .settings,
+  .make,
   .problems,
-  .panel-inner {
+  .settings {
     display: grid;
     gap: 18px;
     align-content: start;
   }
 
-  .settings {
-    padding-top: 22px;
+  .make-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .make-head .dot {
+    fill: currentColor;
+    stroke: none;
+  }
+
+  .randomization {
+    display: grid;
+    gap: 18px;
+  }
+
+  .make-intro {
+    display: grid;
+    gap: 2px;
+  }
+
+  .problems {
+    container-type: inline-size;
+    padding: 20px;
   }
 
   /* How many problems there are, at the foot of the card however few or many. */
@@ -1096,161 +1101,80 @@
     font: 500 13px/1.3 var(--font-text);
   }
 
-  .problems,
-  .panel-inner {
-    padding: 22px;
-  }
-
-  /* The problems, and the randomization panel that slides out of their right side, in one
-     card. Opening it, the card grows into the empty margin beside the page as far as there
-     is room, and the problems give up the rest; nothing to the left moves. */
-  .workspace-slot {
-    --panel: 360px;
-    container-name: slot;
-    container-type: inline-size;
-    transition: margin-right 0.22s ease-out;
-  }
-
-  .workspace-slot.open {
-    margin-right: calc(-1 * clamp(0px, (100vw - 1120px) / 2, var(--panel)));
-  }
-
-  .workspace {
+  .share {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 0px;
-    overflow: hidden;
-    transition: grid-template-columns 0.22s ease-out;
+    gap: 8px;
+    padding: 20px;
+    border-bottom: 1px solid #2b2b3a1f;
   }
 
-  .open .workspace {
-    grid-template-columns: minmax(0, 1fr) var(--panel);
+  .share-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
   }
 
-  .problems {
-    container-type: inline-size;
-    border-right: 1px solid transparent;
+  .share .btn-ghost {
+    padding-inline: 8px;
   }
 
-  .open .problems {
-    border-right-color: #2b2b3a26;
+  .settings {
+    padding: 20px;
   }
 
-  /* Its height opens with its width, so a panel taller than the problems doesn't make the
-     card jump. */
-  .panel {
-    min-width: 0;
-    max-height: 0;
-    overflow: hidden;
-    visibility: hidden;
-    transition:
-      max-height 0.22s ease-out,
-      visibility 0.22s;
-  }
-
-  .open .panel {
-    max-height: var(--room, 1200px);
-    overflow-y: auto;
-    visibility: visible;
-  }
-
-  .panel-inner {
-    box-sizing: border-box;
-    width: var(--panel);
-  }
-
-  .panel .box {
-    width: 54px;
-    height: 38px;
-  }
-
-  /* No room beside the problems: the panel opens under the buttons' row, above the
-     problems, and the card scrolls as one. */
-  @container slot (max-width: 739px) {
-    .workspace,
-    .open .workspace {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 18px;
-      padding: 22px;
-    }
-
-    /* Not a container any more, so what's inside measures the card. */
-    .problems {
-      display: contents;
-      container-type: normal;
-    }
-
-    .problems > :global(*) {
-      order: 2;
-    }
-
-    .problems > .problems-head {
-      order: 0;
-    }
-
-    .panel {
-      display: none;
-      order: 1;
-    }
-
-    .open .panel {
-      display: block;
-      max-height: none;
-      border: 1px solid #2b2b3a26;
-      border-radius: 10px;
-    }
-
-    .panel-inner {
-      width: auto;
-      padding: 16px;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .workspace-slot,
-    .workspace,
-    .panel {
-      transition: none;
-    }
-  }
-
-  /* Side by side, the settings, the problems and the panel each scroll on their own. The
-     card is always as tall as the window leaves room for under the title, however few
-     problems there are, so the page never has to scroll. */
-  @media (min-width: 901px) {
-    .settings,
+  /* Side by side, the columns each scroll on their own, and the cards are always as tall
+     as the window leaves room for under the title, so the page never has to scroll. */
+  @media (min-width: 1101px) {
+    .make,
     .problems,
-    .panel {
+    .settings {
+      overflow-y: auto;
       overscroll-behavior: contain;
     }
 
     /* Room for focus rings, which scrolling would cut off. */
-    .settings {
+    .make {
       max-height: var(--room, none);
       margin: 0 -6px;
       padding: 0 6px 6px;
-      overflow-y: auto;
     }
 
+    .make-head,
     .settings h2 {
       position: sticky;
       top: 0;
       z-index: 1;
+    }
+
+    .make-head {
       margin: 0 -6px -8px;
-      padding: 22px 6px 8px;
+      padding: 20px 6px 8px;
       background: var(--bg);
     }
 
-    .workspace {
+    .settings {
+      flex: 1;
+      min-height: 0;
+      padding-top: 0;
+    }
+
+    .settings h2 {
+      margin: 0 -6px -8px;
+      padding: 18px 6px 8px;
+      background: #fff;
+    }
+
+    .problems,
+    .activity {
+      display: flex;
+      flex-direction: column;
       box-sizing: border-box;
       height: var(--room, auto);
-      grid-template-rows: minmax(0, 1fr);
+      overflow-x: hidden;
     }
 
     .problems {
-      display: flex;
-      flex-direction: column;
       padding-bottom: 0;
-      overflow-y: auto;
     }
 
     .problems > :global(*) {
@@ -1264,29 +1188,31 @@
       padding: 10px 0 16px;
       background: #fff;
     }
+  }
 
-    .panel,
-    .open .panel {
-      max-height: none;
+  /* No room for three: sharing and the activity settings go under the randomization
+     settings, and the page scrolls. */
+  @media (max-width: 1100px) {
+    .layout {
+      grid-template-columns: 310px minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
     }
 
-    @container slot (max-width: 739px) {
-      .problems {
-        display: contents;
-      }
+    .problems {
+      grid-row: 1 / 3;
+      grid-column: 2;
+    }
+  }
 
-      .total {
-        position: static;
-        margin: 0;
-        padding: 0;
-      }
+  @media (max-width: 720px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+    }
 
-      .workspace {
-        grid-template-rows: none;
-        align-content: start;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-      }
+    .problems {
+      grid-row: auto;
+      grid-column: auto;
     }
   }
 
@@ -1310,7 +1236,8 @@
     border-bottom: 2px solid #2b2b3a0f;
   }
 
-  .group.last {
+  .group.last,
+  .settings > .group:last-child {
     padding-bottom: 0;
     border-bottom: none;
   }
@@ -1381,8 +1308,8 @@
   }
 
   .box {
-    width: 68px;
-    height: 42px;
+    width: 54px;
+    height: 38px;
     border: 2px solid #2b2b3a26;
     border-radius: 12px;
     background: var(--bg);
@@ -1391,6 +1318,11 @@
     font: 600 17px/1 var(--font);
     -moz-appearance: textfield;
     appearance: textfield;
+  }
+
+  .make .group > .range-row .box,
+  .forms > .range-row .box {
+    background: #fff;
   }
 
   .box:focus,
@@ -1483,7 +1415,7 @@
 
   .items {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
     gap: 8px;
   }
 
@@ -1504,7 +1436,7 @@
     justify-items: center;
     gap: 4px;
     padding: 8px 2px;
-    font: 600 13px/1.2 var(--font);
+    font: 600 12px/1.2 var(--font);
   }
 
   .thumb {
@@ -1566,9 +1498,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
-    padding: 8px;
-    font: 600 15px/1.2 var(--font);
+    gap: 6px;
+    padding: 8px 4px;
+    font: 600 14.5px/1.2 var(--font);
   }
 
   .mode svg {
@@ -1588,41 +1520,6 @@
 
   .mode.on svg {
     color: var(--go);
-  }
-
-  .problems-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  /* New problems and its settings: one button in two parts. */
-  .split {
-    display: flex;
-  }
-
-  .split .btn-ghost:first-child {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-  }
-
-  .split .gear {
-    margin-left: -1px;
-    padding-inline: 11px;
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-  }
-
-  .split .gear[aria-expanded='true'] {
-    background: #1f7ae014;
-    color: var(--go);
-  }
-
-  .split .btn-ghost .dot {
-    fill: currentColor;
-    stroke: none;
   }
 
   .rows {
@@ -1827,15 +1724,21 @@
   }
 
   h3,
-  h4 {
+  h4,
+  h5 {
     margin: 0;
     font: 700 16px/1.25 var(--font);
+  }
+
+  h4 {
+    font-size: 15px;
   }
 
   /* One number type: its checkbox and name, and, while it's on, its own settings below. */
   .form-type {
     border: 2px solid #2b2b3a1f;
     border-radius: 12px;
+    background: #fff;
   }
 
   .form-type.on {
@@ -1938,23 +1841,23 @@
   .swatches {
     display: flex;
     flex-wrap: wrap;
-    gap: 3px;
+    gap: 2px;
     margin-left: -4px;
   }
 
   .swatch {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 30px;
+    height: 30px;
     border: 2px solid transparent;
     border-radius: 50%;
     cursor: pointer;
   }
 
   .swatch .chip {
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     box-shadow: inset 0 0 0 1.5px #2b2b3a33;
   }
@@ -1986,12 +1889,8 @@
   }
 
   @media (max-width: 520px) {
-    .workspace-slot .workspace {
-      padding: 16px;
-    }
-
-    .panel .box {
-      width: 50px;
+    .problems {
+      padding: 14px;
     }
 
     .row {

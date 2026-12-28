@@ -22,21 +22,25 @@ _Avoid_: Assignment, worksheet, lesson
 The address a teacher shares. It carries the whole activity, so nothing is stored on a server; editing the activity makes a new link, and links already shared keep the old version.
 _Avoid_: Share link, URL (in page copy)
 
+**Student QR code**:
+The student link as a QR code, for students to scan off the board or a handout. Like the link, it carries the whole activity, so a changed activity has a new code.
+_Avoid_: Barcode
+
 **Problem set**:
 An activity's problems, worked one after another in order, with "Problem 3 of 5" showing and an end screen after the last. There's no score.
 _Avoid_: Practice set (Digit Drills' word, which keeps a score), quiz, round
 
 **Activity settings**:
-The settings down the left of the editor, for the whole activity whatever its problems are: the item, or the square and overlay colors; **Strip labels**; **Compare numbers**; the mode; and **Randomize per student**. Changing one never makes new problems. Each setting, here and in the randomization settings, has only a few words under its name; its ⓘ explains the rest, with a picture.
+The settings on the right of the editor, under the student link, for the whole activity whatever its problems are: the item, or the square and overlay colors; **Strip labels**; **Compare numbers**; and the mode. Changing one never makes new problems. Each setting, here and in the randomization settings, has only a few words under its name; its ⓘ explains the rest, with a picture.
 _Avoid_: Settings (on its own, that's the site's backup page), options
 
 **Randomization settings**:
-The settings that make an activity's problems at random, in the panel that slides out beside them from the gear on the New problems button: for Fraction of a whole, a **Denominator** range, a **Total** range and **Unit fractions only**; for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**; for Comparing numbers, **Numbers between** (−10 to 10, 0 to 3 to start with), then **Numbers** (Fractions, Mixed numbers, Whole numbers, Decimals; turning one on opens its own settings under it: a **Denominator** range each for Fractions and Mixed numbers, a **Decimal places** range of 1 to 3 for Decimals, none for Whole numbers), then, for every problem, **Numbers per problem** (2 to 4, or 1 to 4 with **Compare numbers** off) and **Include equal pairs**. Any problem can also be typed by hand; a Comparing numbers problem is typed as one comma-separated list ("1/2, 1.17, 0.2"), shown beside its **answer key**, the numbers in order ("0.2 < 1/2 < 1.17", with = for equal ones). Problems made from the settings are always in simplest form.
+The settings that make an activity's problems at random, on the left of the editor, shown while **Randomize per student** is on; New problems uses them either way: for Fraction of a whole, a **Denominator** range, a **Total** range and **Unit fractions only**; for Dividing fractions, a **Dividend wholes** range, **Fraction part**, a **Divisor denominator** range, **Unit fractions only** and **No leftovers**; for Comparing numbers, **Numbers between** (−10 to 10, 0 to 3 to start with), then **Numbers** (Fractions, Mixed numbers, Whole numbers, Decimals; turning one on opens its own settings under it: a **Denominator** range each for Fractions and Mixed numbers, a **Decimal places** range of 1 to 3 for Decimals, none for Whole numbers), then, for every problem, **Numbers per problem** (2 to 4, or 1 to 4 with **Compare numbers** off) and **Include equal pairs**. Any problem can also be typed by hand; a Comparing numbers problem is typed as one comma-separated list ("1/2, 1.17, 0.2"), shown beside its **answer key**, the numbers in order ("0.2 < 1/2 < 1.17", with = for equal ones). Problems made from the settings are always in simplest form.
 New problems makes as many as the activity has now (5 to start with, 20 at most).
 _Avoid_: Problem settings, generator, filters
 
 **Randomize per student**:
-The switch that gives each student a fresh set of the same size, made from the activity's randomization settings every time they open the link, instead of the teacher's own problems.
+The switch, at the top left of the editor, that gives each student a fresh set of the same size, made from the activity's randomization settings every time they open the link, instead of the teacher's own problems. Turning it on shows the randomization settings.
 _Avoid_: Shuffle, different problems for each student
 
 ### Models

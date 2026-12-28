@@ -8,7 +8,7 @@
   import BrandBox from './BrandBox.svelte'
   import SiteChrome from './SiteChrome.svelte'
 
-  let { title, wide = false, children }: { title: string; wide?: boolean; children: Snippet } = $props()
+  let { title, wide = false, full = false, children }: { title: string; wide?: boolean; full?: boolean; children: Snippet } = $props()
 </script>
 
 <svelte:head>
@@ -18,7 +18,7 @@
 <div class="scroller">
   <div class="page">
     <BrandBox href="/" scrolls />
-    <main class:wide>
+    <main class:wide class:full>
       {@render children()}
     </main>
     <SiteChrome scrolls />
@@ -54,6 +54,11 @@
 
   main.wide {
     max-width: 1120px;
+  }
+
+  /* The editor's three columns. */
+  main.full {
+    max-width: 1440px;
   }
 
   @media (max-width: 520px) {
