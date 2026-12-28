@@ -39,7 +39,7 @@ The settings in the pop-up the summary's **Settings** button opens, for the whol
 _Avoid_: Settings (on its own, that's the site's backup page), options
 
 **Add problems**:
-The button over the problems, and the panel it slides in from the right: how many to add, then the randomization settings. The problems it would add show highlighted at the end of the problem set and change with the settings; **Insert** puts them in the set, and closing the panel leaves the set as it was. So one set can be built from several goes with different settings. **Write your own** adds one problem to type over.
+The button over the problems, and the panel it slides in from the right: how many to add, then the randomization settings. The problems it would add show highlighted at the end of the problem set and change with the settings; **Insert** puts them in the set and closes the panel, and closing it any other way leaves the set as it was. So one set can be built from several goes with different settings. **Write your own** adds one problem to type over.
 _Avoid_: New problems, generate, replace
 
 **Import**:

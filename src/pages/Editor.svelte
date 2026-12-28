@@ -125,14 +125,10 @@
    * example of what each student gets with Randomize per student on.
    */
   let made: Row[] = $state.raw([])
-  /** The panel shows what it would insert from when it's opened until that's inserted. */
-  let previewing = $state(false)
   /** Set when the settings allow no problems at all. */
   let nothingFits = $state(false)
   /** How many problems to add at once. */
   let addCount = $state(SET_SIZE)
-  /** How many the last Insert added, until there's something new to insert. */
-  let inserted = $state(0)
 
   /** The panel at the right of the window: Add problems, or the randomization settings. */
   let panelOpen = $state(untrack(() => !!activity?.perStudent))
@@ -144,7 +140,7 @@
   /** Makes the problems the panel is showing, afresh. */
   function remake() {
     if (!activity) return
-    const count = activity.perStudent ? activity.problems.length : previewing ? Math.min(addCount, room) : 0
+    const count = activity.perStudent ? activity.problems.length : panelOpen ? Math.min(addCount, room) : 0
     made = count ? madeProblems(activity, count) : []
     nothingFits = count > 0 && !made.length
   }
@@ -153,8 +149,6 @@
 
   /** Shows new problems at the end of the sheet, ready to insert. */
   async function preview() {
-    previewing = true
-    inserted = 0
     remake()
     await tick()
     if (!narrow.current) scroller?.scrollTo({ top: scroller.scrollHeight })
@@ -162,6 +156,7 @@
 
   async function openPanel() {
     panelOpen = true
+    importNote = ''
     if (!activity?.perStudent) await preview()
     // Under the sheet it slides open first, or there's nothing to scroll to yet.
     if (narrow.current) setTimeout(() => document.querySelector('.make')?.scrollIntoView(), slideTime() + 20)
@@ -170,20 +165,18 @@
   /** Closing it leaves the set as it was: problems not inserted are gone. */
   function closePanel() {
     panelOpen = false
-    previewing = false
-    inserted = 0
     remake()
-    panelButton?.focus()
+    // Not scrolled to: on a phone the panel is under the problems, far from its button.
+    panelButton?.focus({ preventScroll: true })
   }
 
+  /** Adds the problems the panel is showing, and closes it. */
   function insert() {
     if (!activity || !made.length) return
     insertProblems(activity, made)
-    importNote = ''
-    inserted = made.length
-    previewing = false
+    importNote = `Added ${made.length} problem${made.length === 1 ? '' : 's'}.`
     spare = []
-    remake()
+    closePanel()
     save()
   }
 
@@ -316,8 +309,6 @@
     // The panel's settings make every student's problems now, or go back to adding some.
     panelOpen = on
     scroller?.scrollTo({ top: 0 })
-    previewing = false
-    inserted = 0
     remake()
     save()
   }
@@ -953,14 +944,12 @@
       {:else if activity.perStudent}
         <p class="help">The problems shown are an example.</p>
         <button type="button" class="btn-ghost" onclick={remake}>Show another</button>
-      {:else if previewing}
-        <button type="button" class="btn-ghost" onclick={preview}>Try others</button>
-        <button type="button" class="btn-primary" disabled={!made.length} onclick={insert}>
-          Insert {made.length} problem{made.length === 1 ? '' : 's'}
-        </button>
       {:else}
-        <p class="help" role="status">{inserted ? `Added ${inserted} problem${inserted === 1 ? '' : 's'}.` : ''}</p>
-        <button type="button" class="btn-ghost" disabled={!room} onclick={preview}>Add more</button>
+        <button type="button" class="btn-ghost" onclick={preview}>Try others</button>
+        <!-- The count stays put while the panel slides away. -->
+        <button type="button" class="btn-primary" disabled={!made.length} onclick={insert}>
+          Insert {made.length || addCount} problem{(made.length || addCount) === 1 ? '' : 's'}
+        </button>
       {/if}
     </div>
   {/if}
