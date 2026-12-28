@@ -982,7 +982,17 @@
     <div class="layout" class:open={panelOpen}>
       <div class="work">
       <section class="summary" aria-labelledby="problems-title">
-        <h2 id="problems-title">Problem Set</h2>
+        <div class="summary-head">
+          <h2 id="problems-title">Problem Set</h2>
+          <button type="button" class="btn-ghost" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"
+                ><circle cx="12" cy="12" r="3" /><path
+                  d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+                /></svg
+              >
+            Settings
+          </button>
+        </div>
         <ul class="facts">
           {#each facts as fact (fact.icon)}
             <li>
@@ -991,17 +1001,33 @@
             </li>
           {/each}
         </ul>
-        <button type="button" class="btn-ghost" aria-haspopup="dialog" onclick={() => (showSettings = true)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"
-              ><circle cx="12" cy="12" r="3" /><path
-                d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
-              /></svg
-            >
-          Settings
-        </button>
       </section>
 
       <section class="card problems" aria-label="Problems">
+        <div class="sheet-head">
+          {#if activity.perStudent}
+            <button type="button" class="btn-ghost" aria-expanded={panelOpen} bind:this={panelButton} onclick={() => (panelOpen ? closePanel() : openPanel())}>
+              Randomization settings
+            </button>
+          {:else}
+            {#if activity.problems.length}
+              <button type="button" class="quiet start" onclick={() => (askRemoveAll = true)}>Remove all</button>
+            {/if}
+            <button type="button" class="quiet" disabled={!room} onclick={add}>Write <span class="wide">your own</span><span class="slim">one</span></button>
+            <button
+              type="button"
+              class="btn-primary"
+              aria-label="Add problems"
+              aria-expanded={panelOpen}
+              disabled={!room}
+              bind:this={panelButton}
+              onclick={() => (panelOpen ? closePanel() : openPanel())}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              <span>Add<span class="roomy"> problems</span></span>
+            </button>
+          {/if}
+        </div>
         <div class="sheet-scroll" bind:this={scroller}>
         {#if activity.perStudent}
           <p class="example">
@@ -1013,7 +1039,11 @@
           </ol>
         {:else}
         {#if !activity.problems.length && !made.length}
-          <p class="empty">No problems yet. Add some to get a student link.</p>
+          <button type="button" class="empty" onclick={openPanel}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            <strong>Add your first problems</strong>
+            <span>Choose what they’re like and insert a few at once, or write your own.</span>
+          </button>
         {:else if activity.problems.length && !ready}
           <p class="no-link" role="status">Fix the marked problems to get a student link.</p>
         {/if}
@@ -1190,30 +1220,7 @@
         </ol>
         {/if}
         </div>
-        <div class="sheet-foot">
-          {#if activity.perStudent}
-            <button type="button" class="btn-ghost" aria-expanded={panelOpen} bind:this={panelButton} onclick={() => (panelOpen ? closePanel() : openPanel())}>
-              Randomization settings
-            </button>
-          {:else}
-            <button
-              type="button"
-              class="btn-primary"
-              aria-expanded={panelOpen}
-              disabled={!room}
-              bind:this={panelButton}
-              onclick={() => (panelOpen ? closePanel() : openPanel())}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-              Add problems
-            </button>
-            <button type="button" class="quiet" disabled={!room} onclick={add}>Write your own</button>
-            {#if activity.problems.length}
-              <button type="button" class="quiet end" onclick={() => (askRemoveAll = true)}>Remove all</button>
-            {/if}
-          {/if}
-        </div>
-        <!-- No room beside the sheet: the panel opens under its button. -->
+        <!-- No room beside the sheet: the panel opens under the problems, where it adds them. -->
         {#if narrow.current && panelOpen}
           <div class="make inside" transition:slide={{ duration: slideTime() }}>{@render randomization()}</div>
         {/if}
@@ -1528,7 +1535,7 @@
   /* The summary and the sheet: the sheet in the middle while there's room to its right. */
   .work {
     display: grid;
-    grid-template-columns: minmax(272px, 1fr) minmax(0, 780px) minmax(28px, 1fr);
+    grid-template-columns: minmax(296px, 1fr) minmax(0, 780px) minmax(28px, 1fr);
     align-items: start;
   }
 
@@ -1538,10 +1545,22 @@
     justify-self: end;
     justify-items: start;
     box-sizing: border-box;
-    width: 272px;
+    width: 296px;
     max-height: calc(100dvh - 64px - 60px);
-    padding: 40px 28px 12px;
+    padding: 44px 20px 12px 28px;
     overflow-y: auto;
+  }
+
+  .summary-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    white-space: nowrap;
+  }
+
+  .summary-head .btn-ghost {
+    padding: 8px 10px;
+    font-size: 14px;
   }
 
   .facts {
@@ -1623,15 +1642,16 @@
     }
   }
 
-  /* Under the problems, always in view. */
-  .sheet-foot {
+  /* Over the problems, always in view. */
+  .sheet-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 8px 12px;
     margin: 0 -28px;
     padding: 14px 28px;
-    border-top: 1px solid #2b2b3a1f;
+    border-bottom: 1px solid #2b2b3a1f;
   }
 
   .quiet {
@@ -1653,8 +1673,12 @@
     opacity: 0.45;
   }
 
-  .quiet.end {
-    margin-left: auto;
+  .slim {
+    display: none;
+  }
+
+  .quiet.start {
+    margin: 0 auto 0 -8px;
   }
 
   /* The panel's Insert, always in view under its settings. */
@@ -1817,12 +1841,43 @@
     font: 500 14px/1.4 var(--font-text);
   }
 
+  /* No problems yet: the whole area opens Add problems. */
   .empty {
-    margin: 0;
-    padding: 32px 0;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 60px 24px;
+    border: 1.5px dashed #2b2b3a40;
+    border-radius: 14px;
+    background: none;
     color: var(--ink-soft);
     font: 500 15px/1.4 var(--font-text);
     text-align: center;
+    cursor: pointer;
+  }
+
+  .empty:hover {
+    border-color: var(--go);
+    background: #eff6fe;
+  }
+
+  .empty svg {
+    width: 26px;
+    height: 26px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+  }
+
+  .empty:hover svg {
+    color: var(--go);
+  }
+
+  .empty strong {
+    color: var(--ink);
+    font: 700 20px/1.2 var(--font);
   }
 
   /* Made from the settings, not in the set. */
@@ -2687,8 +2742,41 @@
     }
   }
 
+  /* A phone, where the buttons over the problems only just fit. */
+  @container (max-width: 380px) {
+    .sheet-head .roomy {
+      display: none;
+    }
+  }
+
   /* Narrower still, the other long answers do too. */
   @container (max-width: 500px) {
+    .sheet-head {
+      gap: 4px;
+    }
+
+    .sheet-head .wide {
+      display: none;
+    }
+
+    .sheet-head .slim {
+      display: inline;
+    }
+
+    .sheet-head .quiet {
+      padding-inline: 6px;
+      font-size: 14px;
+    }
+
+    .sheet-head .quiet.start {
+      margin-left: -6px;
+    }
+
+    .sheet-head .btn-primary {
+      padding-inline: 12px;
+      font-size: 14px;
+    }
+
     .sentence {
       font-size: 16px;
       gap: 6px;
@@ -2770,7 +2858,7 @@
     }
 
     .problems > .sheet-scroll,
-    .sheet-foot {
+    .sheet-head {
       margin-inline: -14px;
       padding: 14px;
     }
