@@ -15,14 +15,9 @@ export type SavedActivity = Activity & {
   id: string
   /** When it was last changed, for ordering the list. */
   savedAt: number
-  /**
-   * The problems were changed by hand since the settings last made them, so making a
-   * new set asks first. Kept with the activity in this browser, not in the student link.
-   */
-  edited?: boolean
 }
 
-type Stored = { id: string; savedAt: number; edited?: boolean; activity: unknown }
+type Stored = { id: string; savedAt: number; activity: unknown }
 
 /** Set when this browser has never kept a list, so the starter activity is saved once. */
 let firstVisit = false
@@ -48,7 +43,7 @@ function load(): SavedActivity[] {
   for (const s of raw as Stored[]) {
     const activity = fromStored(s?.activity)
     if (activity && typeof s.id === 'string') {
-      list.push({ ...activity, id: s.id, savedAt: Number(s.savedAt) || 0, edited: s.edited === true })
+      list.push({ ...activity, id: s.id, savedAt: Number(s.savedAt) || 0 })
     }
   }
   return list
@@ -64,7 +59,28 @@ export function createActivity(kindName: KindName): SavedActivity {
   const activity: SavedActivity = { ...newActivity(kindName), id: newId(), savedAt: Date.now() }
   store.list = [activity, ...store.list]
   persist()
+  // The first of a kind with a walkthrough opens on it.
+  if (GUIDED.includes(kindName) && !guides()[kindName]) write(GUIDES_KEY, { ...guides(), [kindName]: activity.id })
   return activity
+}
+
+// ——— walkthroughs ———
+
+/** The kinds whose editor has a walkthrough. */
+const GUIDED: KindName[] = ['comparing']
+const GUIDES_KEY = `${PREFIX}guides`
+
+/** For each kind, the activity its walkthrough is waiting to open on, or true once it's been shown. */
+const guides = () => {
+  const kept = read(GUIDES_KEY)
+  return (kept && typeof kept === 'object' ? kept : {}) as Partial<Record<KindName, string | true>>
+}
+
+/** Whether to open the walkthrough by itself: once, on the first activity of its kind the teacher makes. */
+export function takeGuide(activity: SavedActivity): boolean {
+  if (guides()[activity.kind] !== activity.id) return false
+  write(GUIDES_KEY, { ...guides(), [activity.kind]: true })
+  return true
 }
 
 /** Save an activity the editor has changed in place. */
@@ -85,7 +101,7 @@ export const sortedActivities = (): SavedActivity[] => [...store.list].sort((a, 
 
 /** The activity as it stands, without the editor's bookkeeping. */
 export function snapshot(a: SavedActivity): Activity {
-  const { id: _id, savedAt: _savedAt, edited: _edited, ...activity } = $state.snapshot(a) as SavedActivity
+  const { id: _id, savedAt: _savedAt, ...activity } = $state.snapshot(a) as SavedActivity
   return activity
 }
 
@@ -96,7 +112,6 @@ function persist() {
       (a): Stored => ({
         id: a.id,
         savedAt: a.savedAt,
-        ...(a.edited ? { edited: true } : {}),
         activity: toStored(snapshot(a)),
       }),
     ),

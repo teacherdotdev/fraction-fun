@@ -13,7 +13,7 @@ import {
   answerLines,
   asMixed,
   cardCount,
-  mixColours,
+  mixColors,
   parseFactor,
   parseRow,
   productIssues,
@@ -122,10 +122,10 @@ describe('the model', () => {
   })
 })
 
-describe('colours', () => {
+describe('colors', () => {
   it('mixes the overlap as a see-through sheet would', () => {
-    expect(mixColours('#ffffff', '#123456')).toBe('#123456')
-    expect(mixColours('#0000ff', '#ffff00')).toBe('#000000')
+    expect(mixColors('#ffffff', '#123456')).toBe('#123456')
+    expect(mixColors('#0000ff', '#ffff00')).toBe('#000000')
     const { overlap } = shades({ card: 'blue', overlay: 'yellow' })
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(overlap.slice(i, i + 2), 16))
     expect(g).toBeGreaterThan(r)
@@ -136,14 +136,14 @@ describe('colours', () => {
 describe('the steps', () => {
   it('has all ten for a mixed number', () => {
     expect(stepsFor(product('2 1/3', '3/4'))).toEqual([
-      'question', 'cards', 'cardStrips', 'cardShade', 'overlayStrips', 'overlayShade', 'slide', 'countAll', 'countOverlap', 'answer',
+      'question', 'wholes', 'squareStrips', 'squareShade', 'overlayStrips', 'overlayShade', 'slide', 'countAll', 'countOverlap', 'answer',
     ])
   })
 
   it('skips Cards for a fraction, but keeps Card shade for a whole number', () => {
-    expect(stepsFor(product('2/3', '3/4'))).not.toContain('cards')
-    expect(stepsFor(product('3', '2/5'))).toContain('cards')
-    expect(stepsFor(product('3', '2/5'))).toContain('cardShade')
+    expect(stepsFor(product('2/3', '3/4'))).not.toContain('wholes')
+    expect(stepsFor(product('3', '2/5'))).toContain('wholes')
+    expect(stepsFor(product('3', '2/5'))).toContain('squareShade')
   })
 
   it('has every whole card shaded by the student, and the fraction part on the last', () => {
@@ -160,9 +160,9 @@ describe('the steps', () => {
 
   it('knows what each button needs', () => {
     const p = product('3/4', '2 1/3')
-    expect(productTarget(p, 'cards')).toBe(3)
-    expect(productTarget(p, 'cardStrips')).toBe(3)
-    expect(productTarget(p, 'cardShade')).toBe(7)
+    expect(productTarget(p, 'wholes')).toBe(3)
+    expect(productTarget(p, 'squareStrips')).toBe(3)
+    expect(productTarget(p, 'squareShade')).toBe(7)
     expect(productTarget(p, 'overlayStrips')).toBe(4)
     expect(productTarget(p, 'overlayShade')).toBe(3)
     expect(productTarget(p, 'countAll')).toBe(12)
@@ -170,26 +170,26 @@ describe('the steps', () => {
 
   it('hints more directly each try, pulsing from the third', () => {
     const p = product('2/3', '3/4')
-    expect(productHint(p, 'cardStrips', 0)).toBeNull()
-    expect(productHint(p, 'cardStrips', 1)?.text).toBe('Look at the bottom number of 2/3.')
-    expect(productHint(p, 'cardStrips', 2)?.text).toBe('Thirds → 3 strips.')
-    expect(productHint(p, 'cardStrips', 3)?.pulse).toBe(true)
+    expect(productHint(p, 'squareStrips', 0)).toBeNull()
+    expect(productHint(p, 'squareStrips', 1)?.text).toBe('Look at the bottom number of 2/3.')
+    expect(productHint(p, 'squareStrips', 2)?.text).toBe('Thirds → 3 strips.')
+    expect(productHint(p, 'squareStrips', 3)?.pulse).toBe(true)
   })
 
-  it('hints at shading the whole cards too', () => {
+  it('hints at shading the wholes too', () => {
     const p = product('2 1/3', '3/4')
-    expect(productHint(p, 'cardShade', 1)?.text).toBe('2 1/3 is 2 whole cards and 1/3. Shade every whole card, then 1/3 of the last.')
-    expect(productHint(p, 'cardShade', 2)?.text).toBe('2 1/3 → shade all of 2 cards, then 1 strip on the last card.')
-    expect(productHint(product('3', '2/5'), 'cardShade', 2)?.text).toBe('3 → shade all 3 cards.')
-    expect(productHint(product('2/3', '3/4'), 'cardShade', 2)?.text).toBe('2/3 → shade 2 strips.')
+    expect(productHint(p, 'squareShade', 1)?.text).toBe('2 1/3 is 2 wholes and 1/3. Shade each whole, then 1/3 of the last square.')
+    expect(productHint(p, 'squareShade', 2)?.text).toBe('2 1/3 → shade all of 2 wholes, then 1 strip on the last square.')
+    expect(productHint(product('3', '2/5'), 'squareShade', 2)?.text).toBe('3 → shade all 3 wholes.')
+    expect(productHint(product('2/3', '3/4'), 'squareShade', 2)?.text).toBe('2/3 → shade 2 strips.')
   })
 
-  it('tells a student who typed every card’s cells that a whole is one card', () => {
+  it('tells a student who typed every square’s cells that a whole is one square', () => {
     const p = product('2 1/3', '3/4')
-    expect(productHint(p, 'countAll', 1, 36)?.text).toBe('A whole is one card.')
-    expect(productHint(p, 'countAll', 1, 10)?.text).toBe('How many cells are in one card?')
-    expect(productHint(p, 'countAll', 2, 10)?.text).toBe('One card is 3 rows of 4 cells.')
-    expect(productHint(product('2/3', '3/4'), 'countAll', 1, 24)?.text).toBe('How many cells are in one card?')
+    expect(productHint(p, 'countAll', 1, 36)?.text).toBe('A whole is one square.')
+    expect(productHint(p, 'countAll', 1, 10)?.text).toBe('How many cells are in one whole?')
+    expect(productHint(p, 'countAll', 2, 10)?.text).toBe('One whole is 3 rows of 4 cells.')
+    expect(productHint(product('2/3', '3/4'), 'countAll', 1, 24)?.text).toBe('How many cells are in one whole?')
   })
 
   it('plays each step in Watch mode up to its button', async () => {
@@ -215,7 +215,7 @@ describe('the steps', () => {
       wait: async () => {},
       current: () => true,
     }
-    for (const step of ['question', 'cards'] as ProductStep[]) await playProductStep(step, p, player)
+    for (const step of ['question', 'wholes'] as ProductStep[]) await playProductStep(step, p, player)
     expect(log).toEqual(['start', 'confirm 3'])
     await playProductStep('overlayShade', p, player)
     expect(shaded).toBe(3)
@@ -301,12 +301,12 @@ describe('Multiplying fractions activities', () => {
   it('starts with 5 problems in blue and yellow', () => {
     const a = activity()
     expect(a.problems).toHaveLength(5)
-    expect(a.colours).toEqual({ card: 'blue', overlay: 'yellow' })
+    expect(a.colors).toEqual({ card: 'blue', overlay: 'yellow' })
     expect(isReady(a)).toBe(true)
   })
 
-  it('round-trips through storage with its kind letter, colours and settings', () => {
-    const a = activity({ title: 'Area', colours: { card: 'red', overlay: 'teal' }, mode: 'watch' })
+  it('round-trips through storage with its kind letter, colors and settings', () => {
+    const a = activity({ title: 'Area', colors: { card: 'red', overlay: 'teal' }, mode: 'watch' })
     const stored = toStored(a)
     expect(stored.t).toBe('m')
     expect(fromStored(stored)).toEqual(a)
@@ -319,10 +319,11 @@ describe('Multiplying fractions activities', () => {
     expect(back?.problems).toEqual(a.problems)
   })
 
-  it("isn't ready while a row isn't a problem, and a student link drops such rows", async () => {
+  it("leaves rows that aren't problems out of the student link, and needs one that is", async () => {
     const a = activity({ problems: [{ a: '1/2', b: '1/3' }, { a: '5/2', b: '' }] })
-    expect(isReady(a)).toBe(false)
-    expect(fromStored(toStored(a), { forStudent: true })?.problems).toEqual([{ a: '1/2', b: '1/3' }])
+    expect(isReady(a)).toBe(true)
+    expect((await decodeStudent(await encodeStudent(a)))?.problems).toEqual([{ a: '1/2', b: '1/3' }])
+    expect(isReady({ ...a, problems: a.problems.slice(1) })).toBe(false)
   })
 
   it('gives each student a fresh set of the same size with Randomize per student', () => {

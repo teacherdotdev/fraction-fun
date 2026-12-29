@@ -1,7 +1,7 @@
 <!--
   One square of the area model: a card (cut into horizontal strips, some shaded), an
   overlay (see-through, cut into vertical strips), or an overlay laid on a card. The
-  overlay is drawn with a multiply blend, as a see-through sheet mixes its colour with
+  overlay is drawn with a multiply blend, as a see-through sheet mixes its color with
   what's under it, so the overlap shows in the two shades mixed.
 -->
 <script lang="ts" module>
@@ -316,7 +316,7 @@
     opacity: 0.7;
   }
 
-  /* A see-through sheet: what's under it shows through, mixed with its colour. */
+  /* A see-through sheet: what's under it shows through, mixed with its color. */
   .overlay {
     mix-blend-mode: multiply;
     transform-box: view-box;

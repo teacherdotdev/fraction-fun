@@ -122,8 +122,8 @@
   const counts = $derived(new Map(countOrder.map((id, i) => [id, i + 1] as const)))
   const allCounted = $derived(countOrder.length > 0 && countOrder.length === countedSprinkles.length)
 
-  const greyed = $derived.by(() => {
-    // While counting, the other groups' sprinkles go grey too.
+  const grayed = $derived.by(() => {
+    // While counting, the other groups' sprinkles go gray too.
     if (step === 'count') return new Set(range(problem.denominator).filter((g) => g !== COUNTED_GROUP))
     if (step === 'pick' || step === 'answer') {
       return new Set(range(problem.denominator).filter((g) => !glazed.has(g)))
@@ -498,7 +498,7 @@
     confetti?.burst({ few: reduceMotion })
     await wait(900)
     if (run !== epoch) return
-    // The whole donut fades back in, with the groups we didn't need in grey.
+    // The whole donut fades back in, with the groups we didn't need in gray.
     donut?.settle()
     launched = new Set()
     fallen = new Set()
@@ -695,8 +695,8 @@
           reappear={showWhole}
           {wobble}
           {pulseGroups}
-          {greyed}
-          greyArt={step === 'count'}
+          {grayed}
+          grayArt={step === 'count'}
           focus={step === 'count' ? COUNTED_GROUP : null}
           onSprinkleTap={step === 'count' && !watch ? countSprinkle : undefined}
           onGroupTap={step === 'pick' && !busy && !watch ? toggleGroup : undefined}
@@ -1024,7 +1024,7 @@
 
   .summary {
     position: absolute;
-    /* Centred with auto margins: the build's CSS minifier drops \`translate\` here. */
+    /* Centered with auto margins: the build's CSS minifier drops \`translate\` here. */
     left: 0;
     right: 0;
     margin-inline: auto;

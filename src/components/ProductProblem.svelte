@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FractionWords from './FractionWords.svelte'
   import { untrack } from 'svelte'
   import { fly, scale } from 'svelte/transition'
   // One Multiplying fractions problem, worked through its steps: lay out the cards, cut
@@ -19,7 +20,7 @@
     productOf,
     roles,
     shades as shadesOf,
-    type Colours,
+    type Colors,
     type Product,
   } from '../lib/product'
   import {
@@ -31,11 +32,11 @@
     stepsFor,
     type ProductStep,
   } from '../lib/productSteps'
-  import { isMuted, play, rightChime, setMuted, stepDown, stepUp, swoosh, unlockAudio } from '../lib/sound'
+  import { isMuted, play, rightChime, rulerTicks, setMuted, stepDown, stepUp, swoosh, unlockAudio } from '../lib/sound'
 
   type Props = {
     problem: Product
-    colours: Colours
+    colors: Colors
     /** Watch mode: no −/+ or taps; each press plays the next step by itself. */
     watch: boolean
     /** This problem's place in the set, from 0, and how many there are. */
@@ -49,8 +50,8 @@
 
   const props: Props = $props()
   // A problem's props don't change: the student page makes a new one for each problem.
-  const { problem, colours, watch, index, total, title = '', onNext } = untrack(() => props)
-  const shades = shadesOf(colours)
+  const { problem, colors, watch, index, total, title = '', onNext } = untrack(() => props)
+  const shades = shadesOf(colors)
   const { card, overlay } = roles(problem)
   const STEPS = stepsFor(problem)
   const CARDS = cardCount(card)
@@ -96,9 +97,9 @@
   const highlight: ProductHighlight = $derived(
     (
       {
-        cards: 'cardWhole',
-        cardStrips: 'cardDenominator',
-        cardShade: hasWholes(card) ? 'cardAmount' : 'cardNumerator',
+        wholes: 'cardWhole',
+        squareStrips: 'cardDenominator',
+        squareShade: hasWholes(card) ? 'cardAmount' : 'cardNumerator',
         overlayStrips: 'overlayDenominator',
         overlayShade: 'overlayNumerator',
       } as Partial<Record<ProductStep, ProductHighlight>>
@@ -135,12 +136,12 @@
     const name = (d: number, n = 2) => (d === 1 ? 'wholes' : fractionName(d, n))
     return {
       question: '',
-      cards: 'How many cards do we need?',
-      cardStrips: `How many strips is each card cut into?`,
-      cardShade: `How many ${name(card.denominator)} do we shade?`,
+      wholes: 'How many wholes do we need?',
+      squareStrips: `How many strips is each square cut into?`,
+      squareShade: `How many ${name(card.denominator)} do we shade?`,
       overlayStrips: 'How many strips is the overlay cut into?',
       overlayShade: `How many ${name(overlay.denominator)} do we shade?`,
-      slide: CARDS > 1 ? 'Slide the overlay onto every card.' : 'Slide the overlay onto the card.',
+      slide: CARDS > 1 ? 'Slide the overlay onto every square.' : 'Slide the overlay onto the square.',
       countAll: 'How many cells make one whole?',
       countOverlap: 'How many cells are in the overlap?',
       answer: '',
@@ -150,8 +151,8 @@
   const instruction = $derived(
     watch
       ? ''
-      : step === 'cardShade'
-        ? `Tap or drag the strips to shade${hasWholes(card) ? ' on every card' : ''}.`
+      : step === 'squareShade'
+        ? `Tap or drag the strips to shade${hasWholes(card) ? ' on every square' : ''}.`
         : step === 'overlayShade'
           ? 'Tap or drag the strips to shade.'
           : step === 'countAll'
@@ -163,7 +164,7 @@
 
   const pulse = $derived.by((): 'minus' | 'plus' | null => {
     if (!hint?.pulse || target === null) return null
-    const value = step === 'cards' ? cards : step === 'cardStrips' ? cardRows : overlayColumns
+    const value = step === 'wholes' ? cards : step === 'squareStrips' ? cardRows : overlayColumns
     return value < target ? 'plus' : 'minus'
   })
 
@@ -256,9 +257,9 @@
     if (b <= at('overlayShade')) overlayShaded = new Set()
     if (b <= at('overlayStrips')) overlayCut = false
     if (b < at('overlayStrips')) overlayColumns = 1
-    if (b <= at('cardShade')) cardShaded = new Set()
-    if (b <= at('cardStrips')) cardCut = false
-    if (b < at('cardStrips')) cardRows = 1
+    if (b <= at('squareShade')) cardShaded = new Set()
+    if (b <= at('squareStrips')) cardCut = false
+    if (b < at('squareStrips')) cardRows = 1
     if (back === 'question') cards = hasWholes(card) ? 1 : CARDS
     step = back
     play('whoosh', { volume: 0.35 })
@@ -296,17 +297,17 @@
     // Once a step is confirmed it's playing out, and its value must stay as checked.
     if (busy) return
     const [value, max] =
-      step === 'cards' ? [cards, MAX_WHOLE_CARDS + 1] : step === 'cardStrips' ? [cardRows, MAX_DENOMINATOR] : [overlayColumns, MAX_DENOMINATOR]
+      step === 'wholes' ? [cards, MAX_WHOLE_CARDS + 1] : step === 'squareStrips' ? [cardRows, MAX_DENOMINATOR] : [overlayColumns, MAX_DENOMINATOR]
     const next = value + delta
     if (next < 1 || next > max) return play('limit')
-    if (step === 'cards') cards = next
-    else if (step === 'cardStrips') cardRows = next
+    if (step === 'wholes') cards = next
+    else if (step === 'squareStrips') cardRows = next
     else overlayColumns = next
     if (delta > 0) stepUp(next - 1)
     else stepDown(next - 1)
   }
 
-  const value = () => (step === 'cards' ? cards : step === 'cardStrips' ? cardRows : overlayColumns)
+  const value = () => (step === 'wholes' ? cards : step === 'squareStrips' ? cardRows : overlayColumns)
 
   function layOut() {
     if (cards !== CARDS) return miss()
@@ -315,17 +316,17 @@
   }
 
   function cut() {
-    if (step === 'cardStrips' ? cardRows !== card.denominator : overlayColumns !== overlay.denominator) return miss()
-    if (step === 'cardStrips') cardCut = true
+    if (step === 'squareStrips' ? cardRows !== card.denominator : overlayColumns !== overlay.denominator) return miss()
+    if (step === 'squareStrips') cardCut = true
     else overlayCut = true
-    play('chop')
+    rulerTicks((step === 'squareStrips' ? cardRows : overlayColumns) - 1)
     advance(800)
   }
 
   /** Toggles a strip: on the overlay, or with `c` on that card. */
   function toggleStrip(strip: number, c?: number) {
-    if (step === 'cardShade' && c !== undefined) strip = c * cardRows + strip
-    const shaded = new Set(step === 'cardShade' ? cardShaded : overlayShaded)
+    if (step === 'squareShade' && c !== undefined) strip = c * cardRows + strip
+    const shaded = new Set(step === 'squareShade' ? cardShaded : overlayShaded)
     if (shaded.has(strip)) {
       shaded.delete(strip)
       stepDown(shaded.size)
@@ -333,20 +334,20 @@
       shaded.add(strip)
       play('pop')
     }
-    if (step === 'cardShade') cardShaded = shaded
+    if (step === 'squareShade') cardShaded = shaded
     else overlayShaded = shaded
   }
 
   /** Watch mode and the keyboard: shade the next strip from the top (or the left). */
   function shadeNext() {
-    const [shaded, strips] = step === 'cardShade' ? [cardShaded, CARDS * cardRows] : [overlayShaded, overlayColumns]
+    const [shaded, strips] = step === 'squareShade' ? [cardShaded, CARDS * cardRows] : [overlayShaded, overlayColumns]
     const next = range(strips).find((s) => !shaded.has(s))
     if (next === undefined) return play('limit')
     toggleStrip(next)
   }
 
   function unshadeLast() {
-    const shaded = step === 'cardShade' ? cardShaded : overlayShaded
+    const shaded = step === 'squareShade' ? cardShaded : overlayShaded
     const last = [...shaded].sort((a, b) => b - a)[0]
     if (last === undefined) return play('limit')
     toggleStrip(last)
@@ -354,7 +355,7 @@
 
   function shade() {
     const right =
-      step === 'cardShade' ? cardShadeRight(problem, cardRows, cardShaded) : overlayShaded.size === overlay.numerator
+      step === 'squareShade' ? cardShadeRight(problem, cardRows, cardShaded) : overlayShaded.size === overlay.numerator
     if (!right) return miss()
     rightChime()
     advance(600)
@@ -481,9 +482,9 @@
     if (busy || autoplaying) return
     if (watch) return watchStep()
     if (step === 'question') start()
-    else if (step === 'cards') layOut()
-    else if (step === 'cardStrips' || step === 'overlayStrips') cut()
-    else if (step === 'cardShade' || step === 'overlayShade') shade()
+    else if (step === 'wholes') layOut()
+    else if (step === 'squareStrips' || step === 'overlayStrips') cut()
+    else if (step === 'squareShade' || step === 'overlayShade') shade()
     else if (step === 'slide') slide()
     else if (step === 'countAll' || step === 'countOverlap') doneCounting()
     else next()
@@ -492,9 +493,9 @@
   /** The step's own action, as a student's press of its button would run it. */
   function act() {
     if (step === 'question') start()
-    else if (step === 'cards') layOut()
-    else if (step === 'cardStrips' || step === 'overlayStrips') cut()
-    else if (step === 'cardShade' || step === 'overlayShade') shade()
+    else if (step === 'wholes') layOut()
+    else if (step === 'squareStrips' || step === 'overlayStrips') cut()
+    else if (step === 'squareShade' || step === 'overlayShade') shade()
     else if (step === 'slide') slide()
     else if (step === 'countAll' || step === 'countOverlap') doneCounting()
   }
@@ -508,7 +509,7 @@
       value,
       change,
       confirm: act,
-      shaded: () => (step === 'cardShade' ? cardShaded.size : overlayShaded.size),
+      shaded: () => (step === 'squareShade' ? cardShaded.size : overlayShaded.size),
       shadeNext,
       type: (text) => (typed = text),
       cardsToSelect,
@@ -529,8 +530,8 @@
     if (more || less) {
       event.preventDefault()
       if (watch) return
-      if (step === 'cards' || step === 'cardStrips' || step === 'overlayStrips') change(more ? 1 : -1)
-      else if (step === 'cardShade' || step === 'overlayShade') (more ? shadeNext : unshadeLast)()
+      if (step === 'wholes' || step === 'squareStrips' || step === 'overlayStrips') change(more ? 1 : -1)
+      else if (step === 'squareShade' || step === 'overlayShade') (more ? shadeNext : unshadeLast)()
       else if (step === 'countOverlap' && more) selectNext()
     } else if (event.key === 'Enter' || event.key === ' ') {
       if ((event.target as Element).closest?.('button, a, input, [role="button"]')) return
@@ -547,10 +548,10 @@
 
   const LABELS: Record<ProductStep, string> = {
     question: 'Start!',
-    cards: 'Lay out!',
-    cardStrips: 'Cut!',
-    cardShade: 'Shade!',
-    overlayStrips: 'Cut!',
+    wholes: 'Check!',
+    squareStrips: 'Check!',
+    squareShade: 'Shade!',
+    overlayStrips: 'Check!',
     overlayShade: 'Shade!',
     slide: 'Slide!',
     countAll: 'Done!',
@@ -579,9 +580,9 @@
    */
   const VIEWS: Record<ProductStep, View> = {
     question: 'cards',
-    cards: 'cards',
-    cardStrips: 'cards',
-    cardShade: 'cards',
+    wholes: 'cards',
+    squareStrips: 'cards',
+    squareShade: 'cards',
     overlayStrips: 'overlay',
     overlayShade: 'overlay',
     slide: 'both',
@@ -590,7 +591,7 @@
     answer: 'cards',
   }
 
-  const shownCards = $derived(step === 'cards' ? cards : CARDS)
+  const shownCards = $derived(step === 'wholes' ? cards : CARDS)
 
   /**
    * The stage in its own pixels. A square is drawn at its largest on-screen size (the
@@ -739,9 +740,9 @@
                         : undefined}
                   onRefuse={refuse}
                   dragging={step === 'countOverlap' && watchDrag?.card === c ? watchDrag.box : null}
-                  onStripTap={step === 'cardShade' && !watch && !busy ? (strip) => toggleStrip(strip, c) : undefined}
-                  pulse={step === 'cardShade' ? pulseStrips(c) : new Set()}
-                  label={`Card ${c + 1}`}
+                  onStripTap={step === 'squareShade' && !watch && !busy ? (strip) => toggleStrip(strip, c) : undefined}
+                  pulse={step === 'squareShade' ? pulseStrips(c) : new Set()}
+                  label={`Square ${c + 1}`}
                 />
               </div>
             {/each}
@@ -787,7 +788,7 @@
   <footer class="control">
     {#if step === 'answer'}
       <div class="summary" class:shown={showAnswer}>
-        <p><strong>{lines.equation}</strong></p>
+        <p><strong><FractionWords text={lines.equation} /></strong></p>
         <p>{lines.working}</p>
         <p class="soft">
           One whole is {product.denominator} cells; the overlap is {product.numerator}.
@@ -798,16 +799,16 @@
     <div class="hint-spot" aria-live="polite">
       {#if hint && hintShown}
         {#key attempts}
-          <p class="hint" in:fly={{ y: 16, duration: 280 }} out:fly={{ y: 16, duration: 320 }}>{hint.text}</p>
+          <p class="hint" in:fly={{ y: 16, duration: 280 }} out:fly={{ y: 16, duration: 320 }}><FractionWords text={hint.text} /></p>
         {/key}
       {/if}
     </div>
     {#if step !== 'question'}
       <p class="instruction">{instruction || ' '}</p>
     {/if}
-    {#if step === 'cards' || step === 'cardStrips' || step === 'overlayStrips'}
+    {#if step === 'wholes' || step === 'squareStrips' || step === 'overlayStrips'}
       {@const n = value()}
-      {@const word = step === 'cards' ? (n === 1 ? 'card' : 'cards') : n === 1 ? 'strip' : 'strips'}
+      {@const word = step === 'wholes' ? (n === 1 ? 'whole' : 'wholes') : n === 1 ? 'strip' : 'strips'}
       {#if watch}
         <div class="picked" aria-live="polite">
           {#key n}<span class="number">{n}</span>{/key}
@@ -816,9 +817,9 @@
       {:else}
         <div class="slot"><Stepper value={n} label={word} onMinus={() => change(-1)} onPlus={() => change(1)} {pulse} /></div>
       {/if}
-    {:else if step === 'cardShade' || step === 'overlayShade'}
-      {@const shaded = step === 'cardShade' ? cardShaded.size : overlayShaded.size}
-      {@const d = step === 'cardShade' ? card.denominator : overlay.denominator}
+    {:else if step === 'squareShade' || step === 'overlayShade'}
+      {@const shaded = step === 'squareShade' ? cardShaded.size : overlayShaded.size}
+      {@const d = step === 'squareShade' ? card.denominator : overlay.denominator}
       <div class="picked" aria-live="polite">
         {#key shaded}<span class="number">{shaded}</span>{/key}
         <span class="label">{d === 1 ? (shaded === 1 ? 'whole' : 'wholes') : fractionName(d, shaded)} shaded</span>
@@ -831,7 +832,7 @@
           pattern="[0-9]*"
           autocomplete="off"
           readonly={watch}
-          aria-label="Cells in one card"
+          aria-label="Cells in one whole"
           use:focusOnStart={!watch}
           oninput={onType}
           onkeydown={(e) => {
@@ -847,7 +848,8 @@
         {#key selected.size}<span class="number">{selected.size}</span>{/key}
         <span class="label">{selected.size === 1 ? 'cell' : 'cells'} selected</span>
       </div>
-    {:else if step === 'slide'}
+    {:else if step === 'slide' || step === 'answer'}
+      <!-- Its room is kept, so the squares above don't grow into it. -->
       <div class="picked" aria-hidden="true"><span class="number">&nbsp;</span><span class="label">&nbsp;</span></div>
     {/if}
     <button
@@ -1072,7 +1074,7 @@
     mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent);
   }
 
-  /* The stage, with the camera's view of it centred: zoom, then look at a point. */
+  /* The stage, with the camera's view of it centered: zoom, then look at a point. */
   .world {
     position: absolute;
     left: 50%;
@@ -1104,7 +1106,7 @@
     transition: opacity 0s var(--delay);
   }
 
-  /* A see-through copy of the overlay: what's under it shows through, mixed with its colour. */
+  /* A see-through copy of the overlay: what's under it shows through, mixed with its color. */
   .copy {
     mix-blend-mode: multiply;
     pointer-events: none;

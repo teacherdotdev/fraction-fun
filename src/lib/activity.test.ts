@@ -6,7 +6,9 @@ import {
   fromStored,
   isOldLink,
   isReady,
+  insertProblems,
   itemFor,
+  madeProblems,
   newActivity,
   studentProblems,
   toStored,
@@ -113,11 +115,15 @@ describe('the stored form', () => {
     expect(stored.p[1]).toEqual([1, null, 22])
     expect(fromStored(stored)?.problems).toHaveLength(2)
     expect(fromStored(stored, { forStudent: true })?.problems).toEqual([{ numerator: 1, denominator: 4, whole: 20 }])
-    expect(isReady(a)).toBe(false)
+    expect(isReady(a)).toBe(true)
+    expect(studentProblems(a)).toHaveLength(1)
+    expect(isReady({ ...a, problems: a.problems.slice(1) })).toBe(false)
   })
 
-  it('holds at most 20 problems', () => {
-    const problems = makeProblems(DEFAULT_PLAN, 30, seeded(2))
+  it('holds as many problems as a teacher wants, short of a slip of the keyboard', () => {
+    const few = makeProblems(DEFAULT_PLAN, 150, seeded(2))
+    expect(fromStored(toStored(activity({ problems: few })))?.problems).toHaveLength(150)
+    const problems = makeProblems(DEFAULT_PLAN, MAX_PROBLEMS + 5, seeded(2))
     expect(fromStored(toStored(activity({ problems })))?.problems).toHaveLength(MAX_PROBLEMS)
   })
 
@@ -143,7 +149,7 @@ describe('the student link', () => {
     const fixed = await decodeStudent(await encodeStudent(activity({ plan: { ...DEFAULT_PLAN, unitOnly: true } })))
     expect(fixed?.plan).toEqual(DEFAULT_PLAN)
     const own = await decodeStudent(await encodeStudent(activity({ perStudent: true, plan: { ...DEFAULT_PLAN, unitOnly: true } })))
-    expect(own?.plan.unitOnly).toBe(true)
+    expect(own?.kind === 'fractionOfWhole' && own.plan.unitOnly).toBe(true)
   })
 
   it("doesn't open a broken link", async () => {
@@ -163,7 +169,7 @@ describe('the student link', () => {
 })
 
 describe('old one-problem links', () => {
-  it('are recognised by any of their params', () => {
+  it('are recognized by any of their params', () => {
     expect(isOldLink(params('n=1&d=4&of=20'))).toBe(true)
     expect(isOldLink(params('mode=watch'))).toBe(true)
     expect(isOldLink(params('item=pizza'))).toBe(true)
@@ -231,5 +237,26 @@ describe('backup', () => {
     expect(readBackup('not json')).toEqual({ problem: 'This backup could not be read.' })
     expect(readBackup('{"format":"something-else"}')).toEqual({ problem: "This file isn't a Fraction Fun backup." })
     expect(readBackup('{"format":"fraction-fun-account","version":9,"localStorage":{}}')).toHaveProperty('problem')
+  })
+})
+
+describe('adding problems', () => {
+  it('makes problems without adding them, then inserts them after the ones there', () => {
+    const a = newActivity('fractionOfWhole', seeded(1))
+    const before = structuredClone(a.problems)
+    const made = madeProblems(a, 3, seeded(2))
+    expect(a.problems).toEqual(before)
+    insertProblems(a, made)
+    expect(a.problems).toEqual([...before, ...made])
+    insertProblems(a, madeProblems(a, MAX_PROBLEMS, seeded(3)))
+    expect(a.problems).toHaveLength(MAX_PROBLEMS)
+  })
+
+  it('gives every student the whole count, even with an unfinished problem', async () => {
+    const a = activity({ perStudent: true })
+    a.problems.push({ numerator: NaN, denominator: 4, whole: 12 })
+    expect(isReady(a)).toBe(true)
+    const back = (await decodeStudent(await encodeStudent(a)))!
+    expect(back.problems).toHaveLength(a.problems.length)
   })
 })

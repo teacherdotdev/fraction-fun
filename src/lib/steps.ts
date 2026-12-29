@@ -35,7 +35,7 @@ export type Hint = {
 /** Hints get more direct with each wrong try (attempt 1, 2, 3+), but never set the value. */
 export function hintFor(problem: Problem, step: Step, attempt: number, item: Item = 'donut'): Hint | null {
   if (attempt < 1) return null
-  const pieces = capitalise(fractionName(problem.denominator, 2))
+  const pieces = capitalize(fractionName(problem.denominator, 2))
   const level = Math.min(attempt, 3)
   const texts: Partial<Record<Step, [string, string]>> = {
     groups: [
@@ -48,7 +48,7 @@ export function hintFor(problem: Problem, step: Step, attempt: number, item: Ite
     ],
     pick: [
       `How many ${fractionName(problem.denominator, 2)} does the question ask for?`,
-      `${capitalise(fractionWords(problem))} → keep ${numberWord(problem.numerator)} groups.`,
+      `${capitalize(fractionWords(problem))} → keep ${numberWord(problem.numerator)} groups.`,
     ],
   }
   const pair = texts[step]
@@ -56,6 +56,6 @@ export function hintFor(problem: Problem, step: Step, attempt: number, item: Ite
   return { text: level === 1 ? pair[0] : pair[1], pulse: level >= 3 }
 }
 
-function capitalise(text: string): string {
+function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }

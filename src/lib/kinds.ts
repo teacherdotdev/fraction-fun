@@ -1,7 +1,7 @@
 // The kinds of fraction practice, in the order the New activity menu lists them.
 // Each has its own problems, problem settings and student screens.
 
-export type KindName = 'fractionOfWhole' | 'multiplying' | 'dividing'
+export type KindName = 'fractionOfWhole' | 'multiplying' | 'dividing' | 'comparing'
 
 export type Kind = {
   name: KindName
@@ -20,12 +20,17 @@ export const KINDS: Kind[] = [
   {
     name: 'multiplying',
     title: 'Multiplying fractions',
-    tagline: 'Slide a see-through overlay onto shaded cards and count the cells to find ⅔ × ¾.',
+    tagline: 'Slide a see-through overlay onto shaded squares and count the cells to find ⅔ × ¾.',
   },
   {
     name: 'dividing',
     title: 'Dividing fractions',
-    tagline: 'Build bars, cut them into strips and count the groups to find 2 ÷ ¾.',
+    tagline: 'Build wholes, cut them into strips and count the groups to find 2 ÷ ¾.',
+  },
+  {
+    name: 'comparing',
+    title: 'Comparing numbers',
+    tagline: 'Build fractions and decimals, plot them on a number line and compare ⅓ and 0.4.',
   },
 ]
 

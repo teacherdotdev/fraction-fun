@@ -273,7 +273,7 @@
     }
   }
 
-  /* Short screens: centred in ProductProblem's 112px top row, under the progress row. */
+  /* Short screens: centered in ProductProblem's 112px top row, under the progress row. */
   @media (max-height: 720px) {
     .pinned {
       top: 68px;

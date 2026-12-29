@@ -1,5 +1,5 @@
 // Sound effects: Kenney CC0 clips (see public/sounds/CREDITS.md) plus notes
-// synthesised for the − and + buttons so each press steps up or down in pitch.
+// synthesized for the − and + buttons so each press steps up or down in pitch.
 
 export type Effect =
   | 'whoosh'
@@ -151,6 +151,35 @@ export function chopThud() {
   knockGain.gain.value = 0.25
   knock.connect(filter).connect(knockGain).connect(ctx.destination)
   knock.start(now)
+}
+
+/**
+ * Cuts confirmed on a bar model: a quick run of soft ticks, one per cut line from left to
+ * right, like running a finger along a ruler. Each tick is a short, quiet click, a touch
+ * higher than the last. The run is capped (at most 16 ticks, over about half a second), so
+ * a 12-strip cut doesn't drag; with no cut lines at all it's a single tick.
+ */
+export function rulerTicks(lines: number) {
+  if (muted) return
+  const ctx = audio()
+  if (!ctx) return
+  const count = Math.max(1, Math.min(16, Math.round(lines)))
+  const gap = count <= 8 ? 0.06 : Math.max(0.035, 0.5 / count)
+  const start = ctx.currentTime + 0.01
+  for (let i = 0; i < count; i += 1) {
+    const at = start + i * gap
+    const click = ctx.createOscillator()
+    click.type = 'triangle'
+    click.frequency.setValueAtTime(1900 + i * (500 / count), at)
+    click.frequency.exponentialRampToValueAtTime(1200, at + 0.025)
+    const gain = ctx.createGain()
+    gain.gain.setValueAtTime(0.0001, at)
+    gain.gain.exponentialRampToValueAtTime(0.09, at + 0.002)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.03)
+    click.connect(gain).connect(ctx.destination)
+    click.start(at)
+    click.stop(at + 0.04)
+  }
 }
 
 /** A soft puff of filtered noise, for a sprinkle vanishing. */

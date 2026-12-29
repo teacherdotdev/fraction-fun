@@ -2,6 +2,7 @@
   // Home: "Your activities", every activity saved in this browser, newest first. New
   // activity makes a fresh set of the kind picked and opens it in the editor; each card's
   // ⋯ menu opens it, copies its student link or deletes it.
+  import FractionWords from '../components/FractionWords.svelte'
   import Donut, { type LandedSprinkle } from '../components/Donut.svelte'
   import Page from '../components/Page.svelte'
   import {
@@ -17,7 +18,8 @@
   import { displayTitle, isProblem, isReady, studentLink } from '../lib/activity'
   import { ITEM_WORDS } from '../lib/items'
   import { KINDS, kind, type KindName } from '../lib/kinds'
-  import { COLOURS, shades } from '../lib/product'
+  import { COLORS, shades } from '../lib/product'
+  import NumberLinePicture from '../components/NumberLinePicture.svelte'
 
   const activities = $derived(sortedActivities())
 
@@ -31,37 +33,40 @@
   function written(a: SavedActivity, count?: number): string {
     const ok = (_: unknown, i: number) => isProblem(a, i)
     const rows =
-      a.kind === 'dividing'
+      a.kind === 'comparing'
+        ? a.problems.filter(ok).map((p) => p.text.trim().replace(/-/g, '−'))
+        : a.kind === 'dividing'
         ? a.problems.filter(ok).map((p) => `${p.a.trim()} ÷ ${p.b.trim()}`)
         : a.kind === 'multiplying'
           ? a.problems.filter(ok).map((p) => `${p.a.trim()} × ${p.b.trim()}`)
           : a.problems.filter(ok).map((p) => `${p.numerator}/${p.denominator} of ${p.whole}`)
-    return rows.slice(0, count).join(', ')
+    // Comparing numbers problems have commas of their own.
+    return rows.slice(0, count).join(a.kind === 'comparing' ? ' · ' : ', ')
   }
 
   /** A card's second line: what kind, how many problems, on what, worked how. */
   function summary(a: SavedActivity): string {
     const n = a.problems.length
     const look =
-      a.kind === 'dividing'
-        ? `${COLOURS[a.colour].label} bars`
+      a.kind === 'dividing' || a.kind === 'comparing'
+        ? ''
         : a.kind === 'multiplying'
-        ? `${COLOURS[a.colours.card].label} and ${COLOURS[a.colours.overlay].label.toLowerCase()}`
+        ? `${COLORS[a.colors.card].label} and ${COLORS[a.colors.overlay].label.toLowerCase()}`
         : a.item === 'mixed'
           ? 'Mixed foods'
           : ITEM_WORDS[a.item].label
     const mode = a.mode === 'watch' ? 'Watch' : 'Interactive'
-    return `${kind(a.kind).title} · ${n} ${n === 1 ? 'problem' : 'problems'} · ${look} · ${mode}${a.perStudent ? ' · different for each student' : ''}`
+    return `${kind(a.kind).title} · ${n} ${n === 1 ? 'problem' : 'problems'}${look && ` · ${look}`} · ${mode}${a.perStudent ? ' · different for each student' : ''}`
   }
 
   // A few toppings on each card's picture.
-  const COLORS = ['#ff4d4d', '#ffb020', '#ffe14d', '#2fbf71', '#3d8bff', '#9b5cff']
+  const TOPPING_COLORS = ['#ff4d4d', '#ffb020', '#ffe14d', '#2fbf71', '#3d8bff', '#9b5cff']
   const sample: LandedSprinkle[] = Array.from({ length: 8 }, (_, n) => ({
     id: n,
     deal: n,
     group: 0,
     slot: n,
-    color: COLORS[(n * 5) % COLORS.length],
+    color: TOPPING_COLORS[(n * 5) % TOPPING_COLORS.length],
     rotation: (n * 53) % 180,
   }))
 
@@ -133,8 +138,8 @@
       <h1>Your activities</h1>
       <p class="lede">
         Each activity is a set of fraction problems, worked step by step with food cut into equal groups,
-        cards and see-through overlays, or bars cut into strips, and shared with students as a link. They’re saved
-        in this browser.
+        squares and see-through overlays, or wholes cut into strips on a number line, and shared with students as a
+        link. They’re saved in this browser.
       </p>
     </div>
     <div class="top-actions">
@@ -191,10 +196,12 @@
       <li class="card">
         <a class="open" href={`/edit/${encodeURIComponent(a.id)}`}>
           <span class="thumb" aria-hidden="true">
-            {#if a.kind === 'dividing'}
-              <BarPicture bars={1} strips={4} shaded={3} group={3} colour={COLOURS[a.colour].hex} />
+            {#if a.kind === 'comparing'}
+              <NumberLinePicture />
+            {:else if a.kind === 'dividing'}
+              <BarPicture bars={1} strips={4} shaded={3} group={3} />
             {:else if a.kind === 'multiplying'}
-              <AreaSquare rows={3} shadedRows={[0, 1]} columns={4} shadedColumns={[0, 1, 2]} overlaid shades={shades(a.colours)} />
+              <AreaSquare rows={3} shadedRows={[0, 1]} columns={4} shadedColumns={[0, 1, 2]} overlaid shades={shades(a.colors)} />
             {:else}
               <Donut item={a.item === 'mixed' ? 'donut' : a.item} groups={1} chopped sprinkles={sample} />
             {/if}
@@ -203,9 +210,9 @@
             <span class="title">{displayTitle(a)}</span>
             <span class="snippet">
               {#if a.perStudent}
-                A fresh set for each student, like {written(a, 3)} …
+                <FractionWords text={`A fresh set for each student, like ${written(a, 3)} …`} />
               {:else}
-                {written(a)}
+                <FractionWords text={written(a)} />
               {/if}
             </span>
             <span class="meta">{summary(a)}</span>
@@ -235,7 +242,7 @@
               {:else}
                 <button type="button" role="menuitem" onclick={() => open(a)}>Open</button>
                 <button type="button" role="menuitem" disabled={!isReady(a)} onclick={() => copyLink(a)}>
-                  {copied === a.id ? 'Copied the student link' : isReady(a) ? 'Copy student link' : 'Fix its problems to get a link'}
+                  {copied === a.id ? 'Copied the student link' : isReady(a) ? 'Copy student link' : 'Add a problem to get a link'}
                 </button>
                 <button type="button" role="menuitem" class="danger" onclick={() => (confirmingDelete = a.id)}
                   >Delete</button
@@ -289,7 +296,7 @@
   .empty {
     padding: 36px 24px;
     text-align: center;
-    border: 2px dashed #2b2b3a33;
+    border: 2px solid #2b2b3a1f;
     border-radius: 12px;
     color: var(--ink-soft);
     font: 400 17px/1.45 var(--font-text);

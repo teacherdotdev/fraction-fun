@@ -2,12 +2,12 @@
 
 fractionfun.org
 
-Fraction practice that a teacher makes as **activities** and shares with students as links, laid out and organised like Digit Drills. There are two kinds of activity. **Fraction of a whole** finds a fraction of a number by cutting a donut (or a pizza, a cookie…) into equal groups and sharing sprinkles onto it. **Multiplying fractions** multiplies two fractions on an area model: shaded cards, a see-through overlay slid onto each, and the cells counted. See `GLOSSARY.md` for the words we use and `docs/adr/` for the decisions behind them (ADR 0003 for the activities).
+Fraction practice that a teacher makes as **activities** and shares with students as links, laid out and organized like Digit Drills. There are two kinds of activity. **Fraction of a whole** finds a fraction of a number by cutting a donut (or a pizza, a cookie…) into equal groups and sharing sprinkles onto it. **Multiplying fractions** multiplies two fractions on an area model: shaded cards, a see-through overlay slid onto each, and the cells counted. See `GLOSSARY.md` for the words we use and `docs/adr/` for the decisions behind them (ADR 0003 for the activities).
 
 ## Pages
 
 - `/` **Home**: the teacher's activities, saved in this browser, newest first. New activity picks a kind and opens it in the editor; each card's ⋯ menu opens it, copies its student link or deletes it.
-- `/edit/:id` **Editor**: the title, the problem settings, the problems, the item (or the card and overlay colours) and the mode, with Try it and Copy student link. Every change saves as it happens.
+- `/edit/:id` **Editor**: a bar across the top (back to the activities, the title, Settings (the same pop-up as the summary's Edit), Try it, QR code and Copy student link); a summary of the activity on the left, with the activity instructions (what students do, with small pictures) and the activity settings in sentences with an Edit button (the item or colors, the mode and more); and the problem set in the middle, with how many problems and Clear over it. Add bulk, under the problems, slides a panel in from the left, over the summary, and turns into Insert, with Randomize (other problems from the same settings) and Cancel beside it; the panel's settings make problems, which show highlighted at the end of the set until they're inserted. Import, or pasting anywhere, adds problems written one per line, and each problem's handle drags it to another place. Problems can be written, moved between and reordered from the keyboard alone (Enter, ↑ ↓, Alt+↑ ↓), the way Type Along's cards are. A Comparing numbers problem is one line of comparisons and numbers ("1 < 2, 1/2, 2 = 2.0") in a math box from [bamboo-math](https://tangled.org/pulljosh.com/bamboo-math), whose packages are pinned to an exact version as they're experimental. With Randomize per student on, the panel holds the randomization settings and the set shows an example. Every change saves as it happens.
 - `/activity?a=…` the **student page**: the problem set, one problem after another, then an end screen.
 - `/settings` (backup and restore), `/about` and `/privacy`.
 
@@ -15,9 +15,9 @@ It's one Vite single-page app: `src/lib/route.ts` picks the page from the addres
 
 ## Making an activity
 
-A Fraction of a whole activity's problems come from its problem settings: a **Denominator** range (2–12, 2–6 to start), a **Whole** range (up to 60, up to 30 to start; only wholes that split evenly are used), **Unit fractions only**, and **How many** (5 to start, up to 20). Changing a setting or pressing New problems makes a new set, asking first if a problem was changed by hand. Any problem can be typed over; one that isn't a problem yet is flagged in place, with nearby wholes that split evenly, and there's no student link until it's fixed.
+A Fraction of a whole activity's problems come from its randomization settings: a **Denominator** range (2–12, 2–6 to start), a **Whole** range (up to 60, up to 30 to start; only wholes that split evenly are used), and **Unit fractions only**. A new activity has 5 problems; **Problems per student** sets any number, and Add problems adds more from any settings. Changing a setting never changes the problems already there. Any problem can be typed over; one that isn't a problem yet is flagged in place, with nearby wholes that split evenly, and there's no student link until it's fixed.
 
-A Multiplying fractions activity's problems come from a **Card denominator** and an **Overlay denominator** range (1–12, 2–6 to start), **Unit fractions only**, **Mixed numbers** (the cards become a mixed number, with **Whole cards** 1–3; card denominator 1 makes whole numbers such as 3) and **How many**. With Mixed numbers on, the mixed number is written first or second at random. A row is typed as two factors, each `2/3`, `2 1/3` or `3` (`1` reads as 1/1); only one may be a mixed or whole number, and a fraction more than one is offered back as a mixed number. Instead of an item it has a **card colour** and an **overlay colour** (blue and yellow to start); the overlap's colour is the two multiplied, as a see-through sheet mixes them.
+A Multiplying fractions activity's problems come from a **Card denominator** and an **Overlay denominator** range (1–12, 2–6 to start), **Unit fractions only** and **Mixed numbers** (the cards become a mixed number, with **Whole cards** 1–3; card denominator 1 makes whole numbers such as 3). With Mixed numbers on, the mixed number is written first or second at random. A row is typed as two factors, each `2/3`, `2 1/3` or `3` (`1` reads as 1/1); only one may be a mixed or whole number, and a fraction more than one is offered back as a mixed number. Instead of an item it has a **card color** and an **overlay color** (blue and yellow to start); the overlap's color is the two multiplied, as a see-through sheet mixes them.
 
 Either kind of activity also has an optional title, an **item** (one food for every problem, or **Mixed**: donut, pizza, cookie, cake, watermelon, cheese in turn), a **mode** (Interactive, or Watch: each press of the step's button plays that step), and **Randomize per student**, which gives each student a fresh set of the same size from the settings.
 
@@ -64,15 +64,15 @@ The cards and the overlay lie side by side on one stage, and each step points a 
 ```bash
 npm install
 npm run dev
-npm test        # logic: activities and links, problem settings, backup, dealing, steps, hints, throws, products
+npm test        # logic: activities and links, randomization settings, backup, dealing, steps, hints, throws, products
 npm run check
 npm run build
 ```
 
-Sound effects are all CC0, mostly from Kenney (see `public/sounds/CREDITS.md`). The −/+ notes are synthesised in the browser.
+Sound effects are all CC0, mostly from Kenney (see `public/sounds/CREDITS.md`). The −/+ notes are synthesized in the browser.
 
 Cloudflare Web Analytics loads in production builds, using the fractionfun.org token in `src/main.ts` (or `VITE_CF_BEACON` if set).
 
 ## License
 
-Apache License 2.0. See `LICENSE`. Sound effects keep their own CC0 licences (`public/sounds/CREDITS.md`).
+Apache License 2.0. See `LICENSE`. Sound effects keep their own CC0 licenses (`public/sounds/CREDITS.md`).

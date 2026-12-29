@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FractionWords from './FractionWords.svelte'
   import { untrack } from 'svelte'
   import { fly, scale } from 'svelte/transition'
   // One Dividing fractions problem, worked through its steps on a bar model: build the
@@ -39,12 +40,14 @@
     type DivisionStep,
   } from '../lib/divisionSteps'
   import { formatFactor } from '../lib/product'
-  import { isMuted, play, rightChime, setMuted, stepDown, stepUp, unlockAudio } from '../lib/sound'
+  import { isMuted, play, rightChime, rulerTicks, setMuted, stepDown, stepUp, unlockAudio } from '../lib/sound'
 
   type Props = {
     problem: Division
     /** The bars' shade. */
-    colour: string
+    color: string
+    /** Strip labels: the faint fraction in each strip. */
+    labels?: boolean
     /** Watch mode: no taps; each press plays the next step by itself. */
     watch: boolean
     /** This problem's place in the set, from 0, and how many there are. */
@@ -58,7 +61,7 @@
 
   const props: Props = $props()
   // A problem's props don't change: the student page makes a new one for each problem.
-  const { problem, colour, watch, index, total, title = '', onNext } = untrack(() => props)
+  const { problem, color, labels = true, watch, index, total, title = '', onNext } = untrack(() => props)
   const STEPS = divisionStepsFor(problem)
   const { dividend } = problem
   const d = problem.divisor.denominator
@@ -124,9 +127,9 @@
   function promptFor(s: DivisionStep): string {
     return {
       question: '',
-      dividendBars: `Build ${written} with bars.`,
+      dividendBars: `Build ${written} with wholes.`,
       dividendShade: `Shade ${written}.`,
-      divisorBars: `Cut every bar into strips for ${divisorText}.`,
+      divisorBars: `Cut every whole into strips for ${divisorText}.`,
       divisorShade: `Shade ${written} again.`,
       group: groupQuestion(problem),
       leftoverCut: `Cut one group of ${divisorText} into its strips.`,
@@ -140,16 +143,16 @@
       ? ''
       : {
           question: '',
-          dividendBars: 'Add bars, then use ‹ › to cut each one into strips.',
-          dividendShade: 'Tap or drag the strips. Tap a bar that isn’t cut to shade all of it.',
-          divisorBars: 'Use ‹ › to cut every bar at once.',
+          dividendBars: 'Add wholes, then use ‹ › to cut each one into strips.',
+          dividendShade: 'Tap or drag the strips. Tap a whole that isn’t cut to shade all of it.',
+          divisorBars: 'Use ‹ › to cut every whole at once.',
           divisorShade: 'Tap or drag the strips to shade.',
           group:
             SIZE === 1
               ? 'Tap a shaded strip, then press the bracket to make a group. Tap a group’s bracket to take it away.'
               : `Tap the first and last strip of a group of ${SIZE} (or drag), then press the bracket. Tap a group’s bracket to take it away.`,
-          leftoverCut: 'Use ‹ › to cut the group bar.',
-          leftoverShade: 'Tap or drag the group bar’s strips to shade what’s left over.',
+          leftoverCut: 'Use ‹ › to cut the group under the leftover.',
+          leftoverShade: 'Tap or drag the group’s strips to shade what’s left over.',
           answer: '',
         }[step],
   )
@@ -360,13 +363,13 @@
 
   function buildDividend() {
     if (dividendBarsWrong(problem, top)) return miss()
-    play('chop')
+    rulerTicks(top.reduce((sum, b) => sum + b.denominator, 0) - 1)
     advance(600)
   }
 
   function cutDivisor() {
     if (!bottom || !divisorBarsRight(problem, bottom)) return miss()
-    play('chop')
+    rulerTicks(bottom.reduce((sum, b) => sum + b.denominator, 0) - 1)
     advance(600)
   }
 
@@ -418,7 +421,7 @@
    */
   let press: { anchor: number | null; end: number | null; moved: boolean } = { anchor: null, end: null, moved: false }
 
-  /** The run from `anchor` towards `to`: unbroken shaded, ungrouped strips, a whole group at most. */
+  /** The run from `anchor` toward `to`: unbroken shaded, ungrouped strips, a whole group at most. */
   function stretch(anchor: number, to: number) {
     const dir = to >= anchor ? 1 : -1
     let last = anchor
@@ -564,7 +567,7 @@
 
   function cutLeftover() {
     if (!leftoverCutRight(problem, groupBar)) return miss()
-    play('chop')
+    rulerTicks((groupBar?.denominator ?? 1) - 1)
     advance(600)
   }
 
@@ -697,12 +700,12 @@
 
   const LABELS: Record<DivisionStep, string> = {
     question: 'Start!',
-    dividendBars: 'Build!',
+    dividendBars: 'Check!',
     dividendShade: 'Shade!',
-    divisorBars: 'Cut!',
+    divisorBars: 'Check!',
     divisorShade: 'Shade!',
     group: 'Done!',
-    leftoverCut: 'Cut!',
+    leftoverCut: 'Check!',
     leftoverShade: 'Shade!',
     answer: 'Next!',
   }
@@ -719,7 +722,7 @@
   )
 
   const shownSteps = STEPS.slice(1)
-  const barColour = $derived(colour)
+  const barColor = $derived(color)
 </script>
 
 <svelte:window onkeydown={onKey} onpopstate={onHistory} />
@@ -769,7 +772,7 @@
 
     <section class="prompt" aria-live="polite">
       {#key step}
-        <h2 class:blank={step === 'answer'} in:fly={{ y: 24, duration: 400, delay: 150 }}>{promptFor(step) || ' '}</h2>
+        <h2 class:blank={step === 'answer'} in:fly={{ y: 24, duration: 400, delay: 150 }}><span><FractionWords text={promptFor(step) || ' '} /></span></h2>
       {/key}
     </section>
 
@@ -779,7 +782,7 @@
           <BarModel
             {top}
             {bottom}
-            colour={barColour}
+            color={barColor}
             most={d}
             room={leftover ? ROOM : 0}
             steppers={step === 'dividendBars' ? 'top' : null}
@@ -801,6 +804,7 @@
             onShadeGroup={step === 'leftoverShade' && !watch && !busy ? setGroupStrip : undefined}
             {groupPulse}
             {lit}
+            {labels}
           />
         </div>
       </div>
@@ -810,7 +814,7 @@
   <footer class="control">
     {#if step === 'answer'}
       <div class="summary" class:shown={showAnswer}>
-        <p><strong>{lines.equation}</strong></p>
+        <p><strong><FractionWords text={lines.equation} /></strong></p>
         <p>{lines.working}</p>
       </div>
     {/if}
@@ -818,7 +822,7 @@
     <div class="hint-spot" aria-live="polite">
       {#if hint && hintShown}
         {#key attempts}
-          <p class="hint" in:fly={{ y: 16, duration: 280 }} out:fly={{ y: 16, duration: 320 }}>{hint.text}</p>
+          <p class="hint" in:fly={{ y: 16, duration: 280 }} out:fly={{ y: 16, duration: 320 }}><FractionWords text={hint.text} /></p>
         {/key}
       {/if}
     </div>
@@ -830,21 +834,21 @@
       {#if watch}
         <div class="picked" aria-live="polite">
           {#key n}<span class="number">{n}</span>{/key}
-          <span class="label">{n === 1 ? 'bar' : 'bars'}</span>
+          <span class="label">{n === 1 ? 'whole' : 'wholes'}</span>
         </div>
       {:else}
         <div class="slot bars">
           <button type="button" class="pill" onclick={removeBar} disabled={n <= 1}>Remove</button>
           <div class="value" aria-live="polite">
             {#key n}<span class="number">{n}</span>{/key}
-            <span class="label">{n === 1 ? 'bar' : 'bars'}</span>
+            <span class="label">{n === 1 ? 'whole' : 'wholes'}</span>
           </div>
-          <button type="button" class="pill add" class:pulse={pulseBars} onclick={addBar}>Add a bar</button>
+          <button type="button" class="pill add" class:pulse={pulseBars} onclick={addBar}>Add</button>
         </div>
       {/if}
     {:else if step === 'dividendShade'}
       <div class="picked" aria-live="polite">
-        {#key amount(top)}<span class="number">{amount(top)}</span>{/key}
+        {#key amount(top)}<span class="number"><FractionWords text={amount(top)} /></span>{/key}
         <span class="label">shaded</span>
       </div>
     {:else if step === 'divisorShade'}
@@ -856,7 +860,7 @@
     {:else if step === 'group'}
       <div class="picked" aria-live="polite">
         {#key made.size}<span class="number">{made.size}</span>{/key}
-        <span class="label">{made.size === 1 ? 'group' : 'groups'} of {divisorText}</span>
+        <span class="label">{made.size === 1 ? 'group' : 'groups'} of <FractionWords text={divisorText} /></span>
       </div>
     {:else if step === 'leftoverShade'}
       {@const n = groupBar.shaded.size}
@@ -876,9 +880,9 @@
         {@const way = cutPulse.get(0) ?? null}
         <div class="slot">
           <div class="cutter">
-            <button type="button" class:pulse={way === 'down'} aria-label="Fewer strips in the group bar" disabled={den <= 1} onclick={() => cutGroupBar(-1)}>‹</button>
+            <button type="button" class:pulse={way === 'down'} aria-label="Fewer strips in the group" disabled={den <= 1} onclick={() => cutGroupBar(-1)}>‹</button>
             <span class="name" aria-live="polite">{word}</span>
-            <button type="button" class:pulse={way === 'up'} aria-label="More strips in the group bar" onclick={() => cutGroupBar(1)}>›</button>
+            <button type="button" class:pulse={way === 'up'} aria-label="More strips in the group" onclick={() => cutGroupBar(1)}>›</button>
           </div>
         </div>
       {/if}
@@ -895,9 +899,9 @@
         <!-- The same ‹ word › as under each dividend bar, larger: one for the whole row. -->
         <div class="slot">
           <div class="cutter">
-            <button type="button" class:pulse={way === 'down'} aria-label="Fewer strips in every bar" disabled={den <= 1} onclick={() => cut(0, -1)}>‹</button>
+            <button type="button" class:pulse={way === 'down'} aria-label="Fewer strips in every whole" disabled={den <= 1} onclick={() => cut(0, -1)}>‹</button>
             <span class="name" aria-live="polite">{word}</span>
-            <button type="button" class:pulse={way === 'up'} aria-label="More strips in every bar" onclick={() => cut(0, 1)}>›</button>
+            <button type="button" class:pulse={way === 'up'} aria-label="More strips in every whole" onclick={() => cut(0, 1)}>›</button>
           </div>
         </div>
       {/if}
@@ -1075,6 +1079,13 @@
   }
 
   .prompt h2 {
+    /* Every prompt as tall as one with a fraction, so the bars don't move between steps. */
+    --fraction-size: 0.72em;
+    --fraction-room: -0.6em;
+
+    display: grid;
+    align-content: center;
+    min-height: 1.75em;
     margin: 0;
     font: 700 clamp(22px, 3.2vw, 38px) / 1.2 var(--font);
   }
@@ -1085,9 +1096,8 @@
 
   @media (max-width: 700px) {
     .prompt h2 {
-      min-height: 2.4em;
-      display: grid;
-      align-items: center;
+      min-height: 2.95em;
+      line-height: 1.45;
     }
   }
 
@@ -1370,6 +1380,8 @@
 
   .value .number,
   .picked .number {
+    --fraction-size: 0.5em;
+
     font: 700 56px/1 var(--font);
   }
 

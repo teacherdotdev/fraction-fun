@@ -119,32 +119,32 @@ export function divisionHint(p: Division, step: DivisionStep, attempt: number, b
     case 'dividendBars': {
       if (dividendBarsWrong(p, bars) === 'fraction') {
         return say([
-          `The last bar is the ${fracPart}. What is it cut into?`,
-          `${fracPart} → cut the last bar into ${stripsName(D)}.`,
+          `The last whole is the ${fracPart}. What is it cut into?`,
+          `${fracPart} → cut the last whole into ${stripsName(D)}.`,
         ])
       }
       return say([
-        `How many bars does ${written} need? Each whole is a bar.`,
+        `How many wholes does ${written} need?`,
         dividend.numerator
-          ? `${written} is ${plural(dividend.whole, 'whole bar')}${dividend.whole ? ' and one more' : ''} for ${fracPart} → ${plural(count, 'bar')}.`
-          : `${written} is ${plural(dividend.whole, 'whole')} → ${plural(count, 'bar')}.`,
+          ? `${written} is ${plural(dividend.whole, 'whole')}${dividend.whole ? ' and one more' : ''} for ${fracPart} → ${plural(count, 'whole')}.`
+          : `${written} is ${plural(dividend.whole, 'whole')} → ${plural(count, 'whole')}.`,
       ])
     }
     case 'dividendShade':
       return say([
-        `Shade ${written}. Tap a whole bar to shade all of it.`,
+        `Shade ${written}. Tap a whole that isn’t cut to shade all of it.`,
         dividend.numerator
-          ? `Shade ${plural(dividend.whole, 'whole bar')}${dividend.whole ? ', then' : ''} ${dividend.numerator} of the ${stripsName(D)}.`
-          : `Shade all ${plural(dividend.whole, 'bar')}.`,
+          ? `Shade ${plural(dividend.whole, 'whole')}${dividend.whole ? ', then' : ''} ${dividend.numerator} of the ${stripsName(D)}.`
+          : `Shade all ${plural(dividend.whole, 'whole')}.`,
       ])
     case 'divisorBars':
       return say([
         `Look at the bottom number of ${writtenDivisor(p)}.`,
-        `${writtenDivisor(p)} → cut every bar into ${stripsName(d)}.`,
+        `${writtenDivisor(p)} → cut every whole into ${stripsName(d)}.`,
       ])
     case 'divisorShade':
       return say([
-        `Shade the same amount as the bars above: ${written}.`,
+        `Shade the same amount as above: ${written}.`,
         `${written} is ${n} ${stripsName(d, n)} → shade ${plural(n, 'strip')}.`,
       ])
     case 'group':
@@ -154,8 +154,8 @@ export function divisionHint(p: Division, step: DivisionStep, attempt: number, b
       ])
     case 'leftoverCut':
       return say([
-        `A group is ${plural(size, 'strip')}. Cut the group bar so each strip is one of them.`,
-        `A group is ${plural(size, 'strip')} → cut the group bar into ${stripsName(size)}.`,
+        `A group is ${plural(size, 'strip')}. Cut the group so each strip is one of them.`,
+        `A group is ${plural(size, 'strip')} → cut the group into ${stripsName(size)}.`,
       ])
     case 'leftoverShade':
       return say([

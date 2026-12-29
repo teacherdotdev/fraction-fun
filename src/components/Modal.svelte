@@ -12,6 +12,7 @@
     onclose,
     closeLabel = 'Close',
     returnTo,
+    wide = false,
     children,
   }: {
     title: string
@@ -20,6 +21,8 @@
     closeLabel?: string
     /** Where focus goes on close, when the opener itself is gone by then (a menu item). */
     returnTo?: HTMLElement | null
+    /** Room for something big, like a QR code. */
+    wide?: boolean
     children: Snippet
   } = $props()
 
@@ -74,6 +77,7 @@
   <div
     bind:this={panel}
     class="card"
+    class:wide
     role="dialog"
     aria-modal="true"
     aria-labelledby={titleId}
@@ -118,6 +122,10 @@
     color: var(--ink);
     font-family: var(--font);
     outline: none;
+  }
+
+  .card.wide {
+    max-width: 640px;
   }
 
   header {

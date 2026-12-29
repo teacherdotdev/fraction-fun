@@ -7,9 +7,9 @@ import { cardCount, formatFactor, hasWholes, roles, type Factor, type Product } 
 
 export type ProductStep =
   | 'question'
-  | 'cards'
-  | 'cardStrips'
-  | 'cardShade'
+  | 'wholes'
+  | 'squareStrips'
+  | 'squareShade'
   | 'overlayStrips'
   | 'overlayShade'
   | 'slide'
@@ -19,9 +19,9 @@ export type ProductStep =
 
 export const PRODUCT_STEPS: ProductStep[] = [
   'question',
-  'cards',
-  'cardStrips',
-  'cardShade',
+  'wholes',
+  'squareStrips',
+  'squareShade',
   'overlayStrips',
   'overlayShade',
   'slide',
@@ -33,7 +33,7 @@ export const PRODUCT_STEPS: ProductStep[] = [
 /** The steps this problem has, in order: Cards only for a mixed or whole number. */
 export function stepsFor(p: Product): ProductStep[] {
   const { card } = roles(p)
-  return PRODUCT_STEPS.filter((s) => s !== 'cards' || hasWholes(card))
+  return PRODUCT_STEPS.filter((s) => s !== 'wholes' || hasWholes(card))
 }
 
 /**
@@ -52,11 +52,11 @@ export function cardShadeRight(p: Product, rows: number, shaded: ReadonlySet<num
 export function productTarget(p: Product, step: ProductStep): number | null {
   const { card, overlay } = roles(p)
   switch (step) {
-    case 'cards':
+    case 'wholes':
       return cardCount(card)
-    case 'cardStrips':
+    case 'squareStrips':
       return card.denominator
-    case 'cardShade':
+    case 'squareShade':
       // Every whole card's strips, then the fraction part's.
       return card.whole * card.denominator + card.numerator
     case 'overlayStrips':
@@ -79,7 +79,7 @@ const fracOf = (f: Factor) => `${f.numerator}/${f.denominator}`
 /**
  * Hints get more direct with each wrong try (attempt 1, 2, 3+), but never set the
  * value. For Count all, `typed` is the number the student typed: every card's cells,
- * for a mixed number, gets "A whole is one card."
+ * for a mixed number, gets "A whole is one square."
  */
 export function productHint(p: Product, step: ProductStep, attempt: number, typed?: number): ProductHint | null {
   if (attempt < 1) return null
@@ -88,25 +88,25 @@ export function productHint(p: Product, step: ProductStep, attempt: number, type
   const written = formatFactor(card)
   const cards = cardCount(card)
   const texts: Partial<Record<ProductStep, [string, string]>> = {
-    cards: [
-      `How many wholes are in ${written}? Each whole is a card.`,
+    wholes: [
+      `How many wholes does ${written} need? A whole is one square.`,
       card.numerator
-        ? `${written} is ${card.whole} whole ${card.whole === 1 ? 'card' : 'cards'} and one more for ${fracOf(card)} → ${cards} cards.`
-        : `${written} is ${card.whole} wholes → ${cards} cards.`,
+        ? `${written} is ${card.whole} ${card.whole === 1 ? 'whole' : 'wholes'} and one more for ${fracOf(card)} → ${cards} wholes.`
+        : `${written} is ${card.whole} wholes → ${cards} wholes.`,
     ],
-    cardStrips: card.numerator
+    squareStrips: card.numerator
       ? [`Look at the bottom number of ${fracOf(card)}.`, `${cap(pieces(card.denominator))} → ${card.denominator} ${card.denominator === 1 ? 'strip' : 'strips'}.`]
-      : [`A whole number’s cards aren’t cut.`, `Whole cards → 1 strip each.`],
-    cardShade: !hasWholes(card)
+      : [`A whole number’s wholes aren’t cut.`, `Wholes → 1 strip each.`],
+    squareShade: !hasWholes(card)
       ? [
           `How many ${pieces(card.denominator)} does ${fracOf(card)} ask for?`,
           `${fracOf(card)} → shade ${card.numerator} ${card.numerator === 1 ? 'strip' : 'strips'}.`,
         ]
       : !card.numerator
-        ? [`${written} is ${card.whole} whole cards. Shade every card.`, `${written} → shade all ${card.whole} cards.`]
+        ? [`${written} is ${card.whole} wholes. Shade each whole.`, `${written} → shade all ${card.whole} wholes.`]
         : [
-            `${written} is ${card.whole} whole ${card.whole === 1 ? 'card' : 'cards'} and ${fracOf(card)}. Shade every whole card, then ${fracOf(card)} of the last.`,
-            `${written} → shade ${card.whole === 1 ? 'the first card all the way' : `all of ${card.whole} cards`}, then ${card.numerator} ${card.numerator === 1 ? 'strip' : 'strips'} on the last card.`,
+            `${written} is ${card.whole} ${card.whole === 1 ? 'whole' : 'wholes'} and ${fracOf(card)}. Shade each whole, then ${fracOf(card)} of the last square.`,
+            `${written} → shade ${card.whole === 1 ? 'the first square all the way' : `all of ${card.whole} wholes`}, then ${card.numerator} ${card.numerator === 1 ? 'strip' : 'strips'} on the last square.`,
           ],
     overlayStrips: [
       `Look at the bottom number of ${fracOf(overlay)}.`,
@@ -117,13 +117,13 @@ export function productHint(p: Product, step: ProductStep, attempt: number, type
       `${fracOf(overlay)} → shade ${overlay.numerator} ${overlay.numerator === 1 ? 'strip' : 'strips'}.`,
     ],
     countAll: [
-      'How many cells are in one card?',
-      `One card is ${card.denominator} ${card.denominator === 1 ? 'row' : 'rows'} of ${overlay.denominator} ${overlay.denominator === 1 ? 'cell' : 'cells'}.`,
+      'How many cells are in one whole?',
+      `One whole is ${card.denominator} ${card.denominator === 1 ? 'row' : 'rows'} of ${overlay.denominator} ${overlay.denominator === 1 ? 'cell' : 'cells'}.`,
     ],
   }
   const cells = card.denominator * overlay.denominator
   if (step === 'countAll' && cards > 1 && typed !== undefined && typed % cells === 0 && typed > cells)
-    return { text: 'A whole is one card.', pulse: false }
+    return { text: 'A whole is one square.', pulse: false }
   const pair = texts[step]
   if (!pair) return null
   return { text: level === 1 ? pair[0] : pair[1], pulse: level >= 3 }
@@ -157,8 +157,8 @@ export async function playProductStep(step: ProductStep, p: Product, player: Pro
   switch (step) {
     case 'question':
       return player.start()
-    case 'cards':
-    case 'cardStrips':
+    case 'wholes':
+    case 'squareStrips':
     case 'overlayStrips': {
       await player.wait(250)
       for (let n = 0; player.value() !== target; n += 1) {
@@ -170,7 +170,7 @@ export async function playProductStep(step: ProductStep, p: Product, player: Pro
       if (player.current()) player.confirm()
       return
     }
-    case 'cardShade':
+    case 'squareShade':
     case 'overlayShade': {
       await player.wait(200)
       for (let n = 0; player.shaded() < target!; n += 1) {

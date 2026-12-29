@@ -1,7 +1,9 @@
 <script lang="ts">
   // A small still picture of Dividing fractions' bar model, for the teacher's pages: some
   // bars cut into strips, the first `shaded` strips shaded, and a bracket over each
-  // divisor group. Used for Home's thumbnail and the editor's setting previews.
+  // divisor group. Used for Home's thumbnail and the editor's setting explanations.
+  import { BAR_COLOR } from '../lib/product'
+
   type Props = {
     bars: number
     /** Strips in each bar. */
@@ -9,10 +11,9 @@
     shaded: number
     /** Strips in a divisor group; 0 for no brackets. */
     group?: number
-    colour: string
   }
 
-  let { bars, strips, shaded, group = 0, colour }: Props = $props()
+  let { bars, strips, shaded, group = 0 }: Props = $props()
 
   const W = 60
   const H = 22
@@ -35,7 +36,7 @@
         y={TOP}
         width={stripW}
         height={H}
-        fill={b * strips + s < shaded ? colour : '#fff'}
+        fill={b * strips + s < shaded ? BAR_COLOR : '#fff'}
         stroke="#2b2b3a"
         stroke-width="1.2"
       />

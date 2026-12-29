@@ -149,11 +149,11 @@ export function problemIssues({ numerator, denominator, whole }: Problem): Probl
   }
 
   if (!Number.isInteger(whole) || whole < 1) {
-    issues.push({ field: 'whole', message: 'The whole must be a whole number, 1 or more.' })
+    issues.push({ field: 'whole', message: 'The total must be a whole number, 1 or more.' })
   } else if (whole > MAX_WHOLE) {
     issues.push({
       field: 'whole',
-      message: `The whole can be at most ${MAX_WHOLE}, so students can still count them.`,
+      message: `The total can be at most ${MAX_WHOLE}, so students can still count them.`,
       suggestions: nearestWholes(whole, denominator),
     })
   } else if (denominatorOk && whole % denominator !== 0) {

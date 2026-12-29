@@ -79,10 +79,10 @@ function factorIssue(text: string): Omit<ProductIssue, 'side'> | null {
   if (!f) return { message: `“${text.trim()}” isn’t a fraction, mixed number or whole number. Write it like 2/3, 2 1/3 or 3.` }
   const { whole, numerator, denominator } = f
   if (!isInt(denominator) || denominator < MIN_DENOMINATOR || denominator > MAX_DENOMINATOR) {
-    return { message: `The denominator must be from ${MIN_DENOMINATOR} to ${MAX_DENOMINATOR}, so a card has at most ${MAX_DENOMINATOR} strips.` }
+    return { message: `The denominator must be from ${MIN_DENOMINATOR} to ${MAX_DENOMINATOR}, so a square has at most ${MAX_DENOMINATOR} strips.` }
   }
   if (whole > MAX_WHOLE_CARDS) {
-    return { message: `A mixed or whole number can be at most ${MAX_WHOLE_CARDS} and a bit, so its cards still fit on the screen.` }
+    return { message: `A mixed or whole number can be at most ${MAX_WHOLE_CARDS} and a bit, so its squares still fit on the screen.` }
   }
   if (whole === 0) {
     if (numerator < 1) return { message: 'The numerator must be 1 or more.' }
@@ -92,7 +92,7 @@ function factorIssue(text: string): Omit<ProductIssue, 'side'> | null {
       const mixed = formatFactor({ whole: extra, numerator: left, denominator: left ? denominator : 1 })
       return extra <= MAX_WHOLE_CARDS
         ? { message: `${numerator}/${denominator} is more than one whole: write it as a mixed number.`, suggestion: mixed }
-        : { message: `${numerator}/${denominator} is more than ${MAX_WHOLE_CARDS + 1} wholes, too many cards to fit.` }
+        : { message: `${numerator}/${denominator} is more than ${MAX_WHOLE_CARDS + 1} wholes, too many squares to fit.` }
     }
     return null
   }
@@ -184,12 +184,12 @@ export function answerLines(p: Product): { equation: string; working: string } {
   }
 }
 
-// ——— colours ———
+// ——— colors ———
 
-export type Colour = 'blue' | 'yellow' | 'red' | 'green' | 'orange' | 'purple' | 'pink' | 'teal'
+export type Color = 'blue' | 'yellow' | 'red' | 'green' | 'orange' | 'purple' | 'pink' | 'teal'
 
-/** The palette a teacher picks the card and overlay colours from. */
-export const COLOURS: Record<Colour, { label: string; hex: string }> = {
+/** The palette a teacher picks the card and overlay colors from. */
+export const COLORS: Record<Color, { label: string; hex: string }> = {
   blue: { label: 'Blue', hex: '#4aa3ff' },
   yellow: { label: 'Yellow', hex: '#ffe14d' },
   red: { label: 'Red', hex: '#ff6b6b' },
@@ -200,27 +200,30 @@ export const COLOURS: Record<Colour, { label: string; hex: string }> = {
   teal: { label: 'Teal', hex: '#3fd0d4' },
 }
 
-export const COLOUR_NAMES = Object.keys(COLOURS) as Colour[]
+/** The bars in Dividing fractions and Comparing numbers. */
+export const BAR_COLOR = COLORS.blue.hex
 
-export type Colours = { card: Colour; overlay: Colour }
+export const COLOR_NAMES = Object.keys(COLORS) as Color[]
 
-export const DEFAULT_COLOURS: Colours = { card: 'blue', overlay: 'yellow' }
+export type Colors = { card: Color; overlay: Color }
 
-export const isColour = (value: unknown): value is Colour => typeof value === 'string' && value in COLOURS
+export const DEFAULT_COLORS: Colors = { card: 'blue', overlay: 'yellow' }
+
+export const isColor = (value: unknown): value is Color => typeof value === 'string' && value in COLORS
 
 /**
- * The overlap's colour: the two mixed as a see-through sheet mixes them, by multiplying
+ * The overlap's color: the two mixed as a see-through sheet mixes them, by multiplying
  * each channel (blue and yellow make green, red and yellow orange).
  */
-export function mixColours(a: string, b: string): string {
+export function mixColors(a: string, b: string): string {
   const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
   const [x, y] = [channels(a), channels(b)]
   return '#' + x.map((c, i) => Math.round((c * y[i]) / 255).toString(16).padStart(2, '0')).join('')
 }
 
 /** The three shades an activity's cards are drawn in. */
-export function shades(colours: Colours) {
-  const card = COLOURS[colours.card].hex
-  const overlay = COLOURS[colours.overlay].hex
-  return { card, overlay, overlap: mixColours(card, overlay) }
+export function shades(colors: Colors) {
+  const card = COLORS[colors.card].hex
+  const overlay = COLORS[colors.overlay].hex
+  return { card, overlay, overlap: mixColors(card, overlay) }
 }

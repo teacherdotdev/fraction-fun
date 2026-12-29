@@ -14,9 +14,10 @@
   // into the group being made, under a ghost bracket that counts them; once it holds a
   // whole group the bracket is a button that makes it. Divisor groups show as numbered
   // brackets, split in two where one runs over a line break.
-  // For the leftover, the camera zooms in on its strips and everything else greys out;
+  // For the leftover, the camera zooms in on its strips and everything else grays out;
   // a group bar, one divisor group long, sits under them to measure them against. Like
   // a bracket, it splits where it runs over a line break.
+  import FractionLine from './FractionLine.svelte'
   import { stripsName } from '../lib/division'
   import type { Bar } from '../lib/division'
 
@@ -24,7 +25,7 @@
     top: Bar[]
     /** The divisor row, from Divisor bars on. */
     bottom?: Bar[] | null
-    colour: string
+    color: string
     /** Every bar is cut into at most this many strips here: the problem's biggest denominator, so the layout keeps still while cutting. */
     most: number
     /** At least this many bars' room on a line, so the leftover's ghost strips have a place past the last bar. */
@@ -59,7 +60,7 @@
     bracketRoom?: boolean
     /** Strips of the divisor row in a bracket just made, to flash. */
     lit?: Set<number>
-    /** Leftover: the divisor-row strips to zoom in on; everything else greys out. */
+    /** Leftover: the divisor-row strips to zoom in on; everything else grays out. */
     focus?: { start: number; length: number } | null
     /** Leftover: the group bar, under the divisor row from strip `start`, `length` strips long. */
     groupBar?: { start: number; length: number; bar: Bar } | null
@@ -67,12 +68,14 @@
     onShadeGroup?: (strip: number, on: boolean) => void
     /** Group bar strips that pulse on the third hint. */
     groupPulse?: Set<number>
+    /** Strip labels: the faint fraction in each strip. */
+    labels?: boolean
   }
 
   let {
     top,
     bottom = null,
-    colour,
+    color,
     most,
     room = 0,
     steppers = null,
@@ -94,6 +97,7 @@
     groupBar = null,
     onShadeGroup,
     groupPulse = new Set(),
+    labels = true,
   }: Props = $props()
 
   let width = $state(0)
@@ -232,7 +236,7 @@
     return { scale, x, y }
   })
 
-  /** Leftover: what greys out. */
+  /** Leftover: what grays out. */
   const dimBar = (row: 'top' | 'bottom', i: number) =>
     !!focus && (row === 'top' || i * per >= focus.start + focus.length || (i + 1) * per <= focus.start)
   const dimStrip = (flat: number) => !!focus && (flat < focus.start || flat >= focus.start + focus.length)
@@ -337,9 +341,9 @@
       class="bar"
       class:picking={(row === shadeRow && !!onShade) || (row === 'bottom' && !!onStripTap)}
       class:dim={dimBar(row, i)}
-      style={`left: ${at.left}px; top: ${at.y}px; width: ${at.width}px; height: ${at.h}px; border-radius: ${corners(at)}; --colour: ${colour}`}
+      style={`left: ${at.left}px; top: ${at.y}px; width: ${at.width}px; height: ${at.h}px; border-radius: ${corners(at)}; --color: ${color}`}
       role="group"
-      aria-label={`Bar ${i + 1}: ${b.denominator === 1 ? 'one whole' : `${b.denominator} ${stripsName(b.denominator)}`}, ${b.shaded.size} shaded`}
+      aria-label={`Whole ${i + 1}: ${b.denominator === 1 ? 'one whole' : `${b.denominator} ${stripsName(b.denominator)}`}, ${b.shaded.size} shaded`}
     >
       {#each range(b.denominator) as s (s)}
         {@const flat = i * b.denominator + s}
@@ -355,8 +359,8 @@
           style={`left: ${(s / b.denominator) * 100}%; width: ${100 / b.denominator}%`}
           onpointerdown={(e) => down(e, row, i, s)}
         >
-          {#if size >= 9}
-            <span class="label" style={`font-size: ${size}px`}>{b.denominator === 1 ? '1' : `1/${b.denominator}`}</span>
+          {#if labels && size >= 9}
+            <span class="label" style={`font-size: ${size}px`}><FractionLine text={b.denominator === 1 ? '1' : `1/${b.denominator}`} /></span>
           {/if}
         </div>
       {/each}
@@ -366,7 +370,7 @@
         <button
           type="button"
           class:pulse={cutPulse.get(i) === 'down'}
-          aria-label={`Bar ${i + 1}: fewer strips`}
+          aria-label={`Whole ${i + 1}: fewer strips`}
           disabled={!onCut}
           onclick={() => onCut?.(i, -1)}>‹</button
         >
@@ -376,7 +380,7 @@
         <button
           type="button"
           class:pulse={cutPulse.get(i) === 'up'}
-          aria-label={`Bar ${i + 1}: more strips`}
+          aria-label={`Whole ${i + 1}: more strips`}
           disabled={!onCut}
           onclick={() => onCut?.(i, 1)}>›</button
         >
@@ -424,7 +428,7 @@
               class:open-end={!piece.last}
               style={`left: ${piece.x}px; top: ${piece.y - layout.bracketLane}px; width: ${piece.w}px; height: ${layout.bracketLane}px`}
             >
-              {#if n === 0}<span class="number">{leftover.label}</span>{/if}
+              {#if n === 0}<span class="number"><FractionLine text={leftover.label} /></span>{/if}
             </div>
           {/each}
         {/if}
@@ -440,9 +444,9 @@
               class:picking={!!onShadeGroup}
               class:open-start={!piece.first}
               class:open-end={!piece.last}
-              style={`left: ${piece.x}px; top: ${piece.y}px; width: ${piece.w}px; height: ${piece.h}px; --colour: ${colour}`}
+              style={`left: ${piece.x}px; top: ${piece.y}px; width: ${piece.w}px; height: ${piece.h}px; --color: ${color}`}
               role="group"
-              aria-label={n === 0 ? `Group bar: ${den === 1 ? 'one group' : `${den} ${stripsName(den)}`}, ${groupBar.bar.shaded.size} shaded` : undefined}
+              aria-label={n === 0 ? `Group: ${den === 1 ? 'one group' : `${den} ${stripsName(den)}`}, ${groupBar.bar.shaded.size} shaded` : undefined}
             >
               <div class="group-inner" style={`left: ${-piece.from * stripW}px; width: ${gw}px`}>
                 {#each range(den) as k (k)}
@@ -456,8 +460,8 @@
                     onpointerdown={(e) => downGroup(e, k)}
                   >
                     <!-- Big enough to read once the camera has zoomed in. -->
-                    {#if size * camera.scale >= 9}
-                      <span class="label" style={`font-size: ${Math.max(size, 9 / camera.scale)}px`}>{den === 1 ? '1 group' : `1/${den}`}</span>
+                    {#if labels && size * camera.scale >= 9}
+                      <span class="label" style={`font-size: ${Math.max(size, 9 / camera.scale)}px`}><FractionLine text={den === 1 ? '1 group' : `1/${den}`} /></span>
                     {/if}
                   </div>
                 {/each}
@@ -545,7 +549,7 @@
     overflow: hidden;
   }
 
-  /* Leftover: everything but the leftover and its group bar greys out, still there. */
+  /* Leftover: everything but the leftover and its group bar grays out, still there. */
   .dim {
     filter: grayscale(1);
     opacity: 0.3;
@@ -673,7 +677,7 @@
   }
 
   .strip.shaded {
-    background: var(--colour);
+    background: var(--color);
   }
 
   /* A strip in the group being made. */
@@ -851,6 +855,13 @@
   }
 
   .bracket.faint .number {
+    /* Room for the leftover's fraction. */
+    --fraction-size: 11px;
+
+    box-sizing: border-box;
+    bottom: 6px;
+    min-width: 32px;
+    height: 32px;
     background: #fff;
     color: var(--ink-soft);
     border: 2px dashed var(--ink-soft);
